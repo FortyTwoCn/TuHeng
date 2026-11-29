@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   createDocument,
+  DocumentHistory,
   point,
+  restoreCadLineSession,
   serializeGeometryDocument,
   loadGeometryDocument,
 } from '@tuheng/geometry-core';
@@ -34,6 +36,32 @@ describe('CAD local-mm command transactions', () => {
     expect(lines[0].endPoint).toBe(lines[1].startPoint);
     expect(point(c.document!, lines[1].endPoint)).toEqual({ x: 23, y: 14 });
     expect(original.entities).toHaveLength(0);
+  });
+  it('undoes a committed chain step and restores its shared start for the next stroke', () => {
+    const history = new DocumentHistory(original);
+    const session = startCadSession('segment', original, 'view-0', 'student');
+    const a = cadStep(session, original, { type: 'input', value: '3,4' }).session!;
+    expect(cadStep(a, original, { type: 'back' }).session?.points).toEqual([]);
+    const b = cadStep(a, original, { type: 'input', value: '@20,0' });
+    history.commit(b.document!);
+    const c = cadStep(b.session!, b.document!, { type: 'input', value: '@10<90' });
+    history.commit(c.document!);
+    expect(cadStep(c.session!, c.document!, { type: 'back' }).undoLine).toBe(true);
+
+    const previous = history.undo();
+    const restored = restoreCadLineSession(c.session!, previous, 'undo', 1)!;
+    expect(restored.points).toEqual([{ x: 23, y: 4 }]);
+    const redone = restoreCadLineSession(restored, history.redo(), 'redo', 1);
+    expect(redone?.points).toEqual([{ x: 23, y: 14 }]);
+    const rewritten = cadStep(restored, history.undo(), { type: 'input', value: '@6,0' });
+    const lines = history.commit(rewritten.document!).entities.filter((e) => e.kind === 'segment');
+    expect(lines[1].startPoint).toBe(lines[0].endPoint);
+    expect(point(rewritten.document!, lines[1].endPoint)).toEqual({ x: 29, y: 4 });
+    expect(history.canRedo).toBe(false);
+    history.undo();
+    const empty = restoreCadLineSession(rewritten.session!, history.undo(), 'undo', 2);
+    expect(empty?.points).toEqual([{ x: 3, y: 4 }]);
+    expect(restoreCadLineSession(empty!, original, 'undo', 1)).toBeNull();
   });
   it('breaks the segment chain, resets drafts and accepts the next first point in another view', () => {
     const started = startCadSession('segment', original, 'view-0', 'student');

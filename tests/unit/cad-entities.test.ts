@@ -13,6 +13,11 @@ import {
   exportGeometryNarrative,
   exportSheetSvg,
   cadDrawing,
+  cadStep,
+  drawingStyle,
+  localToSheet,
+  mapCadDrawing,
+  startCadSession,
   entityInMarquee,
   hitDistance,
   propertyValues,
@@ -28,6 +33,33 @@ import {
   ellipseAt,
   sheetBounds,
 } from '@tuheng/geometry-core';
+
+it('places dimension tolerance columns to the right on a reflected projection', () => {
+  const doc = createDocument('VHW_PROJECTION');
+  const command = startCadSession('linearDimension', doc, 'view-0', 'student');
+  const styled = {
+    ...command,
+    appearance: { pattern: 'GUIDE', color: '#a37eda', widthMm: 0.25 } as const,
+    parameters: { ...command.parameters, toleranceCode: 'H7', toleranceUpper: '+0.05', toleranceLower: '-0.02' },
+  };
+  const first = cadStep(styled, doc, { type: 'input', value: '5,20' });
+  const second = cadStep(first.session!, doc, { type: 'input', value: '65,20' });
+  const { document: next } = cadStep(second.session!, doc, { type: 'input', value: '30,26' });
+  const dimension = next!.entities.find((e) => e.kind === 'dimension')!;
+  expect(dimension.appearance).toEqual({ pattern: 'SOLID', widthMm: 0.25 });
+  expect(drawingStyle(dimension, 4)).toMatchObject({ strokeWidth: 1, strokeDasharray: undefined });
+  const { labels } = mapCadDrawing(cadDrawing(next!, dimension), (p) =>
+    localToSheet(next!, dimension.viewId, p),
+  );
+  const [size, code, upper, lower] = labels;
+  expect(labels.map(({ text }) => text)).toEqual(['60.00 mm', 'H7', '+0.05', '-0.02']);
+  expect(code.at.x).toBeGreaterThan(size.at.x + size.advance!);
+  expect(upper.at.x).toBeGreaterThan(code.at.x + code.advance!);
+  expect(lower.at.x).toBe(upper.at.x);
+  expect(upper.at.y).toBeGreaterThan(size.at.y);
+  expect(lower.at.y).toBeLessThan(size.at.y);
+  expect(exportSheetSvg(next!)).toContain('lengthAdjust="spacingAndGlyphs"');
+});
 
 const common = { viewId: 'view-0', layerId: 'answer', lineStyle: 'ANSWER_VISIBLE' } as const;
 const ellipse: Extract<CadEntity, { kind: 'ellipse' }> = {
@@ -330,5 +362,18 @@ describe('CAD drawing primitives in formal geometry evidence', () => {
     expect(() =>
       combineAnswer(stem, { ...stem, entities: [{ ...stem.entities[0], content: '更改' }] }),
     ).toThrow(/STEM/);
+  });
+  it('formats editable values to four decimals while retaining full precision on unrelated edits', () => {
+    const doc = fixture();
+    const precise = doc.entities.find((e) => e.kind === 'ellipse')!;
+    precise.majorRadius = 12.123456789;
+    precise.angle = 33.3456789;
+    const values = propertyValues(doc, precise);
+    expect(values).toMatchObject({ majorRadius: '12.1235', angle: '33.3457' });
+    expect(applyProperties(doc, precise.id, values, 'student')).toBe(doc);
+    const updated = applyProperties(doc, precise.id, { ...values, angle: '45' }, 'student');
+    expect(updated.entities.find(({ id }) => id === precise.id)).toMatchObject({
+      majorRadius: 12.123456789, angle: 45,
+    });
   });
 });

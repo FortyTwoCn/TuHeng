@@ -17,8 +17,11 @@ async function login(page: Page, destination = '/geometry') {
 }
 
 async function selectTwoPlane(page: Page) {
-  await page.getByLabel('图纸类型').selectOption({ label: '两面投影（V/H，仅 X-O 轴）' });
   await expect(page.locator('.geometry-editor')).toHaveAttribute('data-workspace-ready', 'true');
+  const sheet = page.getByLabel('图纸类型');
+  await sheet.selectOption({ label: '两面投影（V/H，仅 X-O 轴）' });
+  await expect(sheet).toHaveValue('VH_PROJECTION');
+  await expect(canvas(page)).toBeFocused();
 }
 
 function canvas(page: Page) {

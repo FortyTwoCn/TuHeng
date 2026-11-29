@@ -1,12 +1,16 @@
 /* 工具弹层、属性、当前操作和文档面板。 */
 .geo-popover {
-  position: fixed;
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
   z-index: 1300;
   display: grid;
   gap: 5px;
   min-width: 150px;
   max-width: min(320px, 90vw);
   max-height: 65vh;
+  max-height: 65dvh;
   overflow: auto;
   padding: 8px;
   border: 1px solid var(--cad-control-line);
@@ -65,6 +69,22 @@
   align-items: center;
   gap: 8px;
   min-height: 36px;
+  white-space: nowrap;
+}
+.geo-panel > label:has(select) {
+  display: grid;
+  grid-template-columns: minmax(6em, max-content) minmax(0, 1fr);
+}
+.geo-panel > label > select {
+  min-width: 0;
+  width: 100%;
+}
+.cad-settings > label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 32px;
+  white-space: nowrap;
 }
 .geo-card-heading {
   display: flex;
@@ -180,11 +200,22 @@
   max-height: none !important;
   width: 350px;
 }
+.geo-properties-expanded .geo-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 6px 0;
+  background: var(--cad-surface);
+  border-top: 1px solid var(--cad-line);
+}
+.geo-delete-reason {
+  color: var(--cad-warning);
+  overflow-wrap: anywhere;
+}
 .geo-overlaps {
   position: absolute;
-  left: 8px;
-  top: 32px;
-  z-index: 40;
+  z-index: 76;
   max-width: 180px;
 }
 .geo-recovery {

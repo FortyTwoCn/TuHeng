@@ -4,6 +4,7 @@ import { OverlappingTargets } from './ViewportFeedback';
 import { ViewportTools } from './viewport/ViewportTools';
 import { useViewportInteractions } from './viewport/useViewportInteractions';
 import type { ViewportProps } from './viewport/viewport-types';
+import { sheetToViewport } from './useCadPrecision';
 
 export function Viewport(props: ViewportProps) {
   const i = useViewportInteractions(props);
@@ -39,17 +40,24 @@ export function Viewport(props: ViewportProps) {
       className={`geo-view geo-active${cad ? ' cad-active' : ''}`}
       onPointerMoveCapture={resumeCoveredHover}
     >
-      {overlap.length > 1 &&
-        props.selected.length > 0 &&
+      {overlap &&
+        overlap.hits.some(({ id }) => id === props.selected[0]) &&
+        props.session.panel !== 'properties' &&
         state === 'idle' &&
         tool === 'select' &&
         !props.session.construction &&
         !cad && (
           <OverlappingTargets
             doc={doc}
-            hits={overlap}
+            hits={overlap.hits}
+            anchor={sheetToViewport(overlap.position, box, scale)}
+            size={i.size}
             selectedId={props.selected[0]}
-            select={props.select}
+            select={(ids) => {
+              props.select(ids);
+              i.clearOverlap();
+              svg.current?.focus({ preventScroll: true });
+            }}
           />
         )}
       <svg

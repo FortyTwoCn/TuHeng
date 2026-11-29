@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import { geometryDocumentJsonSchema, type GeometryDocument } from '@tuheng/contracts';
 import {
   serializeGeometryDocument,
+  formatGeometryError,
   exportSheetSvg,
   exportGeometryNarrative,
   exportDocumentToDxf,
@@ -89,7 +90,7 @@ export function DrawingFileInput({
           loaded();
           report('图纸已载入');
         } catch (error) {
-          report('加载失败，' + (error instanceof Error ? error.message : '文件内容无效'));
+          report('加载失败，' + formatGeometryError(error, '文件内容无效'));
         } finally {
           control.value = '';
         }

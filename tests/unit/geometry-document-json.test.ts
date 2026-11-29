@@ -1,14 +1,30 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { GEOMETRY_DOCUMENT_MAX_BYTES, geometryDocumentJsonSchema } from '@tuheng/contracts';
+import {
+  GEOMETRY_DOCUMENT_MAX_BYTES,
+  GeometryDocument,
+  geometryDocumentJsonSchema,
+} from '@tuheng/contracts';
 import {
   createDocument,
   exportGeometryBundle,
+  formatGeometryError,
   loadGeometryDocument,
   serializeGeometryDocument,
 } from '@tuheng/geometry-core';
 
 const example = (name: string) => readFileSync(`docs/geometry-examples/${name}`, 'utf8');
+
+it('formats validation issues with Chinese guidance and leaves command messages readable', () => {
+  const invalid = GeometryDocument.safeParse({ ...createDocument('ISOMETRIC'), entities: 1 });
+  expect(invalid.success).toBe(false);
+  if (!invalid.success) expect(formatGeometryError(invalid.error)).toBe('$.entities 应为数组');
+  expect(formatGeometryError(Error('剖面边界未闭合'))).toBe('剖面边界未闭合');
+  expect(
+    formatGeometryError(Error('[{"code":"custom","message":"剖面边界引用重复","path":[]}]')),
+  ).toBe('剖面边界引用重复');
+  expect(formatGeometryError(Error('[{"code":"custom","message":"损坏"}]'))).toBe('几何操作失败');
+});
 
 it('exports stable readable coordinates and preserves precision, references and scoring data', () => {
   const document = loadGeometryDocument(example('AI-LINE-V3.json'));

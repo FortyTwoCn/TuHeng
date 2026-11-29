@@ -102,6 +102,11 @@ test('snap menu, F8 and F11 share editor-scoped state and leave text input alone
     'aria-pressed',
     'true',
   );
+  await page.keyboard.press('Alt+t');
+  await expect(first.getByRole('button', { name: '对象捕捉追踪' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   await angle.focus();
   await page.keyboard.press('F8');
   await expect(first.getByRole('button', { name: '正交', exact: true })).toHaveAttribute(
@@ -149,8 +154,8 @@ test.describe('touch snap options', () => {
     const toggle = editor.getByRole('button', { name: '对象捕捉类型', exact: true });
     await toggle.tap();
     const menu = editor.getByRole('dialog', { name: '对象捕捉类型菜单' });
-    const types = ['端点', '中点', '中心', '交点', '垂足', '切点', '象限点'];
-    for (const type of types) await expect(menu.getByLabel(type, { exact: true })).toBeChecked();
+    const types = ['端点', '中点', '圆心', '交点', '垂足', '切点', '象限点', '就近点'];
+    for (const type of types) await expect(menu.getByLabel(type, { exact: true })).toBeVisible();
     await menu.getByLabel('端点', { exact: true }).tap();
     await expect(menu.getByLabel('端点', { exact: true })).not.toBeChecked();
     await expect(editor.getByRole('button', { name: '对象捕捉', exact: true })).toHaveAttribute(

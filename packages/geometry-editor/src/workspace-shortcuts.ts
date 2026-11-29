@@ -17,6 +17,7 @@ export function workspaceShortcuts({
   undo,
   redo,
   toggle,
+  focusCanvas,
 }: {
   playback: boolean;
   animation: ReturnType<typeof useConstructionPlayback>;
@@ -29,11 +30,16 @@ export function workspaceShortcuts({
   undo: () => void;
   redo: () => void;
   toggle: (key: 'objectSnap' | 'ortho' | 'tracking') => void;
+  focusCanvas: () => void;
 }) {
   const { panel } = session;
   const { cad, startCad, deleteSelection } = commands;
   return (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing || textEntry(e.target) || e.defaultPrevented) return;
+    if (e.nativeEvent.isComposing || e.defaultPrevented) return;
+    if (e.key === 'Escape' && e.target instanceof HTMLSelectElement) {
+      e.target.blur();
+      focusCanvas();
+    } else if (textEntry(e.target)) return;
     if (playback) {
       if (e.target === e.currentTarget || e.target instanceof SVGSVGElement) {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -53,9 +59,8 @@ export function workspaceShortcuts({
       !panel &&
       !e.ctrlKey &&
       !e.metaKey &&
-      !e.altKey &&
       !e.shiftKey &&
-      (e.key === 'F3' || e.key === 'F8' || e.key === 'F11')
+      (e.altKey ? e.key.toLowerCase() === 't' : ['F3', 'F8', 'F11'].includes(e.key))
     ) {
       e.preventDefault();
       if (!e.repeat) toggle(e.key === 'F3' ? 'objectSnap' : e.key === 'F8' ? 'ortho' : 'tracking');
@@ -89,6 +94,8 @@ export function workspaceShortcuts({
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo();
+      else if (cad.session?.commandId === 'segment' && cad.session.points.length)
+        cad.send({ type: 'back' });
       else undo();
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {

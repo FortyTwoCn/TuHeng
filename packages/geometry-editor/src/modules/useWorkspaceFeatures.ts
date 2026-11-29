@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
+import { inspectDrawing } from '@tuheng/geometry-core';
 import { useAnimationWorkspace } from './animation/useAnimationWorkspace';
 import { useDrawingAudit } from './audit/useDrawingAudit';
 import { useSolidPreview } from './solid3d/useSolidPreview';
@@ -44,13 +45,18 @@ export function useWorkspaceFeatures({
       layout.showNarrationPane();
     },
   });
+  const auditNeeded = layout.showAudit || layout.showSolid;
+  const preliminary = useMemo(
+    () => (auditNeeded ? inspectDrawing(doc).report : undefined),
+    [doc, auditNeeded],
+  );
+  const verify = layout.solidEnabled && !!preliminary?.canReconstruct3D;
+  const solid = useSolidPreview(doc, revision, layout.showSolid, selected, verify);
   const audit = useDrawingAudit(
-    doc,
+    solid.audit ?? (verify ? { ...preliminary!, canReconstruct3D: false } : preliminary),
     revision,
     layout.showAudit,
-    layout.showAudit || layout.showSolid,
   );
-  const solid = useSolidPreview(doc, revision, layout.showSolid, selected);
   const reference = useReferenceDrawing(referenceDocument, referenceTitle);
 
   return {

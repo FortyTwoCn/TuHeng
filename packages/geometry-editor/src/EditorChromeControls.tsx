@@ -6,6 +6,7 @@ import { commandRegistry } from './commands';
 import { GridSpacing } from './GridSpacing';
 import { WorkspaceSettings } from './WorkspaceSettings';
 import { WorkspaceStatus, WorkspaceTopbar } from './workspace-controls';
+import { TopbarSelect } from './TopbarSelect';
 import type { useEditorChrome } from './useEditorChrome';
 import type { useEditorCommands } from './useEditorCommands';
 import type { useEditorDocumentSession } from './useEditorDocumentSession';
@@ -46,7 +47,7 @@ export function EditorHeader({
     model;
   const { history } = drawing;
   const { expanded } = session;
-  const { fit, root, settings, appearance, setAppearance } = chrome;
+  const { fit, root, settings, drawingDefaults, setDrawingDefaults, focusCanvas } = chrome;
   const { startCad } = commands;
   return (
     <WorkspaceTopbar
@@ -59,9 +60,18 @@ export function EditorHeader({
       canUndo={history.canUndo}
       canRedo={history.canRedo}
       operations={history.operations}
-      jumpHistory={stepHistory}
-      undo={undo}
-      redo={redo}
+      jumpHistory={(direction, count) => {
+        stepHistory(direction, count);
+        focusCanvas();
+      }}
+      undo={() => {
+        undo();
+        focusCanvas();
+      }}
+      redo={() => {
+        redo();
+        focusCanvas();
+      }}
       fit={fit}
       startCad={startCad}
       toggleExpanded={() => dispatch({ type: 'patch', patch: { expanded: !expanded } })}
@@ -93,18 +103,22 @@ export function EditorHeader({
       fileActions={fileActions}
       sheetControl={
         onEditorTypeChange ? (
-          <select
+          <TopbarSelect
             className="cad-sheet-select"
             aria-label="图纸类型"
             value={doc.editorType}
-            onChange={(event) => onEditorTypeChange(event.target.value as EditorType)}
+            onChange={(event) => {
+              onEditorTypeChange(event.currentTarget.value as EditorType);
+              event.currentTarget.blur();
+              requestAnimationFrame(focusCanvas);
+            }}
           >
             {Object.entries(editorRegistry).map(([id, definition]) => (
               <option key={id} value={id}>
                 {definition.name}
               </option>
             ))}
-          </select>
+          </TopbarSelect>
         ) : (
           <span className="cad-sheet-title">{editorRegistry[doc.editorType].name}</span>
         )
@@ -114,14 +128,15 @@ export function EditorHeader({
           <>
             <DrawingAppearance
               theme={settings.theme}
-              initial={appearance}
+              initial={drawingDefaults}
               doc={doc}
               selected={selected}
               role={role}
               readOnly={locked}
               commit={commit}
-              change={setAppearance}
+              change={setDrawingDefaults}
               report={report}
+              focusCanvas={focusCanvas}
             />
             <GridSpacing
               key={doc.settings.grid}
@@ -163,6 +178,7 @@ export function EditorFooter({
     <>
       <WorkspaceStatus
         cad={cad}
+        focusCanvas={chrome.focusCanvas}
         viewName={doc.views.find((v) => v.id === activeView)?.name ?? activeView}
         axisLabel={doc.editorType === 'VH_PROJECTION' ? 'X-O' : undefined}
         toolName={

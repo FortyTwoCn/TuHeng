@@ -6,7 +6,8 @@ import {
 } from '@tuheng/contracts';
 import { add, sub, angle, distance, cross, length, unit, dot, arcPoint } from './math';
 import { cadLength, cadNumber, cadPolygonSides, cadText } from './cad-input';
-import { angleMeasurement, automaticLinearAxis } from './cad-dimensions';
+import { angleMeasurement, automaticLinearAxis, dimensionAppearance } from './cad-dimensions';
+import { faceEntityIds } from './cad-faces';
 import { readRoughnessDetails } from './engineering-parameters';
 import type { CadSession } from './cad-registry';
 
@@ -84,21 +85,22 @@ export function cadPrimitiveEntities(
     s.role === 'teacher' ? 'PROBLEM_STEM' : cmd === 'line' ? 'CONSTRUCTION' : 'STUDENT_ANSWER';
   const layer = doc.layers.find((l) => l.role === role);
   if (!layer) throw Error('当前图纸缺少可编辑图层');
+  const appearance = cmd.endsWith('Dimension') ? dimensionAppearance : s.appearance;
   const lineStyle: GeometryEntity['lineStyle'] =
     s.role === 'teacher'
-      ? s.appearance?.pattern === 'DASHED'
+      ? appearance?.pattern === 'DASHED'
         ? 'PROBLEM_HIDDEN'
         : 'PROBLEM_VISIBLE'
       : cmd === 'line'
         ? 'CONSTRUCTION'
-        : s.appearance?.pattern === 'DASHED'
+        : appearance?.pattern === 'DASHED'
           ? 'ANSWER_HIDDEN'
           : 'ANSWER_VISIBLE';
   const base = {
     viewId,
     layerId: layer.id,
     lineStyle,
-    ...(s.appearance ? { appearance: s.appearance } : {}),
+    ...(appearance ? { appearance } : {}),
   };
   const created: GeometryEntity[] = [];
   const id = () => s.prefix + '-' + created.length;
@@ -269,7 +271,7 @@ export function cadPrimitiveEntities(
         origin: { x: 0, y: 0 },
         angle: cadNumber(p.angle, '角度', '°'),
         spacing: cadLength(p.spacing, '间距'),
-        loops: s.hatchSpans?.map(spans=>[...new Set(spans.map(span=>span.entityId))]) ?? boundaryLoops(doc, s.ids, viewId),
+        loops: s.hatchSpans?.map(faceEntityIds) ?? boundaryLoops(doc, s.ids, viewId),
         ...(s.hatchSpans ? {spans:s.hatchSpans} : {}),
       });
       break;

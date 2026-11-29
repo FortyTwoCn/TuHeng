@@ -5,6 +5,7 @@ import {
   CAD_COMMANDS,
   cadPrompt,
   cadStep,
+  formatGeometryError,
   startCadSession,
   type CadSession,
   type CadCommandId,
@@ -30,6 +31,7 @@ export function useCadCommand(
   readOnly: boolean,
   selected: string[],
   commit: (next: GeometryDocument, label?: string) => GeometryDocument | undefined,
+  undoLine: () => void,
   report: (message: string) => void,
   appearance: Appearance,
 ): CadController {
@@ -54,7 +56,7 @@ export function useCadCommand(
       report(cadPrompt(next));
       if (id !== 'clear' && id !== 'erase') lastCommand.current = id;
     } catch (error) {
-      report(error instanceof Error ? error.message : '无法开始命令');
+      report(formatGeometryError(error, '无法开始命令'));
     }
   }
   function send(...events: CadInput[]) {
@@ -67,6 +69,10 @@ export function useCadCommand(
       for (const event of events) {
         if (!operation) break;
         const result = cadStep(operation, base, event);
+        if (result.undoLine) {
+          undoLine();
+          return;
+        }
         if (result.document) {
           // 连续作图以这次真正写入历史的结果为下一步基线。
           const applied = commit(
@@ -86,7 +92,7 @@ export function useCadCommand(
       );
       return edited;
     } catch (error) {
-      report(error instanceof Error ? error.message : '输入无效');
+      report(formatGeometryError(error, '输入无效'));
     }
   }
   function repeat() {

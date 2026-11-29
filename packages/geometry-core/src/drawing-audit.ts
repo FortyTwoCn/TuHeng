@@ -13,14 +13,15 @@ import {
 import {
   directionOf,
   fromProjectionPlane,
+  orthographic,
   projectionPlaneAxes,
   toProjectionPlane,
   type DrawingView,
   type ProjectionDirection,
   type SolidAxis,
 } from './projection-coordinates';
-import { orthographic } from './sheet';
 import { analyzeSpatialProjections, type SpatialProjectionAnalysis } from './spatial-projections';
+import { formatGeometryError } from './json-issues';
 
 export {
   projectionPlaneAxes,
@@ -286,7 +287,7 @@ function compareProjections(
     viewIds: [a.view.id, b.view.id],
     markers,
   };
-  if (delta > tolerance) {
+  if (delta > tolerance + 1e-8) {
     for (const [s, bounds, other] of [
       [a, boundsA, boundsB],
       [b, boundsB, boundsA],
@@ -377,7 +378,7 @@ export function inspectDrawing(doc: GeometryDocument): {
           category: 'CONTOUR',
           severity: 'ERROR',
           title: `${view.name} · 无法审核轮廓`,
-          detail: error instanceof Error ? error.message : '无法解析轮廓',
+          detail: formatGeometryError(error, '无法解析轮廓'),
           viewIds: [view.id],
           entityIds: [],
           markers: [],
@@ -478,7 +479,7 @@ export function inspectDrawing(doc: GeometryDocument): {
   };
 }
 
-function drawingAuditReport(
+export function drawingAuditReport(
   toleranceMm: number,
   checks: DrawingAuditCheck[],
   eligible: boolean,
@@ -498,8 +499,4 @@ function drawingAuditReport(
         ? `通过基础检查，有 ${warnings} 项需核对。`
         : '已通过适用的制图检查。',
   };
-}
-
-export function auditDrawing(doc: GeometryDocument): DrawingAuditReport {
-  return inspectDrawing(doc).report;
 }

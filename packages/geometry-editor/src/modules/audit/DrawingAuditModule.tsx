@@ -13,11 +13,17 @@ export function DrawingAuditModule({
   selected,
   select,
   generate,
+  pending,
+  error,
+  retry,
 }: {
   report: DrawingAuditReport;
   selected?: DrawingAuditCheck;
   select: (id: string) => void;
   generate?: () => void;
+  pending: boolean;
+  error?: string;
+  retry: () => void;
 }) {
   const checks = [...report.checks].sort(
     (a, b) =>
@@ -27,10 +33,12 @@ export function DrawingAuditModule({
     <aside className="geo-teaching-pane geo-audit-pane" aria-label="格式审核面板">
       <div className="geo-audit-heading">
         <h3>格式审核</h3>
-        <span data-severity={report.status}>{status[report.status]}</span>
+        <span data-severity={pending || error ? undefined : report.status}>
+          {pending ? '审核中' : error ? '校验中断' : status[report.status]}
+        </span>
       </div>
       <p>
-        {report.summary} 投影容差 {report.toleranceMm} mm。
+        {pending ? '正在校验三维交集。' : report.summary} 投影容差 {report.toleranceMm} mm。
       </p>
       {generate && (
         <button
@@ -42,7 +50,15 @@ export function DrawingAuditModule({
           生成三维模型
         </button>
       )}
-      {!report.canReconstruct3D && (
+      {error && (
+        <p role="alert" className="geo-audit-notice">
+          {error}{' '}
+          <button type="button" onClick={retry}>
+            重新校验
+          </button>
+        </p>
+      )}
+      {!report.canReconstruct3D && !pending && !error && (
         <p className="geo-audit-notice">
           {report.status === 'FAIL'
             ? '请先修正下方标记的问题。'

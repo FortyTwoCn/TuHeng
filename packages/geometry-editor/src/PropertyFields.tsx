@@ -9,7 +9,8 @@ import {
   applyProperties,
   editable,
   angle,
-  formatCadAngle,
+  formatCadScalar,
+  formatGeometryError,
   length,
   lineGeometry,
   unbindReferences,
@@ -78,7 +79,7 @@ export function PropertyFields({
       commit(op());
       setError('');
     } catch (err) {
-      const s = (err as Error).message;
+      const s = formatGeometryError(err, '无法更新对象属性');
       setError(s);
       report(s);
     }
@@ -179,7 +180,7 @@ export function PropertyFields({
             {field('startAngle', '起始角 (°)')}
             {field('sweep', '有向扫角 (°)')}
             <span>
-              弧长 {(((Math.abs(e.sweep) * Math.PI) / 180) * e.radius).toFixed(2)} mm ·{' '}
+              弧长 {formatCadScalar(((Math.abs(e.sweep) * Math.PI) / 180) * e.radius)} mm ·{' '}
               {e.sweep > 0 ? '逆时针' : '顺时针'}
             </span>
             <button
@@ -228,19 +229,19 @@ export function PropertyFields({
             {e.kind === 'segment' ? (
               <>
                 <span>
-                  起点 u / v　{lineGeometry(doc, e).a.x.toFixed(2)} /{' '}
-                  {lineGeometry(doc, e).a.y.toFixed(2)} mm
+                  起点 u / v　{formatCadScalar(lineGeometry(doc, e).a.x)} /{' '}
+                  {formatCadScalar(lineGeometry(doc, e).a.y)} mm
                 </span>
                 <span>
-                  终点 u / v　{(lineGeometry(doc, e).a.x + lineGeometry(doc, e).d.x).toFixed(2)} /{' '}
-                  {(lineGeometry(doc, e).a.y + lineGeometry(doc, e).d.y).toFixed(2)} mm
+                  终点 u / v　{formatCadScalar(lineGeometry(doc, e).a.x + lineGeometry(doc, e).d.x)} /{' '}
+                  {formatCadScalar(lineGeometry(doc, e).a.y + lineGeometry(doc, e).d.y)} mm
                 </span>
               </>
             ) : (
               <>
                 {field('u', '圆心 u (mm)')}
                 {field('v', '圆心 v (mm)')}
-                <span>直径 {(e.radius * 2).toFixed(2)} mm</span>
+                <span>直径 {formatCadScalar(e.radius * 2)} mm</span>
               </>
             )}
           </div>
@@ -276,8 +277,8 @@ export function PropertyFields({
         <code>{e.id}</code>
         {e.kind === 'segment' && (
           <p>
-            当前局部方向 {formatCadAngle(angle(lineGeometry(doc, e).d), 2)}°，长度{' '}
-            {length(lineGeometry(doc, e).d).toFixed(3)} mm
+            当前局部方向 {formatCadScalar(angle(lineGeometry(doc, e).d))}°，长度{' '}
+            {formatCadScalar(length(lineGeometry(doc, e).d))} mm
           </p>
         )}
       </details>

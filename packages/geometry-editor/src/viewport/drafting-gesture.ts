@@ -39,7 +39,7 @@ export type DraftingGestureContext = {
     filtered: (hits: Hit[]) => Hit[];
     updateMarquee: (g: Gesture, p: Vec2) => string[];
     setMarquee: (value: Marquee | null) => void;
-    setOverlaps: (hits: Hit[]) => void;
+    setOverlaps: (hits: Hit[], position: Vec2) => void;
   };
   preview: {
     steps: Vec2[];
@@ -145,7 +145,7 @@ export function finishDraftingGesture(
         accept(next, g.raw);
       }
     } else {
-      setOverlaps(hits);
+      setOverlaps(hits, p);
       props.select(selectionFromClick(g, target));
     }
     return;

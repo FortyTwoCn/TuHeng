@@ -2,6 +2,8 @@ import type { CadEntity, GeometryDocument, Vec2 } from '@tuheng/contracts';
 import { add, angle, cross, distance, dot, length, point, scale, sub, unit } from './vectors';
 import { hatchStrokes } from './hatch';
 import { angleMeasurement } from './cad-dimensions';
+import { viewTransform } from './projection-coordinates';
+import { formatGeometryError } from './json-issues';
 
 type Ellipse = Extract<CadEntity, { kind: 'ellipse' }>;
 type Dimension = Extract<CadEntity, { kind: 'dimension' }>;
@@ -11,6 +13,7 @@ export interface CadText {
   size: number;
   text: string;
   anchor?: 'start' | 'end';
+  advance?: number;
 }
 export interface CadDrawing {
   strokes: Vec2[][];
@@ -51,6 +54,40 @@ function arrow(tip: Vec2, direction: Vec2, size: number, closed: boolean) {
     right = sub(center, side);
   return closed ? [left, tip, right, left] : [left, tip, right];
 }
+function textAdvance(text: string, size: number) {
+  return Math.max(0.5, [...text].reduce((sum, c) => sum + (c.charCodeAt(0) > 255 ? 1 : 0.62), 0)) * size;
+}
+
+function dimensionLabels(doc: GeometryDocument, e: Dimension, nominal: string): CadText[] {
+  const frame = viewTransform(doc, e.viewId);
+  const reflected = cross(frame.xAxis, frame.yAxis) < 0;
+  const paperX = { x: frame.xAxis.x, y: frame.yAxis.x };
+  const paperY = { x: frame.xAxis.y, y: frame.yAxis.y };
+  const heading = angle(scale(paperX, reflected ? -1 : 1));
+  const label = (x: number, y: number, size: number, text: string): CadText => ({
+    at: add(e.position, add(scale(paperX, x), scale(paperY, y))),
+    angle: heading,
+    anchor: reflected ? 'end' : 'start',
+    advance: textAdvance(text, size),
+    size,
+    text,
+  });
+  const size = e.textSize, gap = size * 0.35;
+  const labels = [label(0, 0, size, nominal)];
+  const tolerance = e.tolerance;
+  if (!tolerance) return labels;
+  let x = textAdvance(nominal, size) + gap;
+  if (tolerance.showCode && tolerance.code) {
+    labels.push(label(x, 0, size * 0.83, tolerance.code));
+    x += textAdvance(tolerance.code, size * 0.83) + gap;
+  }
+  if (tolerance.showDeviation) {
+    if (tolerance.upper) labels.push(label(x, size * 0.5, size * 0.7, tolerance.upper));
+    if (tolerance.lower) labels.push(label(x, -size * 0.5, size * 0.7, tolerance.lower));
+  }
+  return labels;
+}
+
 function dimensionDrawing(doc: GeometryDocument, e: Dimension): CadDrawing {
   const p = e.position, size = e.textSize, angular = e.dimensionType === 'ANGULAR';
   let value: number;
@@ -66,19 +103,8 @@ function dimensionDrawing(doc: GeometryDocument, e: Dimension): CadDrawing {
       value.toFixed(e.precision) +
       (angular ? '°' : ' mm');
   const strokes: Vec2[][] = [],
-    labels = [{ at: p, size, angle: 0, text }],
+    labels = dimensionLabels(doc, e, text),
     closed = e.arrowStyle === 'CLOSED';
-  const tol = e.tolerance;
-  if (tol) {
-    const x = p.x + [...text].length*size*0.64 + size*0.35;
-    if (tol.showCode && tol.code)
-      labels.push({at: {x,y:p.y},size:size*0.83,angle:0,text:tol.code});
-    if (tol.showDeviation) {
-      const u = x + (tol.showCode ? tol.code.length*size*0.62 : 0);
-      if (tol.upper) labels.push({at:{x:u,y:p.y+size*0.5},size:size*0.7,angle:0,text:tol.upper});
-      if (tol.lower) labels.push({at:{x:u,y:p.y-size*0.5},size:size*0.7,angle:0,text:tol.lower});
-    }
-  }
   if (e.dimensionType === 'RADIUS' || e.dimensionType === 'DIAMETER') {
     const source = doc.entities.find((obj) => obj.id === e.referenceIds[0]);
     if (source?.kind !== 'circle' && source?.kind !== 'arc') throw Error('圆引用无效');
@@ -160,7 +186,7 @@ export function cadDrawing(doc: GeometryDocument, e: CadEntity): CadDrawing {
             at: e.origin,
             angle: 0,
             size: 2.5,
-            text: error instanceof Error ? error.message : '剖面边界无效',
+            text: formatGeometryError(error, '剖面边界无效'),
           },
         ],
       };
@@ -291,11 +317,7 @@ export function cadDrawing(doc: GeometryDocument, e: CadEntity): CadDrawing {
 export function textCorners(label: CadText) {
   const d = vector(label.angle),
     n = normal(d),
-    width =
-      Math.max(
-        0.5,
-        [...label.text].reduce((v, c) => v + (c.charCodeAt(0) > 255 ? 1 : 0.62), 0),
-      ) * label.size;
+    width = label.advance ?? textAdvance(label.text, label.size);
   const a = sub(
       sub(label.at, scale(d, label.anchor === 'end' ? width : 0)),
       scale(n, label.size * 0.2),

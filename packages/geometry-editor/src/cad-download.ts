@@ -1,5 +1,5 @@
 import type { GeometryDocument } from '@tuheng/contracts';
-import { exportCadPackage, exportSheetSvg, type Bounds } from '@tuheng/geometry-core';
+import { exportCadPackage, exportSheetSvg, formatGeometryError, type Bounds } from '@tuheng/geometry-core';
 
 /** 浏览器完成取用后释放临时 URL。JSON、图片和图纸包共用下载入口。 */
 export function downloadBlob(blob: Blob, filename: string) {
@@ -53,6 +53,6 @@ export async function downloadCadFile(
     const blob = format === 'png' ? await rasterize(doc, view) : await exportCadPackage(doc);
     downloadBlob(blob, view ? 'tuheng-view.png' : `tuheng.${format}`);
   } catch (error) {
-    report(error instanceof Error ? error.message : '导出失败');
+    report(formatGeometryError(error, '导出失败'));
   }
 }

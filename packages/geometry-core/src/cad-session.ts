@@ -2,8 +2,9 @@ import { createId, type GeometryDocument, type GeometryEntity, type Vec2 } from 
 import { cadDefinition, type CadSession } from './cad-registry';
 import { cadLength, cadNumber, cadPolygonSides, cadText, parseCadCoordinate } from './cad-input';
 import { cadPrimitiveEntities } from './cad-primitives';
-import { hatchFaceAt } from './cad-faces';
+import { faceEntityIds, hatchFaceAt } from './cad-faces';
 import { hatchStrokes } from './hatch';
+import { formatGeometryError } from './json-issues';
 import { engineeringPlacement } from './engineering-parameters';
 import { boundaryShape, nearestOnShape } from './parametric-geometry';
 import { clearEditable, deleteEntities, deletionSet, editable, transact } from './document';
@@ -33,6 +34,7 @@ export interface CadStepResult {
   session: CadSession | null;
   document?: GeometryDocument;
   unsnapped?: GeometryDocument;
+  undoLine?: true;
   message: string;
 }
 const isChain = (id: string) => id === 'segment';
@@ -307,7 +309,7 @@ function pick(
   if (s.phase === 'selection') {
     if (def.selection === 'region' && !entity) {
       const hatchSpans = hatchFaceAt(doc,frame,local,hiddenLayers);
-      return {...s, viewId:frame, ids:[...new Set(hatchSpans.flat().map(span=>span.entityId))], hatchSpans, phase:'confirm'};
+      return { ...s, viewId: frame, ids: faceEntityIds(hatchSpans.flat()), hatchSpans, phase: 'confirm' };
     }
     if (!entity || !supportedSelection(entity, def.selection))
       throw Error('请点选当前命令支持的对象');
@@ -420,7 +422,15 @@ export function cadStep(
         event.values.opening?.trim()
       ) {
         cadLength(event.values.opening, '开度');
-        return progress({ ...session, parameters, points: [], pointIds: [] });
+        return progress({
+          ...session,
+          parameters,
+          points: [],
+          pointIds: [],
+          rawPoints: undefined,
+          pointSnaps: undefined,
+          prefix: createId(),
+        });
       }
       return progress({ ...session, parameters });
     }
@@ -433,9 +443,12 @@ export function cadStep(
       return progress({ ...session, phase: 'points' });
     }
     if (event.type === 'back') {
+      if (isChain(session.commandId) && session.lineChain?.applied)
+        return { session, message: cadPrompt(session), undoLine: true };
       if (session.points.length)
         return progress({
           ...session,
+          prefix: createId(),
           points: session.points.slice(0, -1),
           pointIds: session.pointIds.slice(0, -1),
           rawPoints: session.rawPoints?.slice(0, -1),
@@ -568,7 +581,16 @@ export function cadStep(
     let next: CadSession | null = null;
     if (isChain(effective.commandId)) {
       const last = document.entities.at(-1);
-      if (last?.kind === 'segment')
+      if (last?.kind === 'segment') {
+        const previous = current.lineChain;
+        const steps = previous?.steps.slice(0, previous.applied) ?? [];
+        steps.push({
+          segmentId: last.id,
+          start: effective.points[0],
+          startPointId: current.pointIds[0],
+          rawStart: current.rawPoints?.[0],
+          snap: current.pointSnaps?.[0],
+        });
         next = {
           ...current,
           baseDocument: document,
@@ -579,7 +601,9 @@ export function cadStep(
           rawPoints: undefined,
           pointSnaps: undefined,
           parameters: { ...current.parameters, length: '' },
+          lineChain: { steps, applied: steps.length },
         };
+      }
     }
     if (['compass','point','trim','extend'].includes(effective.commandId))
       next = {
@@ -600,13 +624,14 @@ export function cadStep(
     };
   } catch (error) {
     // Retain the preceding valid step so a bad final pick can be replaced immediately.
-    return { session, message: error instanceof Error ? error.message : '无法完成当前命令' };
+    return { session, message: formatGeometryError(error, '无法完成当前命令') };
   }
 }
 export function setCadAppearance(
   doc: GeometryDocument,
   ids: string[],
-  appearance: NonNullable<GeometryEntity['appearance']>,
+  appearance: NonNullable<GeometryEntity['appearance']> |
+    ((entity: GeometryEntity) => NonNullable<GeometryEntity['appearance']>),
   role: CadSession['role'],
 ) {
   const selected = new Set(ids);
@@ -621,9 +646,10 @@ export function setCadAppearance(
       d.schemaVersion = 'tuheng.geometry/3.0.0';
       for (const e of d.entities) {
         if (!selected.has(e.id)) continue;
-        e.appearance = { ...e.appearance, ...appearance };
-        if (appearance.pattern && appearance.pattern !== 'GUIDE' && e.lineStyle !== 'CONSTRUCTION') {
-          const hidden = appearance.pattern === 'DASHED';
+        const patch = typeof appearance === 'function' ? appearance(e) : appearance;
+        e.appearance = { ...e.appearance, ...patch };
+        if (patch.pattern && patch.pattern !== 'GUIDE' && e.lineStyle !== 'CONSTRUCTION') {
+          const hidden = patch.pattern === 'DASHED';
           e.lineStyle = e.lineStyle.startsWith('PROBLEM')
             ? hidden ? 'PROBLEM_HIDDEN' : 'PROBLEM_VISIBLE'
             : hidden ? 'ANSWER_HIDDEN' : 'ANSWER_VISIBLE';

@@ -145,7 +145,8 @@
 .cad-topbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
+  flex-wrap: wrap;
   padding: 5px 8px;
   min-width: 0;
   border-bottom: 1px solid var(--cad-line);
@@ -181,10 +182,9 @@
   padding: 0 4px;
 }
 .cad-top-styles {
-  flex: 1;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex: 1 0 auto;
+  gap: 6px;
+  white-space: nowrap;
 }
 .cad-style-fields {
   display: flex;
@@ -196,6 +196,48 @@
 .cad-topbar input {
   color: var(--cad-text);
   margin: 0;
+}
+.cad-top-select {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+.geometry-editor .cad-top-select select {
+  display: block;
+  appearance: none;
+  max-width: 100%;
+  padding-inline: 6px 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cad-top-select::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 8px;
+  top: calc(50% - 4px);
+  width: 6px;
+  height: 6px;
+  border: solid var(--cad-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.geometry-editor .cad-sheet-select {
+  width: 168px;
+}
+.geometry-editor .cad-pattern-select {
+  width: 76px;
+}
+.geometry-editor .cad-width-select {
+  width: 111px;
+}
+.geometry-editor .cad-theme-ink {
+  min-height: 31px;
+  padding: 3px 5px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .cad-topbar label {
   display: inline-flex;
@@ -361,10 +403,15 @@
   height: 16px;
 }
 .cad-rail-more .cad-menu-arrow {
-  font-size: 8px;
-  margin-left: 0;
+  position: absolute;
+  inset: auto 3px 2px auto;
+  line-height: 1;
+}
+.geometry-editor .cad-rail-more {
+  position: relative;
 }
 .cad-statusbar {
+  position: relative;
   border-top: 1px solid var(--cad-line);
   min-width: 0;
   padding: 3px 8px;
@@ -377,32 +424,34 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
+  block-size: var(--cad-command-height, 34px);
 }
 .cad-command-state > strong {
   color: var(--cad-accent);
   font-size: 11px;
+  white-space: nowrap;
 }
 .cad-step-message {
   font-size: 11px;
   color: var(--cad-text);
   line-height: 1.4;
   min-width: 0;
-}
-.cad-command-state:not([role='region']) .cad-step-message {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.cad-command-state[data-setup='true'] {
-  flex-wrap: wrap;
+  max-block-size: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 .cad-command-setup {
-  flex: 1 1 100%;
+  position: absolute;
+  z-index: 100;
+  inset: auto 8px calc(100% + 4px);
   display: flex;
   align-items: end;
   flex-wrap: wrap;
   gap: 6px 10px;
-  padding: 4px 0 6px;
+  padding: 8px;
+  background: var(--cad-surface);
+  border: 1px solid var(--cad-control-line);
+  border-radius: 6px;
 }
 .geometry-editor .cad-command-setup label {
   display: grid;
@@ -432,6 +481,7 @@
   margin-left: auto;
   flex-shrink: 0;
   gap: 3px;
+  white-space: nowrap;
 }
 .geometry-editor .cad-steps .cad-action {
   min-height: 29px;

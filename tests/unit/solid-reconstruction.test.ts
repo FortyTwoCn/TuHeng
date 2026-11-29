@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { GeometryDocument } from '@tuheng/contracts';
 import {
   createDocument,
+  auditDrawing,
   loadGeometryDocument,
   reconstructSolid3D,
   type ReconstructedSolid3D,
@@ -10,6 +11,7 @@ import {
 import {
   boxDrawing,
   cylinderDrawing,
+  offsetStepDrawing,
   outline,
   projectedCircle,
   rectangle,
@@ -83,6 +85,28 @@ const completeDrawing = () =>
   );
 
 describe('正交投影实体重建', () => {
+  it('吸附审核容差内的阶梯三视图，保留圆孔和原始坐标', () => {
+    const doc = offsetStepDrawing();
+    const original = structuredClone(doc);
+    const audit = auditDrawing(doc);
+    expect(audit).toMatchObject({ status: 'PASS', toleranceMm: 0.05, canReconstruct3D: true });
+    const solid = reconstruct(doc);
+    expect(solid.bounds.size).toEqual([20, 14, 10]);
+    expect(Math.abs(solid.volumeMm3 - (20 * 6 + 12 * 4 - 4 * Math.PI) * 14)).toBeLessThan(2);
+    checkMesh(solid, 1);
+    expect(doc).toEqual(original);
+  });
+  it('归一化轻微倾斜的对应轮廓边，焊合公共轴坐标', () => {
+    const doc = boxDrawing();
+    for (const e of doc.entities) {
+      if (e.kind !== 'point' || e.viewId !== 'view-1') continue;
+      e.position.x += e.id === 'top-p3' ? 0.04 : 0.03;
+    }
+    const solid = reconstruct(doc);
+    expect(solid.bounds.size).toEqual([20, 14, 10]);
+    expect(solid.volumeMm3).toBeCloseTo(2800, 8);
+    checkMesh(solid, 0);
+  });
   it('从另一组矩形嵌套轮廓与虚线恢复独立的盲槽深度', () => {
     const doc = boxDrawing();
     outline(doc, 1, 'recess', rectangle(4, 3, 12, 8));
@@ -313,6 +337,13 @@ describe('正交投影实体重建', () => {
     expect(reconstructSolid3D(empty)).toMatchObject({
       ok: false,
       reason: expect.stringContaining('交集为空'),
+    });
+    expect(auditDrawing(empty)).toMatchObject({
+      status: 'FAIL',
+      canReconstruct3D: false,
+      checks: expect.arrayContaining([
+        expect.objectContaining({ id: 'solid-closure', severity: 'ERROR' }),
+      ]),
     });
   });
 });

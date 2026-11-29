@@ -1,10 +1,14 @@
 import type { GeometryDocument } from '@tuheng/contracts';
 import {
+  drawingAuditReport,
   inspectDrawing,
   projectionPlaneAxes,
+  type AuditedDrawingView,
   type DrawingAuditReport,
   type ProjectionDirection,
 } from './drawing-audit';
+import { formatGeometryError } from './json-issues';
+import { normalizeSolidViews } from './solid-alignment';
 import { cellBoundaryPanels } from './solid-cell-boundary';
 import { partitionSolid } from './solid-cell-partition';
 import { solveCellVisibility } from './solid-cell-visibility';
@@ -68,95 +72,137 @@ export function reconstructDrawing3D(doc: GeometryDocument): DrawingReconstructi
   try {
     if (spatial) return { ok: true, audit, scene: reconstructSpatial3D(doc, spatial, warnings) };
     const usable = views.filter(({ direction, contours }) => direction && contours.length);
-    const hasHidden = usable.some(({ hidden }) => hidden.length);
-    const complex =
-      hasHidden ||
-      usable.some(({ boundary, contours }) => {
-        const envelopeIds = new Set(
-          contours.flatMap(({ edges }) => edges.map(({ entityId }) => entityId)),
-        );
-        return boundary.some(({ entity }) => !envelopeIds.has(entity.id));
-      });
-    const ambiguous = complex && usable.length === 2;
-    if (ambiguous) warnings.push('两视图存在内部凹槽或厚度多解，建议补齐第三视图以约束三维实体。');
-    let mesh: ReturnType<typeof meshSolidPanels> | undefined;
-    let verification: ReconstructedSolid3D['verification'];
-    if (complex) {
+    const aligned = normalizeSolidViews(usable, audit.toleranceMm);
+    try {
+      return {
+        ok: true,
+        audit,
+        scene: reconstructOrthographic(aligned, audit.toleranceMm, [...warnings]),
+      };
+    } catch (error) {
+      if (aligned === usable) throw error;
+      // A valid small feature may need the full precision of the original projection.
       try {
-        const partition = partitionSolid(usable, audit.toleranceMm);
-        const solved = solveCellVisibility(partition);
-        if (solved.status !== 'SOLVED')
-          throw Error(
-            solved.status === 'LIMIT'
-              ? '实线与虚线的一致性搜索已达到计算上限。'
-              : '部分实线或虚线无法由同一个闭合实体解释，请核对边界与遮挡。',
-          );
-        mesh = meshSolidPanels(cellBoundaryPanels(partition, solved.cells));
-        verification = {
-          cells: partition.cells.length,
-          explainedEntities: solved.measured,
-          sampledEdges: solved.samples,
-          cylindricalCuts: partition.bores.length,
+        return {
+          ok: true,
+          audit,
+          scene: reconstructOrthographic(usable, audit.toleranceMm, warnings),
         };
-      } catch (error) {
-        if (hasHidden && !ambiguous) throw error;
-        warnings.push('内部线无法全部求解，当前预览采用闭合轮廓的正交交集。');
+      } catch {
+        throw error;
       }
     }
-    if (!mesh) {
-      const panels = solidPanels(usable);
-      if (!panels.length)
-        return { ok: false, audit, reason: '投影正交交集为空或缺少可封闭的实体边界。' };
-      mesh = meshSolidPanels(panels);
-    }
-    const solidMesh = mesh;
-    const sourceViewMapping = usable.map((item) => {
-      const direction = item.direction!;
-      const axes = projectionPlaneAxes[direction];
-      const normalAxis =
-        direction === 'V' ? solidAxes.y : direction === 'H' ? solidAxes.z : solidAxes.x;
-      return {
-        direction,
-        viewId: item.view.id,
-        axes,
-        entityIds: [...item.boundary, ...item.hidden, ...item.centers].map(
-          ({ entity }) => entity.id,
-        ),
-        triangleIndices: solidMesh.faceSources.flatMap((source, i) =>
-          source.viewId === item.view.id || Math.abs(solidMesh.normals[i][normalAxis]) >= 0.7
-            ? [i]
-            : [],
-        ),
-      };
-    });
-    const directions = sourceViewMapping.map(({ direction }) => direction).join('/');
-    const confidenceNote = verification
-      ? `在 ${verification.cells} 个候选空间单元上求解，${verification.explainedEntities} 个实线与虚线图元通过投影一致性检查。`
-      : usable.length === 2
-        ? `基于 ${directions} 双视图正交推演，第三方向的不可见结构可能存在多种解。`
-        : '按三张正交投影封闭轮廓的公共体积推演。所得实体表示各投影共同约束的范围。';
-    return {
-      ok: true,
-      audit,
-      scene: {
-        ...mesh,
-        kind: 'SOLID',
-        sourceViewMapping,
-        reconstructionMethod: verification
-          ? 'PROJECTION_CELL_DECOMPOSITION'
-          : 'ORTHOGONAL_CONTOUR_INTERSECTION',
-        verification,
-        confidenceNote,
-        warnings,
-      },
-    };
   } catch (error) {
+    const reason = formatGeometryError(error, '无法解析投影交集。');
     return {
       ok: false,
-      audit,
-      reason: error instanceof Error ? error.message : '无法解析投影交集。',
+      reason,
+      audit: drawingAuditReport(
+        audit.toleranceMm,
+        [
+          ...audit.checks,
+          {
+            id: 'solid-closure',
+            category: 'CONTOUR',
+            severity: 'ERROR',
+            title: '三维交集闭合性',
+            detail: reason,
+            viewIds: views.filter(({ contours }) => contours.length).map(({ view }) => view.id),
+            entityIds: [],
+            markers: [],
+          },
+        ],
+        false,
+        audit.reconstructionKind,
+      ),
     };
   }
+}
+
+function reconstructOrthographic(
+  usable: AuditedDrawingView[],
+  tolerance: number,
+  warnings: string[],
+): ReconstructedSolid3D {
+  const hasHidden = usable.some(({ hidden }) => hidden.length);
+  const complex =
+    hasHidden ||
+    usable.some(({ boundary, contours }) => {
+      const envelopeIds = new Set(
+        contours.flatMap(({ edges }) => edges.map(({ entityId }) => entityId)),
+      );
+      return boundary.some(({ entity }) => !envelopeIds.has(entity.id));
+    });
+  const ambiguous = complex && usable.length === 2;
+  if (ambiguous) warnings.push('两视图存在内部凹槽或厚度多解，建议补齐第三视图以约束三维实体。');
+  let mesh: ReturnType<typeof meshSolidPanels> | undefined;
+  let verification: ReconstructedSolid3D['verification'];
+  if (complex) {
+    try {
+      const partition = partitionSolid(usable, tolerance);
+      const solved = solveCellVisibility(partition);
+      if (solved.status !== 'SOLVED')
+        throw Error(
+          solved.status === 'LIMIT'
+            ? '实线与虚线的一致性搜索已达到计算上限。'
+            : '部分实线或虚线无法由同一个闭合实体解释，请核对边界与遮挡。',
+        );
+      mesh = meshSolidPanels(cellBoundaryPanels(partition, solved.cells));
+      verification = {
+        cells: partition.cells.length,
+        explainedEntities: solved.measured,
+        sampledEdges: solved.samples,
+        cylindricalCuts: partition.bores.length,
+      };
+    } catch (error) {
+      if (hasHidden && !ambiguous) throw error;
+      warnings.push('内部线无法全部求解，当前预览采用闭合轮廓的正交交集。');
+    }
+  }
+  if (!mesh) {
+    const panels = solidPanels(usable);
+    if (!panels.length) throw Error('投影正交交集为空或缺少可封闭的实体边界。');
+    mesh = meshSolidPanels(panels);
+  }
+  const solidMesh = mesh;
+  const sourceViewMapping = usable.map((item) => {
+    const direction = item.direction!;
+    const axes = projectionPlaneAxes[direction];
+    const normalAxis =
+      direction === 'V' ? solidAxes.y : direction === 'H' ? solidAxes.z : solidAxes.x;
+    return {
+      direction,
+      viewId: item.view.id,
+      axes,
+      entityIds: [...item.boundary, ...item.hidden, ...item.centers].map(({ entity }) => entity.id),
+      triangleIndices: solidMesh.faceSources.flatMap((source, i) =>
+        source.viewId === item.view.id || Math.abs(solidMesh.normals[i][normalAxis]) >= 0.7
+          ? [i]
+          : [],
+      ),
+    };
+  });
+  const directions = sourceViewMapping.map(({ direction }) => direction).join('/');
+  const confidenceNote = verification
+    ? `在 ${verification.cells} 个候选空间单元上求解，${verification.explainedEntities} 个实线与虚线图元通过投影一致性检查。`
+    : usable.length === 2
+      ? `基于 ${directions} 双视图正交推演，第三方向的不可见结构可能存在多种解。`
+      : '按三张正交投影封闭轮廓的公共体积推演。所得实体表示各投影共同约束的范围。';
+  return {
+    ...mesh,
+    kind: 'SOLID',
+    sourceViewMapping,
+    reconstructionMethod: verification
+      ? 'PROJECTION_CELL_DECOMPOSITION'
+      : 'ORTHOGONAL_CONTOUR_INTERSECTION',
+    verification,
+    confidenceNote,
+    warnings,
+  };
+}
+
+export function auditDrawing(doc: GeometryDocument): DrawingAuditReport {
+  return reconstructDrawing3D(doc).audit;
 }
 
 /** Compatibility entry point for callers that only accept a solid mesh. */

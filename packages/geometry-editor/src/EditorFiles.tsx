@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { sheetBounds, type DxfImportReport } from '@tuheng/geometry-core';
+import { formatGeometryError, sheetBounds, type DxfImportReport } from '@tuheng/geometry-core';
 import { downloadCadFile } from './cad-download';
 import {
   DrawingFileInput,
@@ -49,7 +49,7 @@ export function useEditorFiles(options: FileOptions) {
     try {
       downloadDrawingText(doc, kind, onExport);
     } catch (error) {
-      report('导出失败，' + (error instanceof Error ? error.message : '图纸内容无效'));
+      report('导出失败，' + formatGeometryError(error, '图纸内容无效'));
     }
   };
   function applyDxf(result: DxfImportReport) {

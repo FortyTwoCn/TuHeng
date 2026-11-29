@@ -1,15 +1,8 @@
-import { GeometryDocument, geometryEditorTopology, type Vec2 } from '@tuheng/contracts';
+import { GeometryDocument, type Vec2 } from '@tuheng/contracts';
 import { add, sub, scale, dot, entityPath, type Bounds } from './math';
+import { defaultTransform, orthographic, viewTransform } from './projection-coordinates';
 
-export const orthographic = (doc: GeometryDocument) =>
-  geometryEditorTopology[doc.editorType].orthographic;
-export function defaultTransform(doc: GeometryDocument, view: GeometryDocument['views'][number]) {
-  return {
-    origin: { x: 0, y: 0 },
-    xAxis: { x: orthographic(doc) && view.mapping[0] === 'x' ? -view.signs[0] : 1, y: 0 },
-    yAxis: { x: 0, y: orthographic(doc) ? (view.mapping[1] === 'y' ? -1 : 1) * view.signs[1] : 1 },
-  };
-}
+export { defaultTransform, orthographic, viewTransform } from './projection-coordinates';
 // Migration is for a NEW editable draft. Parsing/serializing a historical snapshot never migrates it.
 export function upgradeGeometryDocument(input: unknown): GeometryDocument {
   const doc = GeometryDocument.parse(input);
@@ -23,11 +16,6 @@ export function upgradeGeometryDocument(input: unknown): GeometryDocument {
     views: doc.views.map((v) => ({ ...v, transform: defaultTransform(doc, v) })),
     entities: doc.entities.map((e) => (e.kind === 'plane' ? { ...e, legacyReadOnly: true } : e)),
   });
-}
-export function viewTransform(doc: GeometryDocument, viewId: string) {
-  const view = doc.views.find((v) => v.id === viewId);
-  if (!view) throw new Error('投影框架不存在');
-  return view.transform ?? defaultTransform(doc, view);
 }
 export function localToSheet(doc: GeometryDocument, viewId: string, p: Vec2): Vec2 {
   const f = viewTransform(doc, viewId);

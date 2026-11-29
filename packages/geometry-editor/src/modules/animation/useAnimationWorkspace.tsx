@@ -7,6 +7,7 @@ import {
 import {
   CONSTRUCTION_ANIMATION_MAX_BYTES,
   deriveDefaultConstructionAnimation,
+  formatGeometryError,
   parseConstructionAnimationJson,
   serializeConstructionAnimationJson,
   withConstructionAnimation,
@@ -55,7 +56,7 @@ export function useAnimationWorkspace({
       current.report(label);
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : '动画数据无效';
+      const message = formatGeometryError(error, '动画数据无效');
       setAnimationError(message);
       current.report(message);
       return false;
@@ -74,7 +75,7 @@ export function useAnimationWorkspace({
       }
     } catch (error) {
       if (request !== importTicket.current) return;
-      const message = error instanceof Error ? error.message : '动画 JSON 无效';
+      const message = formatGeometryError(error, '动画 JSON 无效');
       setAnimationError(message);
       latestDrawing.current.report(message);
     }

@@ -1,6 +1,7 @@
 import type { GeometryDocument } from '@tuheng/contracts';
 import {
   disconnectEndpoint,
+  formatGeometryError,
   pointReferences,
   editable,
   transact,
@@ -29,7 +30,7 @@ export function ConnectionTools({
     try {
       commit(op());
     } catch (e) {
-      report((e as Error).message);
+      report(formatGeometryError(e, '无法连接对象'));
     }
   };
   return (

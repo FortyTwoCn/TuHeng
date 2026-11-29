@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,6 +20,7 @@ import {
   Move,
   MoveDiagonal,
   MoveHorizontal,
+  MoreHorizontal,
   PenLine,
   Pentagon,
   Radius,
@@ -219,7 +220,7 @@ const dimensions: RailId[] = [
 ];
 const construction: RailId[] = ['line', 'new-axis'];
 const symbols: RailId[] = ['datum', 'roughness', 'toleranceFrame', 'toleranceText'];
-const transforms: RailId[] = ['move', 'copy', 'rotate', 'mirror'];
+const extraTransforms: RailId[] = ['copy', 'rotate', 'mirror'];
 const editing: RailId[] = ['trim', 'extend', 'chamfer', 'fillet', 'hatch'];
 const relations: RailId[] = [
   'connect',
@@ -333,6 +334,22 @@ function FamilyTool({
   );
 }
 
+function SelectionTool({ controls }: { controls: RailControls }) {
+  return (
+    <div className="cad-family-tool">
+      <ToolButton id="select" controls={controls} />
+      <EditorPopover
+        label="选择方式"
+        trigger={<span>选集</span>}
+        buttonClass="cad-rail-more cad-family-more"
+      >
+        <ToolList ids={['pan', 'box']} controls={controls} fullName />
+        <SelectionChoices controls={controls} />
+      </EditorPopover>
+    </div>
+  );
+}
+
 export function DrawingRail(controls: RailControls) {
   return (
     <aside
@@ -342,20 +359,7 @@ export function DrawingRail(controls: RailControls) {
     >
       <div className="cad-rail-desktop">
         <h3>选择</h3>
-        <ToolList ids={['select']} controls={controls} />
-        <EditorPopover
-          label="选择方式"
-          trigger={
-            <>
-              <MousePointer2 size={16} aria-hidden="true" />
-              <span>选集</span>
-            </>
-          }
-          buttonClass="cad-rail-more"
-        >
-          <ToolList ids={['pan', 'box']} controls={controls} fullName />
-          <SelectionChoices controls={controls} />
-        </EditorPopover>
+        <SelectionTool controls={controls} />
         <h3>绘图</h3>
         <div className="cad-tool-grid">
           {sketch.map((id) =>
@@ -382,7 +386,7 @@ export function DrawingRail(controls: RailControls) {
   );
 }
 export function ModifyRail(props: RailControls & { erase: () => void; canErase: boolean }) {
-  const remove = (
+  const remove: ReactNode = (
     <button
       type="button"
       className="cad-tool cad-tool-erase"
@@ -401,16 +405,37 @@ export function ModifyRail(props: RailControls & { erase: () => void; canErase: 
     <aside className="cad-rail cad-modify-rail" aria-label="修改工具" onKeyDown={navigateRail}>
       <div className="cad-rail-desktop">
         <h3>变换</h3>
-        <ToolList ids={transforms} controls={props} />
-        <h3>编辑</h3>
-        <div className="cad-tool-grid">
-          {editing.map((id) => (
-            <ToolButton key={id} id={id} controls={props} />
-          ))}
-          {remove}
-          <ToolButton id="compass" controls={props} />
+        <ToolButton id="move" controls={props} />
+        <div className="cad-modify-other">
+          <ToolList ids={extraTransforms} controls={props} />
+          <h3>编辑</h3>
+          <div className="cad-tool-grid">
+            {editing.map((id) => (
+              <ToolButton key={id} id={id} controls={props} />
+            ))}
+            {remove}
+            <ToolButton id="compass" controls={props} />
+          </div>
+          <ToolGroup label="关系" icon={Layers2} ids={relations} controls={props} />
         </div>
-        <ToolGroup label="关系" icon={Layers2} ids={relations} controls={props} />
+        <EditorPopover
+          label="更多修改工具"
+          trigger={
+            <>
+              <MoreHorizontal size={16} aria-hidden="true" />
+              <span>修改工具</span>
+            </>
+          }
+          buttonClass="cad-rail-more cad-mobile-modify"
+          placement="top-start"
+        >
+          <ToolList
+            ids={[...extraTransforms, ...editing, 'compass', ...relations]}
+            controls={props}
+            fullName
+          />
+          {remove}
+        </EditorPopover>
       </div>
     </aside>
   );

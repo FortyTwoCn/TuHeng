@@ -1,6 +1,6 @@
 import type { GeometryDocument } from '@tuheng/contracts';
 import { useMemo } from 'react';
-import { sheetToLocal } from '@tuheng/geometry-core';
+import { formatGeometryError, sheetToLocal } from '@tuheng/geometry-core';
 import { styleNewGeometry, type Appearance } from './CadPreferences';
 import { penStrokeStyle, rawStrokeDocument, type StrokeSample } from './drawing-session';
 export interface ReversibleStep {
@@ -40,56 +40,57 @@ export function OperationRecovery({
   setLastPen: (s: ReversibleStep | null) => void;
   setInterrupted: (s: InterruptedStroke | null) => void;
 }) {
-  const same = (d: GeometryDocument) => JSON.stringify(doc) === JSON.stringify(d);
-  const snapCurrent = useMemo(
-    () => !!lastSnap && JSON.stringify(doc) === JSON.stringify(lastSnap.next),
-    [doc, lastSnap],
-  );
-  const penCurrent = useMemo(
-    () => !!lastPen && JSON.stringify(doc) === JSON.stringify(lastPen.next),
-    [doc, lastPen],
-  );
+  const { snapCurrent, penCurrent, interruptedCurrent } = useMemo(() => {
+    const version = lastSnap || lastPen || interrupted ? JSON.stringify(doc) : '';
+    return {
+      snapCurrent: lastSnap && version === JSON.stringify(lastSnap.next),
+      penCurrent: lastPen && version === JSON.stringify(lastPen.next),
+      interruptedCurrent: interrupted && version === JSON.stringify(interrupted.base),
+    };
+  }, [doc, lastSnap, lastPen, interrupted]);
+  if (!snapCurrent && !penCurrent && !interruptedCurrent) return null;
   return (
     <div className="geo-recovery">
-      {(lastSnap || lastPen) && (
+      {(snapCurrent || penCurrent) && (
         <div className="geo-toolbar">
-          <button
-            type="button"
-            disabled={!snapCurrent}
-            onClick={() => {
-              if (lastSnap) {
-                const applied = replace(lastSnap.raw);
-                if (!applied) return;
-                if (lastPen) setLastPen({ ...lastPen, next: applied });
-                setLastSnap(null);
-                report('已取消自动吸附，保留原始操作');
-              }
-            }}
-          >
-            取消本次吸附
-          </button>
-          <button
-            type="button"
-            disabled={!penCurrent}
-            onClick={() => {
-              if (lastPen) {
-                if (!replace(lastPen.raw)) return;
-                setLastSnap(null);
-                setLastPen(null);
-                report('已恢复原始笔迹');
-              }
-            }}
-          >
-            恢复原始笔迹
-          </button>
+          {snapCurrent && (
+            <button
+              type="button"
+              onClick={() => {
+                if (lastSnap) {
+                  const applied = replace(lastSnap.raw);
+                  if (!applied) return;
+                  if (lastPen) setLastPen({ ...lastPen, next: applied });
+                  setLastSnap(null);
+                  report('已取消自动吸附，保留原始操作');
+                }
+              }}
+            >
+              取消本次吸附
+            </button>
+          )}
+          {penCurrent && (
+            <button
+              type="button"
+              onClick={() => {
+                if (lastPen) {
+                  if (!replace(lastPen.raw)) return;
+                  setLastSnap(null);
+                  setLastPen(null);
+                  report('已恢复原始笔迹');
+                }
+              }}
+            >
+              恢复原始笔迹
+            </button>
+          )}
         </div>
       )}
-      {interrupted && (
+      {interrupted && interruptedCurrent && (
         <button
           type="button"
           onClick={() => {
             try {
-              if (!same(interrupted.base)) throw new Error('文档已变化，不能覆盖后续编辑');
               const samples = interrupted.samples.map((p) => ({
                 ...sheetToLocal(doc, interrupted.viewId, p),
                 pressure: p.pressure,
@@ -101,7 +102,7 @@ export function OperationRecovery({
               commit(styleNewGeometry(doc, raw, interrupted.appearance));
               setInterrupted(null);
             } catch (e) {
-              report((e as Error).message);
+              report(formatGeometryError(e, '无法恢复原始笔迹'));
             }
           }}
         >

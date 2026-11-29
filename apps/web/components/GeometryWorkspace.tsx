@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EditorType } from '@tuheng/contracts';
 import { GeometryEditor, type GeometryEditorHandle } from '@tuheng/geometry-editor';
 export function GeometryWorkspace() {
@@ -8,6 +8,9 @@ export function GeometryWorkspace() {
     type: 'VHW_PROJECTION',
     revision: 0,
   });
+  useEffect(() => {
+    if (sheet.revision) editor.current?.focusCanvas();
+  }, [sheet.revision]);
   return (
     <GeometryEditor
       standalone

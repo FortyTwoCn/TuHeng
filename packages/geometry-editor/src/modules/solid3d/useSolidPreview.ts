@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
 import type { DrawingReconstructionResult } from '@tuheng/geometry-core';
 
 export type LinkedFace = { viewId: string; entityId?: string; entityIds?: string[] };
-type Build = { revision: string; result?: DrawingReconstructionResult; error?: string };
+type VerificationOutcome =
+  | { result: DrawingReconstructionResult; error?: never }
+  | { result?: never; error: string };
+type Verification = { revision: string; attempt: number } & VerificationOutcome;
 
 // 三维计算留在工作线程。二维和三维只交换可追溯的视图与图元 ID。
 export function useSolidPreview(
@@ -11,51 +14,61 @@ export function useSolidPreview(
   revision: string,
   active: boolean,
   selected: string[],
+  verify: boolean,
 ) {
   const [link, setLink] = useState(true);
   const [entityHover, setEntityHover] = useState<string>();
   const [faceHover, setFaceHover] = useState<LinkedFace>();
   const [faceSelection, setFaceSelection] = useState<LinkedFace>();
-  const [build, setBuild] = useState<Build>();
-  const workerRef = useRef<Worker>(null);
-  useEffect(() => () => workerRef.current?.terminate(), []);
-  const currentBuild = build?.revision === revision ? build : undefined;
-  const scene = currentBuild?.result?.ok ? currentBuild.result.scene : undefined;
+  const [attempt, setAttempt] = useState(0);
+  const [verification, setVerification] = useState<Verification>();
+  const [presentedRevision, setPresentedRevision] = useState<string>();
+  const current =
+    verification?.revision === revision && verification.attempt === attempt
+      ? verification
+      : undefined;
+  const scene =
+    presentedRevision === revision && current?.result?.ok ? current.result.scene : undefined;
   const linkedFace = active && scene && link ? (faceHover ?? faceSelection) : undefined;
   const view =
     linkedFace && scene?.sourceViewMapping.find(({ viewId }) => viewId === linkedFace.viewId);
 
-  function generate() {
-    if (currentBuild && (!currentBuild.result || currentBuild.result.ok) && !currentBuild.error)
-      return;
-    setFaceHover(undefined);
-    setFaceSelection(undefined);
-    workerRef.current?.terminate();
-    setBuild({ revision });
+  useEffect(() => {
+    if (!verify || current) return;
+    let live = true;
+    let worker: Worker | undefined;
+    const finish = (outcome: VerificationOutcome) => {
+      if (!live) return;
+      setVerification({ revision, attempt, ...outcome });
+      worker?.terminate();
+    };
     try {
-      const worker = new Worker(new URL('./solid-worker.ts', import.meta.url), { type: 'module' });
-      workerRef.current = worker;
-      function finish(next: Build) {
-        if (workerRef.current !== worker) return;
-        setBuild(next);
-        worker.terminate();
-        workerRef.current = null;
-      }
+      worker = new Worker(new URL('./solid-worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }: MessageEvent<DrawingReconstructionResult>) =>
-        finish({ revision, result: data });
-      worker.onerror = () => finish({ revision, error: '三维计算进程启动失败，请重新生成。' });
+        finish({ result: data });
+      worker.onerror = () => finish({ error: '三维计算进程启动失败，请重新校验。' });
       worker.postMessage(doc);
     } catch {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      setBuild({ revision, error: '当前浏览器无法启动三维计算进程。' });
+      queueMicrotask(() => finish({ error: '当前浏览器无法启动三维计算进程。' }));
     }
-  }
+    return () => {
+      live = false;
+      worker?.terminate();
+    };
+  }, [verify, current, revision, attempt, doc]);
 
   return {
-    generate,
+    generate() {
+      if (!current?.result?.ok) return;
+      setFaceHover(undefined);
+      setFaceSelection(undefined);
+      setPresentedRevision(revision);
+    },
+    retry: () => setAttempt((n) => n + 1),
     scene,
-    build: currentBuild,
+    audit: current?.result?.audit,
+    pending: verify && !current,
+    error: current?.error,
     link,
     setLink,
     linkedFace,

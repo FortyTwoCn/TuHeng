@@ -259,6 +259,7 @@ function DraftIcon() {
 }
 interface StatusProps {
   cad: CadController;
+  focusCanvas: () => void;
   viewName: string;
   axisLabel?: string;
   toolName: string;
@@ -303,7 +304,7 @@ function Toggle({
       className="cad-mode-toggle"
       aria-pressed={pressed}
       aria-label={label}
-      title={shortcut ? `${label}（${shortcut}）` : label}
+      title={shortcut ? `${label}（${shortcut.replaceAll(' ', ' / ')}）` : label}
       aria-keyshortcuts={shortcut}
       onClick={onClick}
     >
@@ -325,7 +326,7 @@ export function WorkspaceStatus({ cursorStatusRef, ...p }: StatusProps) {
         data-setup={session?.phase === 'setup' || undefined}
       >
         <strong>{label}</strong>
-        <span className="cad-step-message" role="status">
+        <span className="cad-step-message" role="status" title={p.message}>
           {p.message || (session ? cadPrompt(session) : '')}
         </span>
         {session?.phase === 'setup' ? (
@@ -337,18 +338,27 @@ export function WorkspaceStatus({ cursorStatusRef, ...p }: StatusProps) {
               <WorkspaceAction
                 label="退一步"
                 icon={CornerUpLeft}
-                onClick={() => p.cad.send({ type: 'back' })}
+                onClick={() => {
+                  p.cad.send({ type: 'back' });
+                  p.focusCanvas();
+                }}
               />
               <WorkspaceAction
                 label="取消"
                 icon={X}
-                onClick={() => p.cad.send({ type: 'cancel', exit: true })}
+                onClick={() => {
+                  p.cad.send({ type: 'cancel', exit: true });
+                  p.focusCanvas();
+                }}
               />
               <WorkspaceAction
                 label="完成"
                 icon={Check}
                 className="cad-accept"
-                onClick={() => p.cad.send({ type: 'confirm' })}
+                onClick={() => {
+                  p.cad.send({ type: 'confirm' });
+                  p.focusCanvas();
+                }}
               />
             </div>
           )
@@ -402,6 +412,7 @@ export function WorkspaceStatus({ cursorStatusRef, ...p }: StatusProps) {
               trigger={<></>}
               buttonClass="cad-mode-toggle cad-snap-more"
               panelClass="cad-snap-menu"
+              placement="top-start"
               triggerRef={snapMenu}
             >
               <ObjectSnapChoices selected={p.objectTypes} change={p.changeObjectTypes} />
@@ -413,7 +424,7 @@ export function WorkspaceStatus({ cursorStatusRef, ...p }: StatusProps) {
             icon={MoveUpRight}
             pressed={p.tracking}
             onClick={p.toggleTracking}
-            shortcut="F11"
+            shortcut="F11 Alt+T"
           />
           <Toggle
             label="正交"

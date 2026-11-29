@@ -1,15 +1,12 @@
-import { useMemo, useState } from 'react';
-import type { GeometryDocument } from '@tuheng/contracts';
-import { auditDrawing } from '@tuheng/geometry-core';
+import { useState } from 'react';
+import type { DrawingAuditReport } from '@tuheng/geometry-core';
 
 export function useDrawingAudit(
-  doc: GeometryDocument,
+  report: DrawingAuditReport | undefined,
   revision: string,
   open: boolean,
-  needed: boolean,
 ) {
   const [issue, setIssue] = useState<{ revision: string; id: string }>();
-  const report = useMemo(() => (needed ? auditDrawing(doc) : undefined), [doc, needed]);
   return {
     report,
     selected:

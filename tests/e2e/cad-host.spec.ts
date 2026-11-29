@@ -40,6 +40,30 @@ for (const [width, height] of screens) {
     expect(extent.height).toBeLessThanOrEqual(height + 1);
     await expect(page.locator('.site-footer')).toBeHidden();
     await expect(editor.locator('[data-kind=segment]')).toHaveCount(0);
+    await expect(editor.getByRole('button', { name: '取消本次吸附' })).toHaveCount(0);
+    await expect(editor.getByRole('button', { name: '恢复原始笔迹' })).toHaveCount(0);
+    const bar = editor.locator('.cad-top-styles');
+    expect(
+      await bar.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+      ),
+    ).toBe(true);
+    for (const name of ['图纸类型', '绘图线型', '绘图线宽']) {
+      const control = editor.getByLabel(name, { exact: true });
+      await expect(control).toBeVisible();
+      expect(
+        await control.evaluate((el) => {
+          const style = getComputedStyle(el);
+          const arrow = getComputedStyle(el.parentElement!, '::after');
+          return (
+            style.appearance === 'none' &&
+            style.whiteSpace === 'nowrap' &&
+            arrow.position === 'absolute' &&
+            parseFloat(arrow.top) < el.clientHeight
+          );
+        }),
+      ).toBe(true);
+    }
     await capture(page, size, 'empty');
 
     const bounds = (await canvas.boundingBox())!;
@@ -56,6 +80,7 @@ for (const [width, height] of screens) {
       await page.mouse.move(p.x, p.y, { steps: 4 });
     }
     await editor.locator('[data-command=segment]:visible').click();
+    expect(await canvas.boundingBox()).toEqual(bounds);
     await click(0.31, 0.61);
     await move(0.61, 0.61);
     const rubberBand = editor.locator('[data-transient="rubber-band"]');

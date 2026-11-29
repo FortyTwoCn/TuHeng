@@ -56,6 +56,7 @@ function ReferenceContents({ document, copy, copyDisabled }: ContentsProps) {
 export function ReferenceDrawingModule({
   entry,
   placement,
+  canDock,
   minimized,
   loading,
   error,
@@ -72,6 +73,7 @@ export function ReferenceDrawingModule({
 }: {
   entry?: { document: GeometryDocument; title: string; notice?: string };
   placement: ReferencePlacement;
+  canDock: boolean;
   minimized: boolean;
   loading: boolean;
   error: string;
@@ -102,7 +104,8 @@ export function ReferenceDrawingModule({
         <button
           type="button"
           aria-label={floating ? '停靠分屏' : '切为浮窗'}
-          title={floating ? '停靠分屏' : '切为浮窗'}
+          title={floating ? canDock ? '停靠分屏' : '收起讲解或立体图后可停靠分屏' : '切为浮窗'}
+          disabled={floating && !canDock}
           onClick={() => place(floating ? 'docked' : 'floating')}
         >
           {floating ? <PanelRight size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}

@@ -1,4 +1,11 @@
-import { useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { ReferenceDrawingModule } from './reference/ReferenceDrawingModule';
 import { WorkspaceDivider, useWorkspaceSplit } from './WorkspaceDivider';
 import { WorkspacePaneTabs } from './WorkspaceNavigation';
@@ -29,7 +36,22 @@ export function EditorWorkspaceShell({
   const sheetSplit = useWorkspaceSplit(56, 36, 68);
   const referenceSplit = useWorkspaceSplit(30, 24, 47);
   const content = useRef<HTMLDivElement>(null);
-  const floating = useWorkspaceFloatingWindow(content, layout.reference.placement === 'floating');
+  const [dockFits, setDockFits] = useState(true);
+  useLayoutEffect(() => {
+    const element = content.current;
+    const editor = element?.closest('.geometry-editor');
+    if (!element || !editor) return;
+    const measure = () => setDockFits(editor.clientWidth <= 1000 || element.clientWidth >= 1160);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(editor);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  const canDock = dockFits || !solid || !(audit || narration);
+  const docked = layout.docked && canDock;
+  const placement = canDock ? layout.reference.placement : 'floating';
+  const floating = useWorkspaceFloatingWindow(content, placement === 'floating');
   const style = {
     '--geo-split': `${sheetSplit.value}fr`,
     '--geo-split-solid': `${100 - sheetSplit.value}fr`,
@@ -39,8 +61,8 @@ export function EditorWorkspaceShell({
   return (
     <div
       className="geo-workspace-shell"
-      data-pane={layout.pane}
-      data-reference-docked={layout.docked}
+      data-pane={layout.pane === 'reference' && !docked ? 'sheet' : layout.pane}
+      data-reference-docked={docked}
       style={style}
     >
       <WorkspacePaneTabs layout={layout} />
@@ -62,14 +84,13 @@ export function EditorWorkspaceShell({
             </>
           )}
         </div>
-        {layout.docked && (
-          <WorkspaceDivider split={referenceSplit} label="调整参考图纸分屏宽度" reverse />
-        )}
+        {docked && <WorkspaceDivider split={referenceSplit} label="调整参考图纸分屏宽度" reverse />}
         {layout.canReference && layout.reference.visibility !== 'closed' && (
           <ReferenceDrawingModule
             {...reference}
             {...floating}
-            placement={layout.reference.placement}
+            placement={placement}
+            canDock={canDock}
             minimized={layout.reference.visibility === 'minimized'}
             place={layout.placeReference}
             minimize={layout.minimizeReference}

@@ -63,8 +63,10 @@ export async function activateCommand(editor: Locator, id: string, touch = false
     id === 'clear'
       ? editor.getByRole('button', { name: '清空可编辑图形' })
       : editor.locator('[data-command="' + id + '"]:visible').first();
-  if (!(await control.count()) && groups[id])
-    await action(editor.getByRole('button', { name: groups[id], exact: true }));
+  if (!(await control.count())) {
+    const group = editor.getByRole('button', { name: groups[id] ?? '更多修改工具', exact: true });
+    await action(group);
+  }
   await action(control);
 }
 export async function openParameters(editor: Locator) {

@@ -134,5 +134,5 @@ export function regionAt(
     throw Error('轮廓重叠，请明确点选边界');
   const nested = contours.filter((r) => surrounds(outer, r));
   const holes = nested.filter((r) => !nested.some((other) => surrounds(other, r)));
-  return [...outer.edges, ...holes.flatMap((r) => r.edges)];
+  return [...new Set([...outer.edges, ...holes.flatMap((r) => r.edges)])];
 }

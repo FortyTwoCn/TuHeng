@@ -78,7 +78,8 @@ export function ViewportEntities({
             ? beatStyle('draw', visual.order, activeDrawCount, duration)
             : undefined;
       if (entity.kind === 'line' || timing) clip.push(index);
-      if (isSelected || showLabel || entity.appearance?.widthMm || visual) sized.push(index);
+      if (isSelected || showLabel || entity.kind === 'dimension' || entity.appearance?.widthMm || visual)
+        sized.push(index);
       return (
         <EntityShape
           key={entity.id}

@@ -2,7 +2,7 @@
 import { createId } from '@tuheng/contracts';
 import { useState } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { transact, planeFromPoints } from '@tuheng/geometry-core';
+import { formatGeometryError, transact, planeFromPoints } from '@tuheng/geometry-core';
 export function PlaneCreator({
   document: doc,
   viewId,
@@ -56,7 +56,7 @@ export function PlaneCreator({
               ),
             );
           } catch (error) {
-            report((error as Error).message);
+            report(formatGeometryError(error, '无法新建投影面'));
           }
         }}
       >

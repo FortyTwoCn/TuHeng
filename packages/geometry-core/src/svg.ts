@@ -1,6 +1,7 @@
 import { curvePath, visibleCurveSegments } from './curves';
 import { isCadEntity, type GeometryDocument, type GeometryEntity, type Vec2 } from '@tuheng/contracts';
 import { cadDrawing, ellipsePath, mapCadDrawing } from './cad-geometry';
+import { dimensionAppearance } from './cad-dimensions';
 import { referenceGeometry, referenceKey, clipReference } from './references';
 import { localToSheet, sheetBounds, viewTransform } from './sheet';
 import { add, sub, angle, point, clipLine, lineGeometry, arcSvgPath, planeOutline, distance, type Bounds } from './math';
@@ -41,17 +42,19 @@ export function drawingRunLength(doc:GeometryDocument,e:GeometryEntity) {
       .reduce((total,s)=>total+(distance(s.start,s.end)+pathLength([s.start,s.c1,s.c2,s.end]))/2,0);
 }
 export function drawingStyle(
-  e: Pick<GeometryEntity, 'lineStyle' | 'appearance'>,
+  e: Pick<GeometryEntity, 'lineStyle' | 'appearance'> & { kind?: GeometryEntity['kind'] },
   pixelsPerMm: number,
   lengthMm?: number,
 ) {
   const base = semanticLineStyles[e.lineStyle];
   const patterns = { SOLID: undefined, DASHED: '7 4', CENTER: '12 3 2 3', PHANTOM: '12 3 2 3 2 3', GUIDE: '3 3' };
-  const dash=e.appearance?.pattern ? patterns[e.appearance.pattern] : 'strokeDasharray' in base ? base.strokeDasharray : undefined;
+  const pattern = e.appearance?.pattern ?? (e.kind === 'dimension' ? dimensionAppearance.pattern : undefined);
+  const width = e.appearance?.widthMm ?? (e.kind === 'dimension' ? dimensionAppearance.widthMm : undefined);
+  const dash = pattern ? patterns[pattern] : 'strokeDasharray' in base ? base.strokeDasharray : undefined;
   return {
     stroke: e.appearance?.color ?? base.stroke,
     strokeDasharray: dash && lengthMm!==undefined ? fitDashes(dash,lengthMm*pixelsPerMm) : dash,
-    strokeWidth: e.appearance?.widthMm ? e.appearance.widthMm * pixelsPerMm : 1.6,
+    strokeWidth: width ? width * pixelsPerMm : 1.6,
   };
 }
 export function exportSheetSvg(doc: GeometryDocument, box: Bounds = sheetBounds(doc)) {
@@ -107,7 +110,7 @@ export function exportSheetSvg(doc: GeometryDocument, box: Bounds = sheetBounds(
           drawn.labels
             .map(
               (l) =>
-                `<text transform="translate(${l.at.x} ${l.at.y}) rotate(${l.angle}) scale(1 -1)" text-anchor="${l.anchor ?? 'start'}" font-size="${l.size}" fill="${style.stroke}" stroke="none">${escape(l.text)}</text>`,
+                `<text transform="translate(${l.at.x} ${l.at.y}) rotate(${l.angle}) scale(1 -1)" text-anchor="${l.anchor ?? 'start'}" font-size="${l.size}"${l.advance === undefined ? '' : ` textLength="${l.advance}" lengthAdjust="spacingAndGlyphs"`} fill="${style.stroke}" stroke="none">${escape(l.text)}</text>`,
             )
             .join('');
       }

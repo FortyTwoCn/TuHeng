@@ -51,7 +51,7 @@ test('UX26: two controlled editors isolate keyboard, camera and same-revision in
   const c = await at(second.locator('.geo-view > svg'), -42.5, 35);
   await page.mouse.click(c.x, c.y);
   await expect(second.locator('.geo-compact-summary')).toBeVisible();
-  await expect(second.locator('.geo-compact-summary')).toContainText('25.00 mm');
+  await expect(second.locator('.geo-compact-summary')).toContainText('25 mm');
   mkdirSync('test-results/geometry-ux-v2', { recursive: true });
   await page.screenshot({ path: 'test-results/geometry-ux-v2/two-editors-narrow.png' });
 });

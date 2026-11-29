@@ -1,7 +1,7 @@
 import type { GeometryDocument, GeometryTargetRef, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { isCadEntity } from '@tuheng/contracts';
 import { cadPropertyValues, changeCadProperties } from './cad-properties';
-import { formatCadAngle } from './cad-input';
+import { formatCadScalar } from './cad-input';
 import { transact, editable, pointReferences } from './document';
 import { addDrawing, setLineStyle } from './tools';
 import { add, sub, scale, point, angle, length, lineGeometry } from './math';
@@ -199,8 +199,12 @@ function sourcePropertyValues(doc: GeometryDocument, e: GeometryEntity): Record<
 }
 function displayPropertyValues(source: Record<string, string>) {
   const fields = { ...source };
-  for (const key of ['angle', 'startAngle', 'sweep', 'linearAngle']) {
-    if (key in fields) fields[key] = formatCadAngle(Number(fields[key]));
+  for (const key of [
+    'u', 'v', 'labelU', 'labelV', 'leaderU', 'leaderV',
+    'angle', 'startAngle', 'sweep', 'linearAngle',
+    'length', 'radius', 'majorRadius', 'minorRadius', 'arrowLength', 'spacing', 'size', 'textSize',
+  ]) {
+    if (fields[key]) fields[key] = formatCadScalar(Number(fields[key]));
   }
   return fields;
 }

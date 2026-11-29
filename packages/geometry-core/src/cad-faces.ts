@@ -12,6 +12,33 @@ import { distinct } from './curve-roots';
 export type FaceSpan = { entityId: string; from: number; to: number };
 type SpanEdge = { span: FaceSpan; to: number; bearing: number; reverse: number };
 
+export function faceEntityIds(spans: readonly FaceSpan[]): string[] {
+  return [...new Set(spans.map(({ entityId }) => entityId))];
+}
+
+function boundaryRings(boundary: Set<number>, edges: SpanEdge[], outgoing: number[][]) {
+  const remaining = new Set(boundary);
+  const rings: number[][] = [];
+  while (remaining.size) {
+    const start = remaining.values().next().value!;
+    const ring: number[] = [];
+    let current = start;
+    do {
+      if (!remaining.delete(current)) throw Error('剖面孔边界未闭合');
+      const { to, reverse } = edges[current];
+      ring.push(current);
+      const list = outgoing[to];
+      let next = list.indexOf(reverse);
+      do {
+        next = (next + list.length - 1) % list.length;
+        current = list[next];
+      } while (!boundary.has(current) && current !== reverse);
+    } while (current !== start);
+    rings.push(ring);
+  }
+  return rings;
+}
+
 const joinTolerance = 2e-5;
 function lineError(p: Vec2, a: Vec2, b: Vec2) {
   const d = sub(b, a);
@@ -183,7 +210,7 @@ export function hatchFaceAt(
   for (const list of outgoing) list.sort((a, b) => edges[a].bearing - edges[b].bearing);
   const shapes = new Map(objects.map((o) => [o.entity.id, o.shape]));
   const visited = new Set<number>();
-  const faces: { spans: FaceSpan[]; points: Vec2[]; area: number }[] = [];
+  const faces: { edges: number[]; spans: FaceSpan[]; points: Vec2[]; area: number }[] = [];
   for (const [start] of edges.entries()) {
     if (visited.has(start)) continue;
     const path = new Set<number>();
@@ -196,13 +223,19 @@ export function hatchFaceAt(
       current = list[(list.indexOf(reverse) + list.length - 1) % list.length];
     } while (!visited.has(current));
     if (current !== start) continue;
-    const spans = [...path].filter((i) => !path.has(edges[i].reverse)).map((i) => edges[i].span);
-    if (!spans.length || spans.length > 256) continue;
     try {
-      const points = facePerimeter(doc, spans, shapes);
-      const area =
-        points.reduce((sum, p, i) => sum + cross(p, points[(i + 1) % points.length]), 0) / 2;
-      if (area > 1e-8) faces.push({ spans, points, area });
+      const border = [...path].filter((i) => !path.has(edges[i].reverse));
+      // Removing a bridge between two loops leaves separate, closed rings.
+      const rings =
+        border.length === path.size ? [border] : boundaryRings(new Set(border), edges, outgoing);
+      for (const ring of rings) {
+        if (!ring.length || ring.length > 256) continue;
+        const spans = ring.map((i) => edges[i].span);
+        const points = facePerimeter(doc, spans, shapes);
+        const area =
+          points.reduce((sum, p, i) => sum + cross(p, points[(i + 1) % points.length]), 0) / 2;
+        if (area > 1e-8) faces.push({ edges: ring, spans, points, area });
+      }
     } catch {
       // A dangling or disconnected walk is not a fillable boundary.
     }
@@ -215,5 +248,12 @@ export function hatchFaceAt(
     a.area > b.area && b.points.every((p) => contains(p, a.points));
   const inside = faces.filter((f) => encloses(outer, f));
   const holes = inside.filter((f) => !inside.some((other) => encloses(other, f)));
-  return [outer, ...holes].map((f) => f.spans);
+  const boundary = new Set<number>();
+  // An edge between two hole faces has no material on either side.
+  for (const hole of holes)
+    for (const i of hole.edges) if (!boundary.delete(edges[i].reverse)) boundary.add(i);
+  return [
+    outer.spans,
+    ...boundaryRings(boundary, edges, outgoing).map((ring) => ring.map((i) => edges[i].span)),
+  ];
 }

@@ -292,6 +292,16 @@ export interface CadSession {
   hiddenLayers?: readonly string[];
   hatchSpans?: Extract<GeometryEntity, {kind:'hatch'}>['spans'];
   pointSnaps?: (SnapCandidate | undefined)[];
+  lineChain?: {
+    steps: {
+      segmentId: string;
+      start: Vec2;
+      startPointId?: string;
+      rawStart?: Vec2;
+      snap?: SnapCandidate;
+    }[];
+    applied: number;
+  };
   ids: string[];
   phase: 'setup' | 'selection' | 'points' | 'confirm';
   parameters: Record<string, string>;

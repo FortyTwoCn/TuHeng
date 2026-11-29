@@ -1,17 +1,16 @@
 import type { Dispatch } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
 import {
-  CAD_COMMANDS,
   copyEntities,
   deleteEntities,
   deleteProjectionAxis,
   deletionSet,
+  formatGeometryError,
   resolveReference,
   targetCapabilities,
   targetFromKey,
 } from '@tuheng/geometry-core';
 import { commandRegistry, commandUnavailable, type CommandId } from './commands';
-import { linePresets } from './CadPreferences';
 import { useCadCommand, type CadId } from './useCadCommand';
 import type { EditorSession, SessionAction, WorkspaceSession } from './session';
 import type { useEditorChrome } from './useEditorChrome';
@@ -28,6 +27,7 @@ type WorkspaceCommandOptions = {
   selected: string[];
   select: (ids: string[]) => void;
   commit: (doc: GeometryDocument, label?: string) => GeometryDocument | undefined;
+  undo: () => void;
   report: (message: string) => void;
   chrome: ReturnType<typeof useEditorChrome>;
 };
@@ -45,16 +45,17 @@ export function useEditorCommands({
   selected,
   select,
   commit,
+  undo,
   report,
   chrome,
 }: WorkspaceCommandOptions) {
   const { tool, panel } = session;
-  const { appearance, setAppearance, settings, setSettings, focusCanvas } = chrome;
+  const { appearance, setDrawingDefaults, settings, setSettings, focusCanvas } = chrome;
   const perform = (op: () => GeometryDocument) => {
     try {
       commit(op());
     } catch (e) {
-      report((e as Error).message);
+      report(formatGeometryError(e));
     }
   };
   const deleteSelection = () =>
@@ -91,15 +92,14 @@ export function useEditorCommands({
     locked,
     selected,
     commit,
+    undo,
     report,
     appearance,
   );
   function startCad(id: CadId) {
     if (locked) return;
-    const group = CAD_COMMANDS.find((command) => command.id === id)?.group;
-    if (id === 'point') setAppearance({ pattern: 'SOLID', ...linePresets.SOLID });
-    if (group === '尺寸标注' || group === '高级标注')
-      setAppearance({ pattern: 'GUIDE', ...linePresets.GUIDE });
+    if (id === 'point')
+      setDrawingDefaults({ appearance: { pattern: 'SOLID', widthMm: 0.5 }, colorSource: 'theme' });
     cad.start(id);
     focusCanvas();
   }

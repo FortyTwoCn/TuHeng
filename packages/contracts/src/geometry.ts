@@ -757,8 +757,13 @@ export const GeometryDocument = z
         } else if (e.fields.some((f) => !f)) fail('工程标注字段不能为空');
       }
       if (e.kind === 'dimension' || e.kind === 'hatch') {
-        const dependencies = e.kind === 'dimension' ? e.referenceIds : e.loops.flat();
-        if (new Set(dependencies).size !== dependencies.length) fail('标注或剖面边界引用重复');
+        const ids = e.kind === 'dimension' ? e.referenceIds : e.loops.flat();
+        const dependencies = new Set(ids);
+        // Distinct spans of one entity can bound different rings. Whole entities
+        // and the ID index within any one ring must still be unique.
+        if (e.kind === 'dimension' || !e.spans) {
+          if (dependencies.size !== ids.length) fail('标注或剖面边界引用重复');
+        }
         for (const ref of dependencies) {
           const value = entities.get(ref);
           if (!value || value.viewId !== e.viewId) fail('CAD 引用不存在或跨越视图');
@@ -795,8 +800,10 @@ export const GeometryDocument = z
           if (e.spans.length !== e.loops.length) fail('剖面区间与边界环不对应');
           for (const [i,spans] of e.spans.entries()) {
             const loop = e.loops[i] ?? [];
-            if (new Set(spans.map(s=>s.entityId)).size !== loop.length ||
-              spans.some(s=>!loop.includes(s.entityId))) fail('剖面区间引用与边界不一致');
+            const unique = new Set(loop);
+            if (unique.size !== loop.length ||
+              new Set(spans.map(s=>s.entityId)).size !== loop.length ||
+              spans.some(s=>!unique.has(s.entityId))) fail('剖面区间引用与边界不一致');
             for (const span of spans) {
               const source=entities.get(span.entityId);
               const [lo,hi]=source?.kind==='curve' ? source.parameterRange ?? [0,1] : [0,1];
@@ -830,7 +837,7 @@ export const GeometryDocument = z
         }
         const rows = hatchPatternExtent(e, entities);
         if (rows > HATCH_ROW_LIMIT) fail('剖面线超过 4096 排，请增加间距');
-        hatchWork += rows * e.loops.reduce((n, ring) => n + ring.length, 0);
+        hatchWork += rows * (e.spans ?? e.loops).reduce((n, ring) => n + ring.length, 0);
       }
       edges.set(e.id, refs);
       if ('samples' in e) samples += e.samples?.length ?? 0;

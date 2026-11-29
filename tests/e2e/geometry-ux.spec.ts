@@ -474,7 +474,7 @@ for (const [width, height] of [
       const card = page.getByRole('dialog', { name: '对象属性', exact: true });
       await expect(card).toBeVisible();
       if (width < 700) {
-        await expect(card.locator('.geo-compact-summary')).toContainText('25.00 mm');
+        await expect(card.locator('.geo-compact-summary')).toContainText('25 mm');
         await choose(page, '编辑属性');
       }
       const input = card.getByLabel('长度 (mm)', { exact: true });

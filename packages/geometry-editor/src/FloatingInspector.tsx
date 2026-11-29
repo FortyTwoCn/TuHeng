@@ -18,6 +18,8 @@ import {
   renameProjectionAxis,
   angle,
   formatCadAngle,
+  formatCadScalar,
+  formatGeometryError,
   length,
   lineGeometry,
   previewTransform,
@@ -146,7 +148,7 @@ export function FloatingInspector({
     try {
       p.commit(op());
     } catch (e) {
-      p.report((e as Error).message);
+      p.report(formatGeometryError(e));
     }
   };
   const command = (
@@ -175,7 +177,7 @@ export function FloatingInspector({
       check();
       return '';
     } catch (e) {
-      return (e as Error).message;
+      return formatGeometryError(e);
     }
   }
   const copyReason = p.readOnly
@@ -184,7 +186,9 @@ export function FloatingInspector({
   const deleteReason = p.selected.some(
     (id) => !targetCapabilities(doc, targetFromKey(id), p.role, p.readOnly).deletable,
   )
-    ? '所选对象只读或有依赖'
+    ? cap.editable && ref.kind === 'projectionAxis'
+      ? '投影轴仍有图元、子投影轴或绑定关系依赖，请先处理这些依赖。'
+      : '所选对象只读，无法删除'
     : blocked(() =>
         deletionSet(
           doc,
@@ -262,21 +266,24 @@ export function FloatingInspector({
           ×
         </button>
       </div>
+      {deleteReason && cap.editable && (
+        <p className="geo-delete-reason" role="status">{deleteReason}</p>
+      )}
       <div className="geo-compact-summary">
         {many
           ? selectedStyles.size === 1
             ? styleLabels[[...selectedStyles][0]]
             : '多个值'
           : entity?.kind === 'segment'
-            ? `长度 ${length(lineGeometry(doc, entity).d).toFixed(2)} mm · ${formatCadAngle(angle(lineGeometry(doc, entity).d), 1)}°`
+            ? `长度 ${formatCadScalar(length(lineGeometry(doc, entity).d))} mm · ${formatCadScalar(angle(lineGeometry(doc, entity).d))}°`
             : entity?.kind === 'point'
-              ? `u ${entity.position.x.toFixed(2)} · v ${entity.position.y.toFixed(2)} mm`
+              ? `u ${formatCadScalar(entity.position.x)} · v ${formatCadScalar(entity.position.y)} mm`
               : entity?.kind === 'circle'
-                ? `半径 ${entity.radius.toFixed(2)} mm`
+                ? `半径 ${formatCadScalar(entity.radius)} mm`
                 : entity?.kind === 'arc'
-                  ? `半径 ${entity.radius.toFixed(2)} mm · 扫角 ${formatCadAngle(entity.sweep, 1)}°`
+                  ? `半径 ${formatCadScalar(entity.radius)} mm · 扫角 ${formatCadScalar(entity.sweep)}°`
                   : entity?.kind === 'ellipse'
-                    ? `半轴 ${entity.majorRadius.toFixed(2)} / ${entity.minorRadius.toFixed(2)} mm`
+                    ? `半轴 ${formatCadScalar(entity.majorRadius)} / ${formatCadScalar(entity.minorRadius)} mm`
                     : entity?.kind === 'text'
                       ? entity.content
                       : '参考与属性'}

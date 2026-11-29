@@ -2,6 +2,10 @@ import type { Vec2 } from '@tuheng/contracts';
 import { add, arcPoint, angle, distance, sub } from './math';
 
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+export function formatCadScalar(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
+
 /** Presentation only. Keep full precision in the underlying drawing and measurements. */
 export function formatCadAngle(degrees: number, decimals?: number): string {
   if (decimals === undefined) return Math.abs(degrees) < 1e-12 ? '0' : String(degrees);

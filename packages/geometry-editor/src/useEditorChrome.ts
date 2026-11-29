@@ -4,7 +4,7 @@ import type { Bounds } from '@tuheng/geometry-core';
 import type { CameraFit, Ruler } from './types';
 import { initialSettings } from './WorkspaceSettings';
 import { textEntry } from './commands';
-import type { Appearance } from './CadPreferences';
+import type { DrawingDefaults } from './CadPreferences';
 
 // 服务端先呈现布局，浏览器挂载后才接收编辑操作。
 const browserReady = () => true;
@@ -14,7 +14,10 @@ const noSubscription = () => () => undefined;
 export function useEditorChrome(doc: GeometryDocument) {
   const ready = useSyncExternalStore(noSubscription, browserReady, serverReady);
   const [settings, setSettings] = useState(() => initialSettings(doc));
-  const [appearance, setAppearance] = useState<Appearance>({});
+  const [drawingDefaults, setDrawingDefaults] = useState<DrawingDefaults>({
+    appearance: {},
+    colorSource: 'theme',
+  });
   const [touch, setTouch] = useState(false);
   const [documentLabels, setDocumentLabels] = useState(doc.settings.labels);
   if (documentLabels !== doc.settings.labels) {
@@ -76,8 +79,9 @@ export function useEditorChrome(doc: GeometryDocument) {
     fullscreen,
     touch,
     setTouch,
-    appearance,
-    setAppearance,
+    appearance: drawingDefaults.appearance,
+    drawingDefaults,
+    setDrawingDefaults,
     settings,
     setSettings,
     skipSnap,
@@ -93,7 +97,12 @@ export function useEditorChrome(doc: GeometryDocument) {
     fit,
     requestFit,
     toggle,
-    focusCanvas: () =>
-      root.current?.querySelector<SVGSVGElement>('.geo-view > svg')?.focus({ preventScroll: true }),
+    focusCanvas: () => {
+      const editor = root.current;
+      const canvas = editor?.querySelector<SVGSVGElement>('.geo-active > svg');
+      (canvas?.getClientRects().length ? canvas : editor)?.focus({
+        preventScroll: true,
+      });
+    },
   };
 }

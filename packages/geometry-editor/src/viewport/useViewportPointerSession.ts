@@ -28,14 +28,12 @@ export function useViewportPointerSession({
 }) {
   const pointers = useRef(new Map<number, Vec2>());
   const pinchPair = useRef<Vec2[] | null>(null);
-  const { queueMotion, flushMotion, discardMotion, recheckHover, discardHover } =
-    usePointerFrames();
+  const { queueMotion, flushMotion, discardMotion } = usePointerFrames();
   const clear = useCallback(() => {
     pointers.current.clear();
     pinchPair.current = null;
     discardMotion();
-    discardHover();
-  }, [discardMotion, discardHover]);
+  }, [discardMotion]);
   function capture(event: PointerEvent<SVGSVGElement>) {
     if (event.isTrusted) svg.current?.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -69,7 +67,6 @@ export function useViewportPointerSession({
     pinchPair.current = after;
   }
   function queueMove(e: PointerEvent<Element>) {
-    discardHover();
     if (pinchPair.current) {
       if (!pointers.current.has(e.pointerId)) return;
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -98,20 +95,14 @@ export function useViewportPointerSession({
       !e.target.closest('.cad-dynamic-input')
     )
       return;
-    recheckHover(() => {
-      if (
-        !gesture.current &&
-        svg.current?.contains(document.elementFromPoint(e.clientX, e.clientY))
-      ) {
-        queueMove(e);
-      }
-    });
+    queueMove(e);
   }
   return {
     clear,
     capture,
     release,
     queueMove,
+    flushMotion,
     resumeCoveredHover,
     pointerCount: () => pointers.current.size,
     hasPointer: (id: number) => pointers.current.has(id),

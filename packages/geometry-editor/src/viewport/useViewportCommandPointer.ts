@@ -49,6 +49,7 @@ export function useViewportCommandPointer(
     frameId: string;
     scale: number;
     threshold: number;
+    pick: CadPick;
   } | null>(null);
   const [skippedPick, setSkippedPick] = useState<string | null>(null);
   const activeCursor = cadCursor?.op === cad ? cadCursor.pick : undefined;
@@ -65,6 +66,8 @@ export function useViewportCommandPointer(
     cad: props.cad,
     doc,
     cursor: activeCursor,
+    readCursor: () =>
+      lastCadPointer.current?.prefix === cad?.prefix ? lastCadPointer.current?.pick : undefined,
     hiddenLayers: props.hiddenLayers,
     afterLineCommit() {
       setCadCursor(null);
@@ -84,7 +87,6 @@ export function useViewportCommandPointer(
     paused: boolean,
     acquire = false,
   ) {
-    lastCadPointer.current = { prefix: session.prefix, sheet: p, frameId, scale: px, threshold };
     const hits = hitTargets(
       doc,
       p,
@@ -108,6 +110,7 @@ export function useViewportCommandPointer(
       tracking.active,
       acquire,
     );
+    lastCadPointer.current = { prefix: session.prefix, sheet: p, frameId, scale: px, threshold, pick: result.pick };
     if (acquire) tracking.visit(frameId, result.hover?.snap, props.hiddenLayers);
     else tracking.leave();
     setHoverSnap(

@@ -7,6 +7,7 @@ import {
   cadNumber,
   cadPreview,
   distance,
+  formatGeometryError,
   localToSheet,
   sub,
 } from '@tuheng/geometry-core';
@@ -22,6 +23,7 @@ export function useCadPrecision({
   cad,
   doc,
   cursor,
+  readCursor,
   hiddenLayers,
   afterLineCommit,
   focusCanvas,
@@ -29,24 +31,32 @@ export function useCadPrecision({
   cad: CadController;
   doc: GeometryDocument;
   cursor?: CadPick;
+  readCursor: () => CadPick | undefined;
   hiddenLayers: string[];
   afterLineCommit: () => void;
   focusCanvas: (preventScroll?: boolean) => void;
 }) {
   const op = cad.session;
-  const [lineDraft, setLineDraft] = useState<{ prefix: string; fields: LineFields }>();
+  const [lineDraft, setLineDraft] = useState<{
+    prefix: string;
+    fields: LineFields;
+    direction?: Vec2;
+  }>();
   const [scalarDraft, setScalarDraft] = useState<{ prefix: string; value: string }>();
   const [error, setError] = useState('');
   const drawingLine = op?.commandId === 'segment' && op.points.length === 1;
   // 每段直线使用独立草稿。延续上一段的工具、视图与节点，不延续上一段的输入值。
-  const fields = lineDraft?.prefix === op?.prefix ? lineDraft?.fields : undefined;
+  const draft = lineDraft?.prefix === op?.prefix ? lineDraft : undefined;
+  const fields = draft?.fields;
   const scalarMode =
     op?.phase === 'points' && op.points.length === 1
       ? op.commandId === 'rotate'
         ? 'angle'
-        : op.commandId === 'compass' && !op.parameters.opening
-          ? 'opening'
-          : undefined
+        : op.commandId === 'circle'
+          ? 'radius'
+          : op.commandId === 'compass' && !op.parameters.opening
+            ? 'opening'
+            : undefined
       : undefined;
   const scalar = scalarDraft?.prefix === op?.prefix ? scalarDraft?.value : undefined;
 
@@ -54,7 +64,11 @@ export function useCadPrecision({
   function precisePick(pick: CadPick): CadPick {
     if (!op || !drawingLine || !fields) return pick;
     const start = op.points[0];
-    const position = cadLineEndpoint(start, pick.directionPosition ?? pick.position, fields);
+    const position = cadLineEndpoint(
+      start,
+      (fields.length?.trim() && draft?.direction) || pick.directionPosition || pick.position,
+      fields,
+    );
     return {
       ...pick,
       position,
@@ -86,8 +100,8 @@ export function useCadPrecision({
     if (!op || drawingLine) return null;
     try {
       const live =
-        scalarMode === 'angle' && scalar?.trim()
-          ? { ...op, parameters: { ...op.parameters, angle: scalar } }
+        scalarMode && scalarMode !== 'opening' && scalar?.trim()
+          ? { ...op, parameters: { ...op.parameters, [scalarMode]: scalar } }
           : op;
       return cadPreview(
         live,
@@ -108,7 +122,7 @@ export function useCadPrecision({
   }
 
   function cancel() {
-    cad.send({ type: 'cancel' });
+    cad.send({ type: drawingLine ? 'cancel' : 'back' });
     setScalarDraft(undefined);
     clearLineDraft();
     focusCanvas();
@@ -126,13 +140,19 @@ export function useCadPrecision({
       fields: fields ?? {},
       error: fields ? error : '',
       change(next) {
-        setLineDraft({ prefix: op.prefix, fields: next });
+        const latest = readCursor() ?? lineCursor;
+        const direction = latest.directionPosition ?? latest.position;
+        setLineDraft({
+          prefix: op.prefix,
+          fields: next,
+          direction: next.length?.trim() ? draft?.direction ?? direction : undefined,
+        });
         setError('');
       },
       cancel,
       commit() {
         try {
-          const pick = precisePick(lineCursor);
+          const pick = precisePick(readCursor() ?? lineCursor);
           if (distance(start, pick.position) < 1e-8) throw Error('移动光标或输入大于零的长度');
           if (cad.send(pick)) {
             clearLineDraft();
@@ -140,7 +160,7 @@ export function useCadPrecision({
             focusCanvas(true);
           }
         } catch (error) {
-          setError(error instanceof Error ? error.message : '输入无效');
+          setError(formatGeometryError(error, '输入无效'));
         }
       },
     };
@@ -152,12 +172,13 @@ export function useCadPrecision({
     input = {
       key: op.prefix + scalarMode,
       anchor: localToSheet(doc, op.viewId, position),
+      from: localToSheet(doc, op.viewId, origin),
       measure: scalarMode,
       length: value,
       angle: 0,
       fields: { length: scalar },
       error: scalar !== undefined ? error : '',
-      confirmLabel: scalarMode === 'angle' ? '应用旋转角' : '应用开度',
+      confirmLabel: { angle: '应用旋转角', opening: '应用开度', radius: '确认半径' }[scalarMode],
       change(draft) {
         setScalarDraft({ prefix: op.prefix, value: draft.length ?? '' });
         setError('');
@@ -170,15 +191,18 @@ export function useCadPrecision({
             const degrees = cadNumber(text, '旋转角', '°');
             if (Math.abs(degrees) > 360) throw Error('旋转角需在 −360° 至 360° 内');
             cad.send({ type: 'parameters', values: { angle: text } }, { type: 'confirm' });
-          } else {
+          } else if (scalarMode === 'opening') {
             cadLength(text, '开度');
             cad.send({ type: 'parameters', values: { opening: text } });
+          } else {
+            cadLength(text, '半径');
+            cad.send({ type: 'parameters', values: { radius: text } }, { type: 'confirm' });
           }
           setScalarDraft(undefined);
           setError('');
           focusCanvas(true);
         } catch (error) {
-          setError(error instanceof Error ? error.message : '输入无效');
+          setError(formatGeometryError(error, '输入无效'));
         }
       },
     };

@@ -11,6 +11,7 @@ import type { Vec2, GeometryDocument } from '@tuheng/contracts';
 import {
   distance,
   editable,
+  formatGeometryError,
   isPointFeature,
   sub,
   snapCandidates,
@@ -49,7 +50,7 @@ export function useViewportInteractions(props: ViewportProps) {
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
-  const [overlaps, setOverlaps] = useState<Hit[]>([]);
+  const [overlap, setOverlap] = useState<{ hits: Hit[]; position: Vec2 }>();
   const [constructionPreview, setConstructionPreview] = useState<{
     revision: object;
     next: GeometryDocument;
@@ -201,6 +202,7 @@ export function useViewportInteractions(props: ViewportProps) {
   const [previousRevision, setPreviousRevision] = useState(props.revision);
   if (previousRevision !== props.revision) {
     setPreviousRevision(props.revision);
+    setOverlap(undefined);
     setHoverView(undefined);
     setConstructionPreview(null);
     setAxisDraft(null);
@@ -256,7 +258,7 @@ export function useViewportInteractions(props: ViewportProps) {
     }
     props.cursorStatusRef?.current?.replaceChildren(coordinateReadout(doc, frameId, sheet));
   }
-  const fail = (e: unknown) => props.report(e instanceof Error ? e.message : '几何操作失败');
+  const fail = (e: unknown) => props.report(formatGeometryError(e));
   function refreshSnap(pressed: boolean) {
     const g = gesture.current;
     if (g) {
@@ -307,13 +309,17 @@ export function useViewportInteractions(props: ViewportProps) {
     edits,
     fail,
     projection: { axisDraft, setAxisDraft, setConstructionPreview },
-    selection: { filtered, updateMarquee, setMarquee, setOverlaps },
+    selection: {
+      filtered, updateMarquee, setMarquee,
+      setOverlaps: (hits, position) => setOverlap(hits.length > 1 ? { hits, position } : undefined),
+    },
     preview: { steps, setSteps, setPreview, setPreviewDoc, setState },
   };
   function down(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.button !== 0 && !(e.pointerType === 'mouse' && e.button === 1)) return;
     e.preventDefault();
     svg.current?.focus({ preventScroll: true });
+    setOverlap(undefined);
     // 笔尖落下后固定本次笔迹的坐标变换。掌触不能切换到双指导航。
     if (gesture.current?.penOwnsInput && e.pointerType === 'touch') return;
     if (pointer.pointerCount() >= 2) return;
@@ -480,6 +486,7 @@ export function useViewportInteractions(props: ViewportProps) {
   }
   function finishFromCanvas() {
     if (gesture.current || readOnly) return false;
+    pointer.flushMotion();
     if (!cad)
       return (
         tool === 'select' &&
@@ -497,6 +504,7 @@ export function useViewportInteractions(props: ViewportProps) {
     ) {
       props.cad.send({ type: 'stamp', position: activeCursor.position });
     } else props.cad.send({ type: 'confirm' });
+    svg.current?.focus({ preventScroll: true });
     return true;
   }
   const scale = size.width / box.width;
@@ -540,7 +548,13 @@ export function useViewportInteractions(props: ViewportProps) {
   }
   function keyDown(e: ReactKeyboardEvent<SVGSVGElement>) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return;
-    if (e.code === 'Space' && !e.repeat && finishFromCanvas()) {
+    if (e.key === 'Escape' && precision.input && !e.repeat) {
+      e.preventDefault();
+      e.stopPropagation();
+      precision.input.cancel();
+      return;
+    }
+    if ((e.code === 'Space' || (e.key === 'Enter' && cad)) && !e.repeat && finishFromCanvas()) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -549,6 +563,7 @@ export function useViewportInteractions(props: ViewportProps) {
     if (e.key === 'Tab' || /^[\d+.-]$/.test(e.key)) {
       e.preventDefault();
       e.stopPropagation();
+      pointer.flushMotion();
       dynamicInput.current?.start(e.key === 'Tab' ? undefined : e.key);
     }
   }
@@ -562,7 +577,8 @@ export function useViewportInteractions(props: ViewportProps) {
     marquee,
     cad,
     axisDraft,
-    overlap: overlaps,
+    overlap,
+    clearOverlap: () => setOverlap(undefined),
     activeCursor,
     shownCandidate,
     candidateView: showHover ? hoverSnap.viewId : candidateView,

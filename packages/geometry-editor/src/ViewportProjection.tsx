@@ -1,5 +1,5 @@
 import type { GeometryDocument } from '@tuheng/contracts';
-import { addProjectionAxis, orthographic, targetFromKey } from '@tuheng/geometry-core';
+import { addProjectionAxis, formatGeometryError, orthographic, targetFromKey } from '@tuheng/geometry-core';
 import { AxisTools } from './AxisTools';
 import { ConstructionPanel } from './ConstructionPanel';
 import type { AxisDraft } from './projection-command';
@@ -49,7 +49,7 @@ export function ViewportProjection({
                 setAxis(null);
                 report('新轴已创建；学生投影点由学生自行作图');
               } catch (error) {
-                report(error instanceof Error ? error.message : '几何操作失败');
+                report(formatGeometryError(error));
               }
             }}
           >

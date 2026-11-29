@@ -90,6 +90,7 @@ export function DynamicLineInput({
   const lengthInput = useRef<HTMLInputElement>(null);
   const angleInput = useRef<HTMLInputElement>(null);
   const [pin, setPin] = useState<Vec2>();
+  const [hover, setHover] = useState<Vec2>();
   const [usableHeight, setUsableHeight] = useState(size.height);
   const [panelSize, setPanelSize] = useState({ width: 196, height: 44 });
   useLayoutEffect(() => {
@@ -114,18 +115,31 @@ export function DynamicLineInput({
       viewport?.removeEventListener('scroll', measure);
     };
   }, [size.height]);
-  const left = anchor.x - 16 - panelSize.width,
-    right = anchor.x + 16;
-  const above = anchor.y - 16 - panelSize.height,
-    below = anchor.y + 16;
-  // 未编辑的数值框避开指针前方。获得输入焦点后固定位置。
+  const gap = 24;
+  const left = anchor.x - gap - panelSize.width,
+    right = anchor.x + gap;
+  const above = anchor.y - gap - panelSize.height,
+    below = anchor.y + gap;
+  // A fresh anchor has no drawing direction yet. Keep the input away from the
+  // next pick until the pointer starts moving, then place it beside the ray.
+  const dx = from ? anchor.x - from.x : 0;
+  const dy = from ? anchor.y - from.y : 0;
+  const atStart = from && Math.hypot(dx, dy) < 1;
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const preferLeft = horizontal ? dx < 0 : dx >= 0;
+  const preferAbove = horizontal ? dy >= 0 : dy < 0;
   const roomRight = right + panelSize.width <= size.width;
   const roomBelow = below + panelSize.height <= usableHeight;
-  const nearby = {
-    x: left >= 0 && (!roomRight || (!!from && anchor.x > from.x)) ? left : right,
-    y: above >= 0 && (!roomBelow || !from || anchor.y >= from.y) ? above : below,
-  };
-  const position = pin ?? nearby;
+  const nearby = atStart
+    ? {
+        x: anchor.x < size.width / 2 ? size.width - panelSize.width - 8 : 8,
+        y: anchor.y < usableHeight / 2 ? usableHeight - panelSize.height - 8 : 8,
+      }
+    : {
+        x: left >= 0 && (!roomRight || preferLeft) ? left : right,
+        y: above >= 0 && (!roomBelow || preferAbove) ? above : below,
+      };
+  const position = pin ?? hover ?? nearby;
   useImperativeHandle(handle, () => ({
     start(text) {
       lengthInput.current?.focus({ preventScroll: true });
@@ -133,7 +147,7 @@ export function DynamicLineInput({
     },
   }));
   const title = { line: '长度', radius: '半径', angle: '旋转角', opening: '圆规开度' }[measure];
-  const lockPosition = () => setPin((current) => current ?? nearby);
+  const lockPosition = () => setPin((current) => current ?? position);
   return (
     <div
       ref={panel}
@@ -143,6 +157,8 @@ export function DynamicLineInput({
         left: Math.max(4, Math.min(size.width - panelSize.width - 4, position.x)),
         top: Math.max(4, Math.min(usableHeight - panelSize.height - 4, position.y)),
       }}
+      onPointerEnter={() => setHover(position)}
+      onPointerLeave={() => setHover(undefined)}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <MeasurementField

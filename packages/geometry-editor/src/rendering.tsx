@@ -114,6 +114,8 @@ export const EntityShape = memo(function EntityShape({
               transform={`translate(${l.at.x} ${l.at.y}) rotate(${l.angle}) scale(1 -1)`}
               fontSize={l.size}
               textAnchor={l.anchor}
+              textLength={l.advance}
+              lengthAdjust={l.advance === undefined ? undefined : 'spacingAndGlyphs'}
               textDecoration={selected ? 'underline' : undefined}
               fill={style.stroke}
               stroke="none"

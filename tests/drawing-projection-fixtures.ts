@@ -78,6 +78,65 @@ export function boxDrawing(type: 'THREE_VIEW' | 'VHW_PROJECTION' | 'VH_PROJECTIO
   return GeometryDocument.parse(doc);
 }
 
+export function offsetStepDrawing() {
+  const doc = createDocument('THREE_VIEW');
+  outline(doc, 0, 'front', [
+    [0, 0],
+    [20, 0],
+    [20, 6],
+    [12, 6],
+    [12, 10],
+    [0, 10],
+  ]);
+  projectedCircle(doc, 0, 'hole', [5, 4], 2);
+  outline(doc, 1, 'top', rectangle(0.03, 0, 20, 14));
+  outline(
+    doc,
+    1,
+    'step-x',
+    [
+      [12.03, 0],
+      [12.03, 14],
+    ],
+    false,
+  );
+  outline(doc, 2, 'side', rectangle(0.03, 0.03, 14, 10));
+  outline(
+    doc,
+    2,
+    'step-z',
+    [
+      [0.03, 6.03],
+      [14.03, 6.03],
+    ],
+    false,
+  );
+  const centerline: PathAppearance = { ...answer, appearance: { pattern: 'CENTER' } };
+  outline(
+    doc,
+    1,
+    'hole-x',
+    [
+      [5.03, 0],
+      [5.03, 14],
+    ],
+    false,
+    centerline,
+  );
+  outline(
+    doc,
+    2,
+    'hole-z',
+    [
+      [0.03, 4.03],
+      [14.03, 4.03],
+    ],
+    false,
+    centerline,
+  );
+  return GeometryDocument.parse(doc);
+}
+
 export function cylinderDrawing(
   hollow = false,
   type: 'THREE_VIEW' | 'VH_PROJECTION' = 'THREE_VIEW',

@@ -55,7 +55,8 @@ for (const [width, height, touch] of [
       await command(e, 'trim', touch);
       await hit(-20, 19);
       await hit(-40, 19);
-      await activate(e.getByRole('button', { name: '完成', exact: true }));
+      if (touch) await activate(e.getByRole('button', { name: '完成', exact: true }));
+      else await page.keyboard.press('Enter');
       await hit(-30, 25);
       expect(await doc()).toEqual(source);
       await expect(svg.locator('[data-kind="segment"]')).toHaveCount(4);
@@ -64,7 +65,11 @@ for (const [width, height, touch] of [
         path: 'docs/evidence/cad/trim-preview-' + width + '.png',
         animations: 'disabled',
       });
-      await activate(e.getByRole('button', { name: '完成', exact: true }));
+      if (touch) await activate(e.getByRole('button', { name: '完成', exact: true }));
+      else {
+        const target = await at(svg, -30, 25);
+        await page.mouse.click(target.x, target.y, { button: 'right' });
+      }
       const committed = await doc();
       const segments = committed.entities.filter((o) => o.kind === 'segment');
       expect(segments).toHaveLength(4);

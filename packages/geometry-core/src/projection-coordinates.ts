@@ -1,9 +1,26 @@
-import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
+import { geometryEditorTopology, type GeometryDocument, type Vec2 } from '@tuheng/contracts';
 
 export type DrawingView = GeometryDocument['views'][number];
 export type SolidAxis = 'x' | 'y' | 'z';
 export const projectionPlaneAxes = { V: ['x', 'z'], H: ['x', 'y'], W: ['y', 'z'] } as const;
 export type ProjectionDirection = keyof typeof projectionPlaneAxes;
+
+export const orthographic = (doc: GeometryDocument) =>
+  geometryEditorTopology[doc.editorType].orthographic;
+
+export function defaultTransform(doc: GeometryDocument, view: DrawingView) {
+  return {
+    origin: { x: 0, y: 0 },
+    xAxis: { x: orthographic(doc) && view.mapping[0] === 'x' ? -view.signs[0] : 1, y: 0 },
+    yAxis: { x: 0, y: orthographic(doc) ? (view.mapping[1] === 'y' ? -1 : 1) * view.signs[1] : 1 },
+  };
+}
+
+export function viewTransform(doc: GeometryDocument, viewId: string) {
+  const view = doc.views.find((v) => v.id === viewId);
+  if (!view) throw new Error('投影框架不存在');
+  return view.transform ?? defaultTransform(doc, view);
+}
 
 export function directionOf(view: DrawingView) {
   return (Object.keys(projectionPlaneAxes) as ProjectionDirection[]).find((direction) =>

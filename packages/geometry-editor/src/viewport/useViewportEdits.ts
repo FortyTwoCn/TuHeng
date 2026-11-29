@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import {
   previewCadGrip,
+  formatGeometryError,
   gripDraftingTarget,
   sheetToLocal,
   solveDraftingSnap,
@@ -71,7 +72,7 @@ export function useViewportEdits(
       setDragError('');
       focus();
     } catch (error) {
-      setDragError(error instanceof Error ? error.message : '输入无效');
+      setDragError(formatGeometryError(error, '输入无效'));
     }
   }
   function previewGrip(

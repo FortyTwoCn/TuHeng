@@ -1,4 +1,4 @@
-import type { GeometryDocument, GeometryEntity } from '@tuheng/contracts';
+import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { resolveReference, targetFromKey, type SnapCandidate } from '@tuheng/geometry-core';
 import { entityNames } from './PropertyFields';
 import { patternNames } from './CadPreferences';
@@ -37,18 +37,26 @@ export function SnapFeedback({
 export function OverlappingTargets({
   doc,
   hits,
+  anchor,
+  size,
   selectedId,
   select,
 }: {
   doc: GeometryDocument;
   hits: Hit[];
+  anchor: Vec2;
+  size: { width: number; height: number };
   selectedId: string;
   select: (ids: string[]) => void;
 }) {
+  const width = Math.min(180, size.width - 12);
+  const x = anchor.x + 10 + width <= size.width - 6 ? anchor.x + 10 : anchor.x - width - 10;
+  const y = anchor.y + 56 <= size.height ? anchor.y + 10 : anchor.y - 54;
   return (
     <select
       className="geo-overlaps"
       aria-label="重叠对象"
+      style={{ width, left: Math.max(6, x), top: Math.max(6, y) }}
       value={selectedId}
       onChange={(e) => select([e.target.value])}
     >

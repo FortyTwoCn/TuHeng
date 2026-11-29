@@ -1,6 +1,12 @@
 import { useEffect, useReducer, useState } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { targetCapabilities, targetFromKey } from '@tuheng/geometry-core';
+import {
+  cadPrompt,
+  formatGeometryError,
+  restoreCadLineSession,
+  targetCapabilities,
+  targetFromKey,
+} from '@tuheng/geometry-core';
 import { sessionReducer, viewportSession } from './session';
 import { useDrawingDocument } from './useDrawingDocument';
 
@@ -48,26 +54,37 @@ export function useEditorDocumentSession({
       report('已保存到当前文档');
       return applied;
     } catch (error) {
-      report(error instanceof Error ? error.message : '无法保存图纸');
+      report(formatGeometryError(error, '无法保存图纸'));
     }
   }
   function replace(next: GeometryDocument) {
     try {
       return drawing.replace(next);
     } catch (error) {
-      report(error instanceof Error ? error.message : '无法恢复当前操作');
+      report(formatGeometryError(error, '无法恢复当前操作'));
     }
   }
   function stepHistory(direction: 'undo' | 'redo', count = 1) {
     if (locked) return;
     const restored = drawing.stepHistory(direction, count);
     if (!restored) return;
-    dispatch({
-      type: 'tool',
-      tool: workspace.activity.kind === 'tool' ? workspace.activity.tool : 'select',
-    });
+    const activity = workspace.activity;
+    const line =
+      activity.kind === 'cad' && activity.version === drawing.fingerprint
+        ? restoreCadLineSession(activity.command, restored, direction, count)
+        : null;
+    dispatch(
+      line
+        ? { type: 'cad', command: line, version: JSON.stringify(restored) }
+        : { type: 'tool', tool: activity.kind === 'tool' ? activity.tool : 'select' },
+    );
     select(selectable(restored, selected));
-    report((direction === 'undo' ? '已撤销 ' : '已恢复 ') + count + ' 步');
+    report(
+      (direction === 'undo' ? '已撤销 ' : '已恢复 ') +
+        count +
+        ' 步' +
+        (line ? '，' + cadPrompt(line) : ''),
+    );
   }
   const undo = () => stepHistory('undo');
   const redo = () => stepHistory('redo');

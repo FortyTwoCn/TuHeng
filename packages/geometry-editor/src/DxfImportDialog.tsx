@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { importDxfToDocument, type DxfImportReport } from '@tuheng/geometry-core';
+import { formatGeometryError, importDxfToDocument, type DxfImportReport } from '@tuheng/geometry-core';
 import { readDxfFile } from './drawing-file-readers';
 
 type ImportReceipt = Pick<
@@ -62,7 +62,7 @@ export function DxfImportDialog({
         setReceipt({ warnings, importedCount, createdEntityCount, ignoredCount });
       else dialogRef.current.close();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '文件内容无效');
+      setError(formatGeometryError(cause, '文件内容无效'));
     } finally {
       setBusy(false);
     }

@@ -77,6 +77,9 @@ export function EditorWorkspaceBody({
             audit.report && (
               <DrawingAuditModule
                 report={audit.report}
+                pending={solid.pending}
+                error={solid.error}
+                retry={solid.retry}
                 selected={audit.selected}
                 select={(id) => {
                   audit.select(id);
@@ -91,14 +94,16 @@ export function EditorWorkspaceBody({
               <SolidPreviewModule
                 theme={theme}
                 scene={solid.scene}
-                build={solid.build}
+                pending={solid.pending}
                 generate={features.generateSolid}
                 available={!!audit.report?.canReconstruct3D}
                 review={layout.canAudit ? () => layout.openAudit(true) : undefined}
                 reason={
-                  orthographic(document)
+                  solid.error ??
+                  audit.report?.checks.find(({ id }) => id === 'solid-closure')?.detail ??
+                  (orthographic(document)
                     ? '请补齐有效的正交投影视图后生成三维模型。'
-                    : '三维重建需要至少两张正交投影视图。'
+                    : '三维重建需要至少两张正交投影视图。')
                 }
                 link={solid.link}
                 setLink={solid.setLink}

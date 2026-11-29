@@ -4,6 +4,8 @@ import { add, angle, cross, distance, lineGeometry, point, scale, sub, unit } fr
 type Edge = ReturnType<typeof lineGeometry>;
 const wrap = (n: number) => ((n % 360) + 360) % 360;
 
+export const dimensionAppearance = { pattern: 'SOLID', widthMm: 0.25 } as const;
+
 export function automaticLinearAxis(a: Vec2, b: Vec2, p: Vec2): 'X' | 'Y' {
   const x = Math.abs(b.x - a.x),
     y = Math.abs(b.y - a.y);

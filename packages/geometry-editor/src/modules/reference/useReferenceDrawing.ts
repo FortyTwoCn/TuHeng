@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   editorRegistry,
+  formatGeometryError,
   importDxfToDocument,
   loadGeometryDocument,
   validateGeometryDocument,
@@ -75,7 +76,7 @@ export function useReferenceDrawing(supplied: GeometryDocument | null | undefine
       } catch (cause) {
         if (ticket === request.current)
           setError(
-            '参考图纸加载失败，' + (cause instanceof Error ? cause.message : '文件内容无效'),
+            '参考图纸加载失败，' + formatGeometryError(cause, '文件内容无效'),
           );
       } finally {
         if (ticket === request.current) setLoading(false);

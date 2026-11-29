@@ -1,16 +1,22 @@
-import { editable, setCadAppearance, type ObjectSnapType } from '@tuheng/geometry-core';
+import {
+  editable,
+  formatGeometryError,
+  setCadAppearance,
+  type ObjectSnapType,
+} from '@tuheng/geometry-core';
 import type { GeometryDocument, GeometryEntity } from '@tuheng/contracts';
 import { draftingInk, type EditorTheme } from './theme';
+import { TopbarSelect } from './TopbarSelect';
 
 export const objectSnaps: { id: ObjectSnapType; name: string }[] = [
   { id: 'endpoint', name: '端点' },
   { id: 'midpoint', name: '中点' },
-  { id: 'center', name: '中心' },
+  { id: 'center', name: '圆心' },
   { id: 'intersection', name: '交点' },
   { id: 'perpendicular', name: '垂足' },
   { id: 'tangent', name: '切点' },
   { id: 'quadrant', name: '象限点' },
-  { id: 'nearest', name: '轮廓就近点' },
+  { id: 'nearest', name: '就近点' },
 ];
 export function ObjectSnapChoices({
   selected,
@@ -38,6 +44,10 @@ export function ObjectSnapChoices({
   );
 }
 export type Appearance = NonNullable<GeometryEntity['appearance']>;
+export type DrawingDefaults = {
+  appearance: Appearance;
+  colorSource: 'theme' | 'preset' | 'custom';
+};
 export const patternNames = {
   SOLID: '实线',
   DASHED: '虚线',
@@ -46,13 +56,13 @@ export const patternNames = {
   GUIDE: '辅助线',
 } satisfies Record<NonNullable<Appearance['pattern']>, string>;
 
-export const linePresets = {
+const linePresets: Record<NonNullable<Appearance['pattern']>, Appearance> = {
   SOLID: { widthMm: 0.5 },
   DASHED: { widthMm: 0.25 },
   CENTER: { color: '#d16666', widthMm: 0.25 },
   PHANTOM: { color: '#c78235', widthMm: 0.25 },
   GUIDE: { color: '#a37eda', widthMm: 0.25 },
-} satisfies Record<NonNullable<Appearance['pattern']>, Appearance>;
+};
 export function styleNewGeometry(
   base: GeometryDocument,
   next: GeometryDocument,
@@ -78,16 +88,18 @@ export function DrawingAppearance({
   commit,
   change,
   report,
+  focusCanvas,
 }: {
   theme: EditorTheme;
-  initial: Appearance;
+  initial: DrawingDefaults;
   doc: GeometryDocument;
   selected: string[];
   role: 'teacher' | 'student';
   readOnly: boolean;
   commit: (d: GeometryDocument, label?: string) => void;
-  change: (v: Appearance) => void;
+  change: (v: DrawingDefaults) => void;
   report: (s: string) => void;
+  focusCanvas: () => void;
 }) {
   const entities = doc.entities.filter((e) => selected.includes(e.id));
   const allowed =
@@ -107,20 +119,39 @@ export function DrawingAppearance({
           : 'SOLID'
         : undefined);
   function value(key: keyof Appearance) {
-    if (!entities.length) return String(initial[key] ?? '');
+    if (!entities.length) return String(initial.appearance[key] ?? '');
     const first = resolve(entities[0], key);
     return entities.every((e) => resolve(e, key) === first) ? String(first ?? '') : 'mixed';
   }
-  function apply(patch: Appearance) {
-    if (!allowed) return;
-    if (!selected.length) {
-      change({ ...initial, ...patch });
-      return;
-    }
+  function applySelected(patch: Parameters<typeof setCadAppearance>[2]) {
     try {
       commit(setCadAppearance(doc, selected, patch, role), '更改绘图样式');
     } catch (error) {
-      report(error instanceof Error ? error.message : '无法应用样式');
+      report(formatGeometryError(error, '无法应用样式'));
+    }
+  }
+  function apply(patch: Appearance, colorSource = initial.colorSource) {
+    if (!allowed) return;
+    if (!selected.length) {
+      change({ appearance: { ...initial.appearance, ...patch }, colorSource });
+      return;
+    }
+    applySelected(patch);
+  }
+  function applyPattern(pattern: keyof typeof linePresets) {
+    if (!allowed) return;
+    const { color, widthMm } = linePresets[pattern];
+    if (selected.length) {
+      applySelected((entity) => {
+        const previous = entity.appearance;
+        const automatic = previous?.pattern && linePresets[previous.pattern].color;
+        const custom = previous?.color && previous.color !== automatic;
+        return { pattern, widthMm, color: custom ? previous.color : color };
+      });
+    } else if (initial.colorSource === 'custom') {
+      apply({ pattern, widthMm });
+    } else {
+      apply({ pattern, widthMm, color }, color ? 'preset' : 'theme');
     }
   }
   const color = value('color'),
@@ -144,17 +175,32 @@ export function DrawingAppearance({
               ? color
               : defaultColor(role === 'teacher' ? 'PROBLEM_VISIBLE' : 'ANSWER_VISIBLE')
           }
-          onChange={(e) => apply({ color: e.target.value })}
+          onChange={(e) => apply({ color: e.target.value }, 'custom')}
         />
       </label>
-      <select
+      <button
+        type="button"
+        className="cad-theme-ink"
+        aria-label="默认（随主题）"
+        title="默认（随主题）"
+        disabled={!allowed}
+        onClick={() => {
+          apply({ color: undefined }, 'theme');
+          focusCanvas();
+        }}
+      >
+        随主题
+      </button>
+      <TopbarSelect
+        className="cad-pattern-select"
         aria-label="绘图线型"
         title="绘图线型"
         disabled={!allowed}
         value={pattern || 'SOLID'}
         onChange={(e) => {
-          const pattern = e.target.value as keyof typeof linePresets;
-          apply({ pattern, ...linePresets[pattern] });
+          applyPattern(e.currentTarget.value as keyof typeof linePresets);
+          e.currentTarget.blur();
+          focusCanvas();
         }}
       >
         {pattern === 'mixed' && (
@@ -167,13 +213,18 @@ export function DrawingAppearance({
             {label}
           </option>
         ))}
-      </select>
-      <select
+      </TopbarSelect>
+      <TopbarSelect
+        className="cad-width-select"
         aria-label="绘图线宽"
         title="线宽（mm）"
         disabled={!allowed}
         value={width}
-        onChange={(e) => apply({ widthMm: Number(e.target.value) })}
+        onChange={(e) => {
+          apply({ widthMm: Number(e.currentTarget.value) });
+          e.currentTarget.blur();
+          focusCanvas();
+        }}
       >
         {width === 'mixed' && (
           <option value="mixed" disabled>
@@ -204,7 +255,7 @@ export function DrawingAppearance({
               {n} mm
             </option>
           ))}
-      </select>
+      </TopbarSelect>
     </div>
   );
 }

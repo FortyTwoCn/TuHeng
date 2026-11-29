@@ -1,7 +1,7 @@
 'use client';
-import { useId, useRef, useState, useEffect, type ReactNode, type RefObject } from 'react';
+import { useId, useRef, useState, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { autoUpdate, computePosition, offset, flip, shift } from '@floating-ui/dom';
+import { autoUpdate, computePosition, offset, flip, shift, type Placement } from '@floating-ui/dom';
 export function EditorPopover({
   label,
   children,
@@ -9,6 +9,7 @@ export function EditorPopover({
   buttonClass,
   panelClass,
   triggerRef,
+  placement = 'bottom-start',
 }: {
   label: string;
   children: ReactNode;
@@ -16,6 +17,7 @@ export function EditorPopover({
   buttonClass?: string;
   panelClass?: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  placement?: Placement;
 }) {
   const id = useId();
   const ownButton = useRef<HTMLButtonElement>(null);
@@ -27,30 +29,38 @@ export function EditorPopover({
     setHost(button.current?.closest<HTMLElement>('.geometry-editor') ?? null);
     setOpen(true);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const a = button.current,
       b = panel.current;
     if (!open || !a || !b) return;
     const focusTarget =
       b.querySelector<HTMLElement>('[data-initial-focus]') ??
       b.querySelector<HTMLButtonElement>('button:not(:disabled)');
-    focusTarget?.focus();
+    let active = true, initial = true;
     const cleanup = autoUpdate(a, b, () => {
       void computePosition(a, b, {
-        strategy: 'fixed',
-        placement: 'bottom-start',
-        middleware: [offset(6), flip(), shift({ padding: 8 })],
-      }).then((p) => Object.assign(b.style, { left: `${p.x}px`, top: `${p.y}px` }));
+        strategy: 'absolute',
+        placement,
+        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
+      }).then((p) => {
+        if (!active) return;
+        Object.assign(b.style, { left: `${p.x}px`, top: `${p.y}px`, visibility: 'visible' });
+        if (initial) {
+          initial = false;
+          focusTarget?.focus({ preventScroll: true });
+        }
+      });
     });
     const outside = (e: PointerEvent) => {
       if (!b.contains(e.target as Node) && !a.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('pointerdown', outside);
     return () => {
+      active = false;
       cleanup();
       document.removeEventListener('pointerdown', outside);
     };
-  }, [open, button]);
+  }, [open, button, placement]);
   return (
     <>
       <button

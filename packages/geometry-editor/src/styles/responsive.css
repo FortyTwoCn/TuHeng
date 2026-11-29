@@ -1,4 +1,7 @@
 /* 保留覆盖顺序。容器尺寸与触摸能力独立决定布局。 */
+.geometry-editor .cad-mobile-modify {
+  display: none;
+}
 @container (max-width:700px) {
   .geo-floating-inspector {
     width: min(318px, calc(100% - 16px));
@@ -21,8 +24,8 @@
     top: auto !important;
     left: auto !important;
     width: auto;
-    height: clamp(152px, 42vh, 340px);
-    height: clamp(152px, 42dvh, 340px);
+    height: clamp(152px, 38vh, 340px);
+    height: clamp(152px, 38dvh, 340px);
     margin: 4px;
     max-width: none;
     max-height: none !important;
@@ -42,15 +45,6 @@
     min-height: 0;
     overflow: auto;
     flex: 1;
-  }
-  .geo-properties-expanded .geo-form-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    margin: 0;
-    padding: 6px 0;
-    background: var(--cad-surface);
-    border-top: 1px solid var(--cad-line);
   }
   .geo-panel {
     top: auto;
@@ -72,6 +66,15 @@
   }
 }
 
+@container (max-width: 1100px) {
+  .cad-topbar {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .geometry-editor .cad-sheet-select {
+    width: 150px;
+  }
+}
 @container (max-width: 820px) {
   .geo-workspace-body {
     grid-template-columns: var(--cad-rail-width, 46px) minmax(0, 1fr) var(--cad-rail-width, 46px);
@@ -110,8 +113,44 @@
   }
 }
 @container (max-width: 560px) {
+  .geo-workspace-body[data-hide-rails='false'][data-workspace-pane='sheet'] {
+    grid-template: minmax(0, 1fr) auto / var(--cad-rail-width, 46px) minmax(0, 1fr);
+  }
+  .cad-modify-rail {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+    border-top: 1px solid var(--cad-line);
+    overflow: visible;
+  }
+  .cad-modify-rail .cad-rail-desktop {
+    display: flex;
+    gap: 4px;
+    padding: 0 4px;
+  }
+  .geo-workspace-body:has(.geo-properties-expanded) .cad-modify-rail {
+    display: none;
+  }
+  .cad-modify-rail :is(.cad-rail-desktop > h3, .cad-modify-other) {
+    display: none;
+  }
+  .geometry-editor .cad-modify-rail .cad-rail-desktop > :is(.cad-tool, .cad-mobile-modify) {
+    display: inline-flex;
+    width: auto;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .geometry-editor
+    .cad-modify-rail
+    .cad-rail-desktop
+    > :is(.cad-tool, .cad-mobile-modify)
+    span:not(.cad-menu-arrow) {
+    display: inline;
+  }
+  .geometry-editor .cad-modify-rail .cad-mobile-modify {
+    padding-inline-end: 14px;
+  }
   .cad-topbar {
-    flex-wrap: wrap;
+    gap: 3px 4px;
   }
   .cad-history-actions {
     padding-inline: 2px;
@@ -131,7 +170,7 @@
     display: none;
   }
   .cad-sheet-control {
-    max-width: 36%;
+    max-width: 48%;
   }
   .cad-sheet-control select {
     max-width: 100%;
@@ -144,22 +183,31 @@
     display: none;
   }
   .cad-view-actions {
-    gap: 0;
+    order: 2;
+    flex: 1 0 100%;
+    margin-left: 0;
+    gap: 2px;
   }
   .cad-statusbar {
     padding: 2px 4px env(safe-area-inset-bottom);
   }
   .cad-command-state {
-    flex-wrap: wrap;
     gap: 3px;
   }
   .cad-command-state[role='region'] .cad-step-message {
     flex: 1;
   }
   .cad-steps {
-    flex: 1 0 100%;
-    justify-content: flex-end;
-    margin-left: 0;
+    gap: 1px;
+  }
+  .geometry-editor .cad-steps :is(.cad-action, .cad-parameters-trigger) {
+    padding-inline: 4px;
+  }
+  .geometry-editor .cad-pattern-select {
+    width: 69px;
+  }
+  .geometry-editor .cad-width-select {
+    width: 100px;
   }
   .cad-status-modes {
     flex-wrap: wrap;
@@ -188,6 +236,7 @@
   --cad-rail-width: 47px;
   --cad-rail-scrollbar: none;
   --cad-rail-inset: 1px;
+  --cad-command-height: 44px;
 }
 .geo-touch :is(.cad-action, .cad-tool, .cad-mode-toggle, .cad-rail-more) {
   min-width: 44px;
@@ -198,6 +247,7 @@
     --cad-rail-width: 47px;
     --cad-rail-scrollbar: none;
     --cad-rail-inset: 1px;
+    --cad-command-height: 44px;
   }
   .geometry-editor:not([data-input-layout='mouse'])
     :is(button, select, input:not([type='checkbox']), summary) {
@@ -229,29 +279,25 @@
 }
 
 .cad-family-tool {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 14px;
+  position: relative;
   min-width: 0;
 }
 .geometry-editor .cad-family-tool > .cad-tool {
   min-width: 0;
 }
 .geometry-editor .cad-rail .cad-family-more {
+  position: absolute;
+  inset: auto 0 0 auto;
+  width: 16px;
+  min-width: 16px;
+  height: 19px;
+  min-height: 19px !important;
   padding: 0;
-  min-width: 0;
   color: var(--cad-ink);
-  background: var(--cad-rail);
+  background: transparent;
 }
 .geometry-editor .cad-family-more .cad-menu-arrow {
   display: inline;
-}
-.geo-touch .cad-family-tool {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (any-pointer: coarse) {
-  .geometry-editor:not([data-input-layout='mouse']) .cad-family-tool {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .geometry-editor:fullscreen {

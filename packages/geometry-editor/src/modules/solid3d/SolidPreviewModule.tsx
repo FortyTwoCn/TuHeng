@@ -1,10 +1,9 @@
 import { Box } from 'lucide-react';
-import type { DrawingReconstructionResult } from '@tuheng/geometry-core';
 import { SolidPreview, type SolidPreviewProps } from './SolidPreview';
 
 export function SolidPreviewModule({
   scene,
-  build,
+  pending,
   generate,
   available,
   review,
@@ -12,22 +11,19 @@ export function SolidPreviewModule({
   ...props
 }: Omit<SolidPreviewProps, 'scene'> & {
   scene?: SolidPreviewProps['scene'];
-  build?: { result?: DrawingReconstructionResult; error?: string };
+  pending: boolean;
   generate: () => void;
   available: boolean;
   review?: () => void;
   reason?: string;
 }) {
-  const failure =
-    build?.error ?? (build?.result && !build.result.ok ? build.result.reason : undefined);
-  const pending = available && !!build && !failure;
   const message = pending
-    ? '正在重建三维场景…'
+    ? '正在校验三维交集…'
     : available
-      ? (failure ?? '根据当前图纸的正交投影查看空间结构。')
+      ? '根据当前图纸的正交投影查看空间结构。'
       : reason;
   const action = available ? generate : review;
-  const actionLabel = !available ? '查看审核项' : failure ? '重新生成三维模型' : '生成三维模型';
+  const actionLabel = !available ? '查看审核项' : '生成三维模型';
   return (
     <section className="geo-solid-pane" aria-label="立体图三维预览" data-scene-kind={scene?.kind}>
       {scene ? (
@@ -42,7 +38,7 @@ export function SolidPreviewModule({
               <span className="geo-solid-icon" aria-hidden="true">
                 <Box size={27} strokeWidth={1.5} />
               </span>
-              <p role={pending ? 'status' : available && failure ? 'alert' : undefined}>
+              <p role={pending ? 'status' : undefined}>
                 {message}
               </p>
               {!pending && action && (

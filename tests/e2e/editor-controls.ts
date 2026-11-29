@@ -47,6 +47,10 @@ export async function choose(page: Page, name: string) {
     else if (groups[label])
       await page.getByRole('button', { name: groups[label], exact: true }).click();
     else if (['放大', '缩小', '适应画布', '聚焦当前投影'].includes(label)) await settings(page);
+    else {
+      const extra = page.getByRole('button', { name: '更多修改工具', exact: true });
+      if (await extra.isVisible()) await extra.click();
+    }
   }
   await button.click();
 }

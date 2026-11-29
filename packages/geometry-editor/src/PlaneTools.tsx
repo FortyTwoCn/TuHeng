@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { relatedPlane } from '@tuheng/geometry-core';
+import { formatGeometryError, relatedPlane } from '@tuheng/geometry-core';
 export function RelatedPlaneTools({
   document: doc,
   role,
@@ -31,7 +31,7 @@ export function RelatedPlaneTools({
         ),
       );
     } catch (error) {
-      report((error as Error).message);
+      report(formatGeometryError(error, '无法更新投影面'));
     }
   };
   return (

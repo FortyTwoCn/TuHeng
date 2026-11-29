@@ -5,6 +5,7 @@ import {
   copyEntitiesFromReferenceDocument,
   editorRegistry,
   exportGeometryNarrative,
+  formatGeometryError,
   serializeGeometryDocument,
 } from '@tuheng/geometry-core';
 import { useEditorFiles } from './EditorFiles';
@@ -31,6 +32,7 @@ export interface GeometryEditorHandle {
   undo: () => void;
   redo: () => void;
   fitToContent: () => void;
+  focusCanvas: () => void;
 }
 
 export interface GeometryEditorProps {
@@ -114,6 +116,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
       undo,
       redo,
       fitToContent: fit,
+      focusCanvas: chrome.focusCanvas,
     }));
 
     const features = useWorkspaceFeatures({
@@ -140,6 +143,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
       selected,
       select,
       commit,
+      undo,
       report,
       chrome,
     });
@@ -198,17 +202,14 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
         requestAnimationFrame(chrome.focusCanvas);
         report(`已复制 ${result.selectedIds.length} 个对象到主画框，可直接拖动摆放`);
       } catch (error) {
-        report('复制参考图元失败，' + (error instanceof Error ? error.message : '图元内容无效'));
+        report('复制参考图元失败，' + formatGeometryError(error, '图元内容无效'));
       }
     }
     if (!parsed.success)
       return (
         <div role="alert">
           几何文档加载失败。
-          {parsed.error.issues
-            .slice(0, 3)
-            .map((issue) => issue.message)
-            .join('；')}
+          {formatGeometryError(parsed.error, '图纸内容无效')}
         </div>
       );
     const linked = doc.projectionGroups
@@ -284,6 +285,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
           undo,
           redo,
           toggle,
+          focusCanvas: chrome.focusCanvas,
         })}
       >
         <EditorHeader
