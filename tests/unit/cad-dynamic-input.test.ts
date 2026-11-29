@@ -7,7 +7,7 @@ import {
   startCadSession,
   addDrawing,
 } from '@tuheng/geometry-core';
-import { hitTargets } from '../../packages/geometry-editor/src/interaction-controller';
+import { hitTargets } from '../../packages/geometry-editor/src/viewport/interaction-controller';
 
 it('selects the body at the midpoint of a short on-screen line and the handle at its end', () => {
   const doc = addDrawing(

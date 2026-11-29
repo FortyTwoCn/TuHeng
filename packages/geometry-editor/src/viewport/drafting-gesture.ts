@@ -9,18 +9,18 @@ import {
   targetFromKey,
   type Bounds,
 } from '@tuheng/geometry-core';
-import { styleNewGeometry } from '../CadPreferences';
-import { penStrokeStyle, settlePen } from '../drawing-session';
-import { hitTargets, type Hit, type SessionInteraction } from '../interaction-controller';
-import { dragMeasurement } from '../measured-drag';
+import { styleNewGeometry } from '../workspace/controls/CadPreferences';
+import { penStrokeStyle, settlePen } from '../commands/drawing-session';
+import { hitTargets, type Hit, type SessionInteraction } from './interaction-controller';
+import { dragMeasurement } from './measured-drag';
 import {
   axisClick,
   constructionClick,
   constructionGuide,
   type AxisDraft,
-} from '../projection-command';
-import { selectionFromClick, selectionFromMarquee, type Gesture } from '../selection-gesture';
-import type { Marquee } from '../ViewportScene';
+} from '../commands/projection-command';
+import { selectionFromClick, selectionFromMarquee, type Gesture } from './selection-gesture';
+import type { Marquee } from './ViewportScene';
 import type { useViewportCommandPointer } from './useViewportCommandPointer';
 import type { useViewportEdits } from './useViewportEdits';
 import type { ViewportProps } from './viewport-types';
@@ -70,9 +70,10 @@ export function finishDraftingGesture(
       if (g.next) {
         setPickedGrip(undefined);
         setState('idle');
-        const next = g.candidate?.composite && g.snapSource
-          ? confirmSnap(g.base, g.next, g.candidate, g.snapSource, role)
-          : g.next;
+        const next =
+          g.candidate?.composite && g.snapSource
+            ? confirmSnap(g.base, g.next, g.candidate, g.snapSource, role)
+            : g.next;
         accept(next);
       }
     } else {

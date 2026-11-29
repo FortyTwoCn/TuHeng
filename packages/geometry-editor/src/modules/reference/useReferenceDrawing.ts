@@ -7,7 +7,7 @@ import {
   validateGeometryDocument,
 } from '@tuheng/geometry-core';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { readDrawingFile, readDxfFile } from '../../drawing-file-readers';
+import { readDrawingFile, readDxfFile } from '../../files/drawing-file-readers';
 
 type Entry = { document: GeometryDocument; title: string; notice?: string };
 
@@ -75,9 +75,7 @@ export function useReferenceDrawing(supplied: GeometryDocument | null | undefine
         if (ticket === request.current) setLoaded(next);
       } catch (cause) {
         if (ticket === request.current)
-          setError(
-            '参考图纸加载失败，' + formatGeometryError(cause, '文件内容无效'),
-          );
+          setError('参考图纸加载失败，' + formatGeometryError(cause, '文件内容无效'));
       } finally {
         if (ticket === request.current) setLoading(false);
       }

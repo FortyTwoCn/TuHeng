@@ -10,9 +10,6 @@ import {
 import {
   angle,
   distance,
-  foot,
-  intersect,
-  lineGeometry,
   parallel,
   perpendicular,
   point,
@@ -20,10 +17,11 @@ import {
   length,
   add,
   scale,
-} from './math';
+} from './vectors';
+import { foot, intersect, lineGeometry } from './primitives/line-geometry';
 import { editorRegistry } from './projections';
-import { serializeGeometryDocument } from './document-json';
-import { dimensionValue } from './cad-geometry';
+import { serializeGeometryDocument } from './document/document-json';
+import { dimensionValue } from './cad/cad-dimension-drawing';
 export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation[] {
   const relations: GeometryRelation[] = [];
   const tolerance = doc.settings.tolerance;
@@ -101,9 +99,13 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
       }
     }
   }
-  const projectionPairs = doc.editorType === 'VH_PROJECTION'
-    ? [...doc.projectionGroups, ...doc.constraints.filter((c) => c.kind === 'PROJECTION_ALIGNMENT')]
-    : doc.projectionGroups;
+  const projectionPairs =
+    doc.editorType === 'VH_PROJECTION'
+      ? [
+          ...doc.projectionGroups,
+          ...doc.constraints.filter((c) => c.kind === 'PROJECTION_ALIGNMENT'),
+        ]
+      : doc.projectionGroups;
   const recordedPairs = new Set<string>();
   for (const group of projectionPairs) {
     const members = group.entityIds.map((id) => doc.entities.find((e) => e.id === id)!);
@@ -119,8 +121,10 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
             : e.kind === 'segment'
               ? [point(doc, e.startPoint), point(doc, e.endPoint)]
               : [];
-        if (v.id === w.id || doc.auxiliarySystems?.some((a) => [v.id, w.id].includes(a.newViewId))) continue;
-        const firstPoints = coordinates(first), otherPoints = coordinates(other);
+        if (v.id === w.id || doc.auxiliarySystems?.some((a) => [v.id, w.id].includes(a.newViewId)))
+          continue;
+        const firstPoints = coordinates(first),
+          otherPoints = coordinates(other);
         if (!firstPoints.length || firstPoints.length !== otherPoints.length) continue;
         const pair = [first.id, other.id].sort().join(':');
         if (doc.editorType === 'VH_PROJECTION' && recordedPairs.has(pair)) continue;

@@ -1,10 +1,12 @@
 import type { GeometryDocument, GeometryTargetRef, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { isCadEntity } from '@tuheng/contracts';
-import { cadPropertyValues, changeCadProperties } from './cad-properties';
-import { formatCadScalar } from './cad-input';
-import { transact, editable, pointReferences } from './document';
+import { cadPropertyValues, changeCadProperties } from './cad/cad-properties';
+import { formatCadScalar } from './cad/cad-input';
+import { transact, editable } from './document/document';
+import { pointReferences } from './document/entity-coordinates';
 import { addDrawing, setLineStyle } from './tools';
-import { add, sub, scale, point, angle, length, lineGeometry } from './math';
+import { add, sub, scale, point, angle, length } from './vectors';
+import { lineGeometry } from './primitives/line-geometry';
 import { referenceDirection, writeReferenceRelation } from './reference-relations';
 export type FixedEnd = 'start' | 'end' | 'midpoint';
 export interface ConstructionSpec {
@@ -200,9 +202,24 @@ function sourcePropertyValues(doc: GeometryDocument, e: GeometryEntity): Record<
 function displayPropertyValues(source: Record<string, string>) {
   const fields = { ...source };
   for (const key of [
-    'u', 'v', 'labelU', 'labelV', 'leaderU', 'leaderV',
-    'angle', 'startAngle', 'sweep', 'linearAngle',
-    'length', 'radius', 'majorRadius', 'minorRadius', 'arrowLength', 'spacing', 'size', 'textSize',
+    'u',
+    'v',
+    'labelU',
+    'labelV',
+    'leaderU',
+    'leaderV',
+    'angle',
+    'startAngle',
+    'sweep',
+    'linearAngle',
+    'length',
+    'radius',
+    'majorRadius',
+    'minorRadius',
+    'arrowLength',
+    'spacing',
+    'size',
+    'textSize',
   ]) {
     if (fields[key]) fields[key] = formatCadScalar(Number(fields[key]));
   }

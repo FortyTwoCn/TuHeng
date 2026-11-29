@@ -1,7 +1,9 @@
 import { createId } from '@tuheng/contracts';
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
-import { editable, transact } from './document';
-import { distance, minorArc, sub, unit, scale, add, lineGeometry } from './math';
+import { editable, transact } from './document/document';
+import { distance, sub, unit, scale, add } from './vectors';
+import { minorArc } from './math';
+import { lineGeometry } from './primitives/line-geometry';
 import { viewTransform } from './sheet';
 import { PenStrokeRecord } from '@tuheng/contracts';
 import { fitStroke, type PenOptions, type PenStrokeStyle } from './pen';
@@ -296,8 +298,8 @@ export function setLineStyle(
   return transact(
     doc,
     (d) => {
-      const target = d.entities.find(e => e.id === id)!;
-      target.lineStyle=lineStyle;
+      const target = d.entities.find((e) => e.id === id)!;
+      target.lineStyle = lineStyle;
       if (target.appearance?.pattern) delete target.appearance.pattern;
     },
     role,

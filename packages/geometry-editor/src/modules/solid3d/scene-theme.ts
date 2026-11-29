@@ -1,55 +1,45 @@
-import type { EditorTheme } from '../../theme';
+/* Canvas 2D 需要解析后的绘制颜色。主题切换从画布继承的语义变量取值。 */
+import { themeValue } from '../../workspace/theme';
 
-export const sceneColors = {
-  light: {
-    background: ['#f7fbfd', '#e0ebf1'],
+export function readSceneColors(canvas: HTMLCanvasElement) {
+  const style = getComputedStyle(canvas);
+  const color = (name: string) => themeValue(style, name);
+  return {
+    background: { center: color('scene-center'), edge: color('scene-edge') },
     solid: {
-      lightness: 44,
-      lightRange: 34,
-      highlight: '185 86% 32%',
-      edge: '#1b3b4f',
-      translucentEdge: '#284b62b8',
-      wire: '#284e65',
+      lightness: Number(color('solid-lightness')),
+      lightRange: Number(color('solid-light-range')),
+      front: color('solid-front-tone'),
+      back: color('solid-back-tone'),
+      highlight: color('solid-highlight'),
+      edge: color('solid-edge'),
+      translucentEdge: color('solid-transparent-edge'),
+      wire: color('solid-wire'),
     },
     spatial: {
-      roles: { PROBLEM: '#244b9a', ANSWER: '#97490d', CONSTRUCTION: '#506a7c' },
-      planes: { V: '#2c65a4', H: '#147d71', W: '#784caa' },
-      rayOpacity: '70',
-      projected: '#55758ab8',
-      axis: '#25364b',
-      linked: '#036e7f',
-      halo: '#f3faff',
+      roles: {
+        PROBLEM: color('spatial-problem'),
+        ANSWER: color('spatial-answer'),
+        CONSTRUCTION: color('spatial-construction'),
+      },
+      planes: { V: color('spatial-front'), H: color('spatial-top'), W: color('spatial-side') },
+      rayOpacity: color('spatial-ray-alpha'),
+      projected: color('spatial-projected'),
+      axis: color('spatial-axis'),
+      linked: color('spatial-linked'),
+      halo: color('spatial-halo'),
     },
-  },
-  dark: {
-    background: ['#263f50', '#10222e'],
-    solid: {
-      lightness: 50,
-      lightRange: 30,
-      highlight: '174 76% 62%',
-      edge: '#c7e3ef',
-      translucentEdge: '#9ccce5c2',
-      wire: '#b9def4',
-    },
-    spatial: {
-      roles: { PROBLEM: '#93bcff', ANSWER: '#ffb776', CONSTRUCTION: '#adc3d2' },
-      planes: { V: '#80b8f4', H: '#70d9cb', W: '#c6a7f0' },
-      rayOpacity: '99',
-      projected: '#adc8dad0',
-      axis: '#e0eef5',
-      linked: '#6bfff0',
-      halo: '#132632',
-    },
-  },
-};
+  };
+}
+
+export type SceneColors = ReturnType<typeof readSceneColors>;
 
 export function paintSceneBackground(
   context: CanvasRenderingContext2D,
   width: number,
   height: number,
-  theme: EditorTheme,
+  { center, edge }: SceneColors['background'],
 ) {
-  const [center, edge] = sceneColors[theme].background;
   const x = width * 0.48;
   const y = height * 0.43;
   const gradient = context.createRadialGradient(x, y, 0, x, y, Math.hypot(width, height) * 0.62);

@@ -1,0 +1,133 @@
+/* 对象属性卡、详细表单和重叠对象选择器。 */
+.geo-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-bottom: 6px;
+}
+.geo-card-heading strong {
+  flex: 1;
+  font-size: 13px;
+}
+.geo-card-heading button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.geo-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0;
+}
+.geo-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.geo-fields input,
+.geo-fields select {
+  width: 100%;
+  min-width: 0;
+}
+.geo-fields span {
+  font-size: 12px;
+  align-self: center;
+}
+.geo-form-actions,
+.geo-context-actions,
+.geo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 0;
+}
+.geo-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.geo-toolbar input[type='number'] {
+  width: 75px;
+}
+.geo-floating-inspector {
+  position: fixed;
+  z-index: 75;
+  width: 310px;
+  max-width: calc(100% - 20px);
+  max-height: 60vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cad-control-line);
+  border-radius: 10px;
+  background: var(--cad-surface);
+  box-shadow: 0 6px 22px var(--cad-shadow);
+  padding: 9px;
+}
+.geo-card-details {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@container (min-width:701px) {
+  .geo-floating-inspector:not(.geo-properties-expanded) .geo-property-form > details,
+  .geo-floating-inspector:not(.geo-properties-expanded) .geo-property-summary {
+    display: none;
+  }
+  .geo-floating-inspector:not(.geo-properties-expanded) .geo-fields > label:nth-of-type(n + 5) {
+    display: none;
+  }
+}
+.geo-floating-inspector p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 5px 0;
+}
+.geo-property-summary {
+  color: var(--cad-muted);
+}
+.geo-compact-summary {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.geo-floating-inspector details {
+  font-size: 12px;
+}
+.geo-floating-inspector summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+.geo-floating-inspector code {
+  overflow-wrap: anywhere;
+}
+.geo-properties-expanded {
+  position: absolute !important;
+  top: 35px !important;
+  right: 8px !important;
+  bottom: 8px !important;
+  left: auto !important;
+  max-height: none !important;
+  width: 350px;
+}
+.geo-properties-expanded .geo-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 6px 0;
+  background: var(--cad-surface);
+  border-top: 1px solid var(--cad-line);
+}
+.geo-delete-reason {
+  color: var(--cad-warning);
+  overflow-wrap: anywhere;
+}
+.geo-overlaps {
+  position: absolute;
+  z-index: 76;
+  max-width: 180px;
+}

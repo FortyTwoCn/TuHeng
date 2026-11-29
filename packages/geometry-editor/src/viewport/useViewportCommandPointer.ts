@@ -9,11 +9,11 @@ import {
   type CadSession,
   type SnapCandidate,
 } from '@tuheng/geometry-core';
-import { locateCadPoint, type CadPick, type CadTrackingHover } from '../cad-pointer';
-import { hitTargets, type SessionInteraction } from '../interaction-controller';
-import type { Gesture } from '../selection-gesture';
-import { useCadPrecision } from '../useCadPrecision';
-import { useDraftingTracking } from '../useDraftingTracking';
+import { locateCadPoint, type CadPick, type CadTrackingHover } from './cad-pointer';
+import { hitTargets, type SessionInteraction } from './interaction-controller';
+import type { Gesture } from './selection-gesture';
+import { useCadPrecision } from './useCadPrecision';
+import { useDraftingTracking } from './useDraftingTracking';
 import type { ViewportProps } from './viewport-types';
 
 // CAD 指针输入共用吸附、追踪以及精确尺寸预览。
@@ -35,12 +35,18 @@ export function useViewportCommandPointer(
 ) {
   const { document: doc, viewId } = props;
   const cad = props.cad.session;
-  // 连续落点和画线只新增几何，已有追踪基点可跨提交使用。
-  const trackingScope =
-    cad?.commandId === 'point' || cad?.commandId === 'segment'
+  // 连续落点和画线可跨新增提交保留基点。F11 只切换是否使用已取得的基点。
+  const trackingScope = props.readOnly
+    ? undefined
+    : cad?.commandId === 'point' || cad?.commandId === 'segment'
       ? cad.id
-      : (cad?.prefix ?? (props.tool === 'select' && !props.readOnly ? 'selection' : undefined));
-  const tracking = useDraftingTracking(doc, trackingScope, props.snapping && props.objectSnap);
+      : (cad?.prefix ?? (props.tool === 'select' ? props.revision : undefined));
+  const tracking = useDraftingTracking(
+    doc,
+    trackingScope,
+    props.snapping && props.objectSnap,
+    props.hiddenLayers,
+  );
   const [cadCursor, setCadCursor] = useState<{ op: CadSession; pick: CadPick } | null>(null);
   const [hoverSnap, setHoverSnap] = useState<{ op: CadSession; target: CadTrackingHover }>();
   const lastCadPointer = useRef<{
@@ -62,12 +68,13 @@ export function useViewportCommandPointer(
     setCandidate(null);
     setHoverSnap(undefined);
   }, []);
+  const readCursor = () =>
+    lastCadPointer.current?.prefix === cad?.prefix ? lastCadPointer.current?.pick : undefined;
   const precision = useCadPrecision({
     cad: props.cad,
     doc,
     cursor: activeCursor,
-    readCursor: () =>
-      lastCadPointer.current?.prefix === cad?.prefix ? lastCadPointer.current?.pick : undefined,
+    readCursor,
     hiddenLayers: props.hiddenLayers,
     afterLineCommit() {
       setCadCursor(null);
@@ -110,8 +117,15 @@ export function useViewportCommandPointer(
       tracking.active,
       acquire,
     );
-    lastCadPointer.current = { prefix: session.prefix, sheet: p, frameId, scale: px, threshold, pick: result.pick };
-    if (acquire) tracking.visit(frameId, result.hover?.snap, props.hiddenLayers);
+    lastCadPointer.current = {
+      prefix: session.prefix,
+      sheet: p,
+      frameId,
+      scale: px,
+      threshold,
+      pick: result.pick,
+    };
+    if (acquire) tracking.visit(frameId, result.hover?.snap);
     else tracking.leave();
     setHoverSnap(
       props.tracking && result.hover ? { op: session, target: result.hover } : undefined,
@@ -165,6 +179,7 @@ export function useViewportCommandPointer(
     tracking,
     hoverSnap: hoverSnap?.op === cad ? hoverSnap.target : undefined,
     activeCursor,
+    readCursor,
     precision,
     candidate,
     candidateView,

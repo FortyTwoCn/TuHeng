@@ -1,19 +1,10 @@
-import { cadDrawing, textCorners } from './cad-geometry';
+import { cadDrawing, textCorners } from './cad/cad-geometry';
 import { isCadEntity } from '@tuheng/contracts';
-import { boundaryShape, nearestOnShape } from './parametric-geometry';
+import { boundaryShape, nearestOnShape } from './primitives/parametric-geometry';
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
-import {
-  entityPath,
-  type Bounds,
-  sub,
-  unit,
-  dot,
-  distance,
-  foot,
-  point,
-  angle,
-  arcPoint,
-} from './math';
+import { entityPath, arcPoint } from './math';
+import { type Bounds, foot } from './primitives/line-geometry';
+import { sub, unit, dot, distance, point, angle } from './vectors';
 import { entityInMarquee } from './marquee';
 export function selectionBounds(a: Vec2, b: Vec2): Bounds {
   return {

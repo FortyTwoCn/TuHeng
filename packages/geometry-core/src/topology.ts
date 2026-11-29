@@ -1,6 +1,7 @@
 import { createId } from '@tuheng/contracts';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { editable, pointReferences, transact } from './document';
+import { editable, transact } from './document/document';
+import { pointReferences } from './document/entity-coordinates';
 
 export function mergePoints(
   doc: GeometryDocument,

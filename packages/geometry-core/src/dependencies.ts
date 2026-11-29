@@ -1,7 +1,8 @@
 import { localToSheet } from './sheet';
 import { resolveReference } from './references';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { lineGeometry, unit, dot, cross, intersect, distance, point, foot } from './math';
+import { lineGeometry, intersect, foot } from './primitives/line-geometry';
+import { unit, dot, cross, distance, point } from './vectors';
 import {
   referenceRelationGeometry,
   applyReferenceResult,

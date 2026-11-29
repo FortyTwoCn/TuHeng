@@ -23,7 +23,7 @@ import {
   norm3,
   sub3,
   type SolidPoint,
-} from '../../packages/geometry-core/src/spatial-math';
+} from '../../packages/geometry-core/src/reconstruction/spatial-math';
 
 function reconstruct(doc: GeometryDocument) {
   const result = reconstructSolid3D(doc);

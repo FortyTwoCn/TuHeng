@@ -1,10 +1,17 @@
 import { curvePath, visibleCurveSegments } from './curves';
-import { isCadEntity, type GeometryDocument, type GeometryEntity, type Vec2 } from '@tuheng/contracts';
-import { cadDrawing, ellipsePath, mapCadDrawing } from './cad-geometry';
-import { dimensionAppearance } from './cad-dimensions';
+import {
+  isCadEntity,
+  type GeometryDocument,
+  type GeometryEntity,
+  type Vec2,
+} from '@tuheng/contracts';
+import { cadDrawing, ellipsePath, mapCadDrawing } from './cad/cad-geometry';
+import { dimensionAppearance } from './cad/cad-dimensions';
 import { referenceGeometry, referenceKey, clipReference } from './references';
 import { localToSheet, sheetBounds, viewTransform } from './sheet';
-import { add, sub, angle, point, clipLine, lineGeometry, arcSvgPath, planeOutline, distance, type Bounds } from './math';
+import { add, sub, angle, point, distance } from './vectors';
+import { clipLine, lineGeometry, type Bounds } from './primitives/line-geometry';
+import { arcSvgPath, planeOutline } from './math';
 export const semanticLineStyles = {
   CONSTRUCTION: { stroke: '#9ca3af', strokeDasharray: '5 5' },
   ANSWER_VISIBLE: { stroke: '#17212f' },
@@ -21,25 +28,38 @@ const escape = (s: string) =>
 function fitDashes(pattern: string, lengthPx: number) {
   if (!Number.isFinite(lengthPx) || lengthPx < 1e-4) return pattern;
   const entries = pattern.split(' ').map(Number);
-  const period=entries.reduce((sum,n)=>sum+n,0), first=entries[0];
-  if (lengthPx<=period+first) return entries.map(n=>n*lengthPx/(period+first)).join(' ');
-  const count=Math.round((lengthPx-first)/period);
-  entries[0]=(lengthPx-count*(period-first))/(count+1);
+  const period = entries.reduce((sum, n) => sum + n, 0),
+    first = entries[0];
+  if (lengthPx <= period + first)
+    return entries.map((n) => (n * lengthPx) / (period + first)).join(' ');
+  const count = Math.round((lengthPx - first) / period);
+  entries[0] = (lengthPx - count * (period - first)) / (count + 1);
   return entries.join(' ');
 }
-function pathLength(points:Vec2[]) {
-  return points.slice(1).reduce((total,p,i)=>total+distance(p,points[i]),0);
+function pathLength(points: Vec2[]) {
+  return points.slice(1).reduce((total, p, i) => total + distance(p, points[i]), 0);
 }
-export function drawingRunLength(doc:GeometryDocument,e:GeometryEntity) {
-  if (e.kind==='segment') return distance(point(doc,e.startPoint),point(doc,e.endPoint));
-  if (e.kind==='circle' || e.kind==='arc') return (e.kind==='circle'?360:Math.abs(e.sweep))*Math.PI/180*e.radius;
-  if (e.kind==='ellipse') {
-    const a=e.majorRadius, b=e.minorRadius;
-    return Math.abs(e.sweep)/360*Math.PI*(3*(a+b)-Math.sqrt((3*a+b)*(a+3*b)));
+export function drawingRunLength(doc: GeometryDocument, e: GeometryEntity) {
+  if (e.kind === 'segment') return distance(point(doc, e.startPoint), point(doc, e.endPoint));
+  if (e.kind === 'circle' || e.kind === 'arc')
+    return (((e.kind === 'circle' ? 360 : Math.abs(e.sweep)) * Math.PI) / 180) * e.radius;
+  if (e.kind === 'ellipse') {
+    const a = e.majorRadius,
+      b = e.minorRadius;
+    return (
+      (Math.abs(e.sweep) / 360) * Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))
+    );
   }
-  if (e.kind==='curve')
-    return visibleCurveSegments(e.pointIds.map(id=>point(doc,id)),e.parameterRange,e.interpolation)
-      .reduce((total,s)=>total+(distance(s.start,s.end)+pathLength([s.start,s.c1,s.c2,s.end]))/2,0);
+  if (e.kind === 'curve')
+    return visibleCurveSegments(
+      e.pointIds.map((id) => point(doc, id)),
+      e.parameterRange,
+      e.interpolation,
+    ).reduce(
+      (total, s) =>
+        total + (distance(s.start, s.end) + pathLength([s.start, s.c1, s.c2, s.end])) / 2,
+      0,
+    );
 }
 export function drawingStyle(
   e: Pick<GeometryEntity, 'lineStyle' | 'appearance'> & { kind?: GeometryEntity['kind'] },
@@ -47,13 +67,26 @@ export function drawingStyle(
   lengthMm?: number,
 ) {
   const base = semanticLineStyles[e.lineStyle];
-  const patterns = { SOLID: undefined, DASHED: '7 4', CENTER: '12 3 2 3', PHANTOM: '12 3 2 3 2 3', GUIDE: '3 3' };
-  const pattern = e.appearance?.pattern ?? (e.kind === 'dimension' ? dimensionAppearance.pattern : undefined);
-  const width = e.appearance?.widthMm ?? (e.kind === 'dimension' ? dimensionAppearance.widthMm : undefined);
-  const dash = pattern ? patterns[pattern] : 'strokeDasharray' in base ? base.strokeDasharray : undefined;
+  const patterns = {
+    SOLID: undefined,
+    DASHED: '7 4',
+    CENTER: '12 3 2 3',
+    PHANTOM: '12 3 2 3 2 3',
+    GUIDE: '3 3',
+  };
+  const pattern =
+    e.appearance?.pattern ?? (e.kind === 'dimension' ? dimensionAppearance.pattern : undefined);
+  const width =
+    e.appearance?.widthMm ?? (e.kind === 'dimension' ? dimensionAppearance.widthMm : undefined);
+  const dash = pattern
+    ? patterns[pattern]
+    : 'strokeDasharray' in base
+      ? base.strokeDasharray
+      : undefined;
   return {
     stroke: e.appearance?.color ?? base.stroke,
-    strokeDasharray: dash && lengthMm!==undefined ? fitDashes(dash,lengthMm*pixelsPerMm) : dash,
+    strokeDasharray:
+      dash && lengthMm !== undefined ? fitDashes(dash, lengthMm * pixelsPerMm) : dash,
     strokeWidth: width ? width * pixelsPerMm : 1.6,
   };
 }
@@ -79,7 +112,7 @@ export function exportSheetSvg(doc: GeometryDocument, box: Bounds = sheetBounds(
   for (const e of doc.entities) {
     const at = (p: { x: number; y: number }) => localToSheet(doc, e.viewId, p),
       dash = drawingStyle(e, 96 / 25.4),
-      style = dash.strokeDasharray ? drawingStyle(e,96/25.4,drawingRunLength(doc,e)) : dash;
+      style = dash.strokeDasharray ? drawingStyle(e, 96 / 25.4, drawingRunLength(doc, e)) : dash;
     let shape = '';
     if (e.kind === 'point') {
       const p = at(e.position);

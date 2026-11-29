@@ -1,8 +1,7 @@
 import type { ReconstructedSpatial3D } from '@tuheng/geometry-core';
 import { sceneProjection, type ScreenPoint, type SolidCamera } from './scene-camera';
 import type { LinkedFace } from './useSolidPreview';
-import type { EditorTheme } from '../../theme';
-import { paintSceneBackground, sceneColors } from './scene-theme';
+import { paintSceneBackground, type SceneColors } from './scene-theme';
 
 type Source = { viewId: string; entityId?: string };
 type Target = { points: ScreenPoint[]; sources: Source[]; shape: 'point' | 'segment' | 'face' };
@@ -26,7 +25,7 @@ export function paintSpatial(
   scene: ReconstructedSpatial3D,
   width: number,
   height: number,
-  theme: EditorTheme,
+  palette: SceneColors,
   camera: SolidCamera,
   projections: boolean,
   highlighted: ReturnType<typeof spatialHighlight>,
@@ -41,8 +40,8 @@ export function paintSpatial(
     projected,
     linked,
     halo,
-  } = sceneColors[theme].spatial;
-  paintSceneBackground(ctx, width, height, theme);
+  } = palette.spatial;
+  paintSceneBackground(ctx, width, height, palette.background);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   function path(points: ScreenPoint[], fill: string | undefined, stroke: string, size: number) {

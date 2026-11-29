@@ -1,5 +1,7 @@
 import { GeometryDocument, type Vec2 } from '@tuheng/contracts';
-import { add, sub, scale, dot, entityPath, type Bounds } from './math';
+import { add, sub, scale, dot } from './vectors';
+import { entityPath } from './math';
+import { type Bounds } from './primitives/line-geometry';
 import { defaultTransform, orthographic, viewTransform } from './projection-coordinates';
 
 export { defaultTransform, orthographic, viewTransform } from './projection-coordinates';

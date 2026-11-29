@@ -12,12 +12,13 @@ import {
   serializeConstructionAnimationJson,
   withConstructionAnimation,
 } from '@tuheng/geometry-core';
-import { downloadBlob } from '../../cad-download';
+import { downloadBlob } from '../../files/cad-download';
 import { useConstructionPlayback } from './construction-playback';
 
-// 动画文件的校验与提交沿用当前正式文档，异步导入使用最新文档上下文。
+// 动画文件的校验与提交沿用当前正式文档，异步导入只可提交到发起读取时的图纸版本。
 export function useAnimationWorkspace({
   doc,
+  revision,
   enabled,
   readOnly,
   commit,
@@ -25,39 +26,45 @@ export function useAnimationWorkspace({
   opened,
 }: {
   doc: GeometryDocument;
+  revision: object;
   enabled: boolean;
   readOnly: boolean;
   commit: (doc: GeometryDocument, label: string) => GeometryDocument | undefined;
   report: (message: string) => void;
   opened: () => void;
 }) {
-  const [animationError, setAnimationError] = useState('');
+  const [failure, setFailure] = useState<{ revision: object; message: string }>();
+  const animationError = failure?.revision === revision ? failure.message : '';
   const animation = useMemo(
     () => doc.constructionAnimation ?? deriveDefaultConstructionAnimation(doc),
     [doc],
   );
   const playback = useConstructionPlayback(doc, animation, enabled);
   const animationInput = useRef<HTMLInputElement>(null);
-  const latestDrawing = useRef({ doc, readOnly, commit, report, opened });
+  const context = { doc, revision, readOnly, commit, report, opened };
+  const latestDrawing = useRef<typeof context>(null);
   useLayoutEffect(() => {
-    latestDrawing.current = { doc, readOnly, commit, report, opened };
-  }, [doc, readOnly, commit, report, opened]);
+    latestDrawing.current = context;
+    return () => {
+      latestDrawing.current = null;
+    };
+  });
   const importTicket = useRef(0);
 
   function setAnimation(value: ConstructionAnimationDocument | undefined, label: string) {
     const current = latestDrawing.current;
-    if (current.readOnly) return false;
+    if (!current || current.readOnly) return false;
     try {
       const affected = current.commit(withConstructionAnimation(current.doc, value), label);
       if (!affected) throw Error('当前图纸无法保存动画');
       playback.stop();
       playback.jump(0);
-      setAnimationError('');
+      setFailure(undefined);
       current.report(label);
       return true;
     } catch (error) {
       const message = formatGeometryError(error, '动画数据无效');
-      setAnimationError(message);
+      setFailure({ revision, message });
       current.report(message);
       return false;
     }
@@ -65,19 +72,25 @@ export function useAnimationWorkspace({
 
   async function importAnimation(file: File) {
     const request = ++importTicket.current;
+    const currentRequest = () => {
+      const current = latestDrawing.current;
+      return request === importTicket.current && current?.revision === revision && !current.readOnly
+        ? current
+        : undefined;
+    };
     try {
       if (file.size > CONSTRUCTION_ANIMATION_MAX_BYTES) throw Error('$ 动画文件超过 8MB');
       const raw = await file.text();
-      if (request !== importTicket.current || latestDrawing.current.readOnly) return;
-      const value = parseConstructionAnimationJson(raw, latestDrawing.current.doc);
-      if (setAnimation(value, '动画 JSON 已导入')) {
-        latestDrawing.current.opened();
-      }
+      const current = currentRequest();
+      if (!current) return;
+      const value = parseConstructionAnimationJson(raw, current.doc);
+      if (setAnimation(value, '动画 JSON 已导入')) current.opened();
     } catch (error) {
-      if (request !== importTicket.current) return;
+      const current = currentRequest();
+      if (!current) return;
       const message = formatGeometryError(error, '动画 JSON 无效');
-      setAnimationError(message);
-      latestDrawing.current.report(message);
+      setFailure({ revision, message });
+      current.report(message);
     }
   }
 
@@ -116,7 +129,7 @@ export function useAnimationWorkspace({
       {animationError && (
         <div className="geo-animation-error" role="alert">
           {animationError}
-          <button type="button" onClick={() => setAnimationError('')}>
+          <button type="button" onClick={() => setFailure(undefined)}>
             关闭
           </button>
         </div>
@@ -132,9 +145,10 @@ export function useAnimationWorkspace({
     reset: () => setAnimation(undefined, '已清除保存的动画'),
     generate: () => deriveDefaultConstructionAnimation(doc),
     resetAfterLoad() {
+      importTicket.current++;
       playback.stop();
       playback.jump(0);
-      setAnimationError('');
+      setFailure(undefined);
     },
   };
 }

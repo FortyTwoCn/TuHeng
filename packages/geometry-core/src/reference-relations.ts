@@ -7,8 +7,9 @@ import type {
 } from '@tuheng/contracts';
 import { closestReference, resolveReference, referenceKey } from './references';
 import { localToSheet, sheetToLocal, sheetDeltaToLocal } from './sheet';
-import { add, scale, unit, lineGeometry, distance, dot, cross } from './math';
-import { boundaryShape, nearestOnShape } from './parametric-geometry';
+import { add, scale, unit, distance, dot, cross } from './vectors';
+import { lineGeometry } from './primitives/line-geometry';
+import { boundaryShape, nearestOnShape } from './primitives/parametric-geometry';
 
 export function referenceRelationName(doc: GeometryDocument, reference: GeometryTargetRef) {
   if (reference.kind === 'entity') {

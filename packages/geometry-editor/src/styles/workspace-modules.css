@@ -136,7 +136,8 @@
       var(--geo-sidebar-width) minmax(420px, var(--geo-split)) 8px
       minmax(220px, var(--geo-split-solid));
   }
-  .geo-workspace-shell[data-reference-docked='true'] .geo-workspace-content:has(
+  .geo-workspace-shell[data-reference-docked='true']
+    .geo-workspace-content:has(
       .geo-teaching-layout[data-has-sidebar='true'][data-has-solid='true']
     ) {
     grid-template-columns:

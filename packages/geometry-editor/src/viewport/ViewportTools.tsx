@@ -1,10 +1,10 @@
 import { angle, distance, sub } from '@tuheng/geometry-core';
-import { DynamicLineInput } from '../DynamicLineInput';
-import { FloatingInspector } from '../FloatingInspector';
-import { OperationRecovery } from '../OperationRecovery';
-import { sheetToViewport } from '../useCadPrecision';
-import { EntityStyleHint, SnapFeedback } from '../ViewportFeedback';
-import { ViewportProjection } from '../ViewportProjection';
+import { DynamicLineInput } from './DynamicLineInput';
+import { FloatingInspector } from '../inspector/FloatingInspector';
+import { OperationRecovery } from './OperationRecovery';
+import { sheetToViewport } from './useCadPrecision';
+import { EntityStyleHint, SnapFeedback } from './ViewportFeedback';
+import { ViewportProjection } from './ViewportProjection';
 import type { ViewportInteractions } from './useViewportInteractions';
 import type { ViewportProps } from './viewport-types';
 

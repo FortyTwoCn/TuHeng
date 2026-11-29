@@ -1,0 +1,66 @@
+/* 菜单、命令参数及精确坐标。 */
+.geo-popover h4 {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--cad-text);
+}
+.geometry-editor .geo-popover .cad-tool-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.geometry-editor .geo-popover :is(.cad-tool, .cad-action) {
+  justify-content: flex-start;
+  color: var(--cad-text);
+  padding: 6px;
+  white-space: nowrap;
+}
+.geometry-editor .geo-popover :is(.cad-tool, .cad-action):hover {
+  background: var(--cad-hover);
+  color: var(--cad-accent);
+}
+.cad-choice-list {
+  display: grid;
+  gap: 3px;
+}
+.cad-parameter-menu {
+  width: min(290px, 95vw);
+}
+.cad-parameters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cad-parameters label,
+.cad-coordinate-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.cad-coordinate-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 5px;
+}
+.cad-coordinate-form button {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+}
+.cad-symbol-keys {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 3px;
+}
+.cad-symbol-keys button {
+  flex: 1;
+  min-height: 32px;
+}
+.cad-settings summary {
+  cursor: pointer;
+  padding: 6px 2px;
+}
+.geometry-editor:has(input:focus, textarea:focus, select:focus) {
+  max-height: min(100dvh, var(--geo-keyboard-height, 100dvh));
+}

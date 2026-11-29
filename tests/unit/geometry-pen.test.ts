@@ -9,7 +9,7 @@ import {
   serializeGeometryDocument,
   moveEntities,
 } from '@tuheng/geometry-core';
-import { finishPen } from '../../packages/geometry-editor/src/drawing-session';
+import { finishPen } from '../../packages/geometry-editor/src/commands/drawing-session';
 import {
   penSample,
   wavyLineSample,

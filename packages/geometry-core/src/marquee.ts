@@ -1,21 +1,12 @@
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { isCadEntity } from '@tuheng/contracts';
-import { cadDrawing, ellipseAt, textCorners } from './cad-geometry';
+import { cadDrawing, ellipseAt, textCorners } from './cad/cad-geometry';
 import { localToSheet, viewTransform } from './sheet';
-import { boundaryShape, atPiece } from './parametric-geometry';
-import { diffPoly, polynomialRoots, sumPoly } from './curve-roots';
-import {
-  add,
-  sub,
-  angle,
-  arcPoint,
-  clipLine,
-  dot,
-  lineGeometry,
-  point,
-  planeOutline,
-  type Bounds,
-} from './math';
+import { boundaryShape, atPiece } from './primitives/parametric-geometry';
+import { diffPoly, polynomialRoots, sumPoly } from './primitives/curve-roots';
+import { add, sub, angle, dot, point } from './vectors';
+import { arcPoint, planeOutline } from './math';
+import { clipLine, lineGeometry, type Bounds } from './primitives/line-geometry';
 export type SelectionMode = 'window' | 'crossing';
 const inside = (p: Vec2, b: Bounds) =>
   p.x >= b.x - 1e-8 &&

@@ -104,7 +104,7 @@ export function ReferenceDrawingModule({
         <button
           type="button"
           aria-label={floating ? '停靠分屏' : '切为浮窗'}
-          title={floating ? canDock ? '停靠分屏' : '收起讲解或立体图后可停靠分屏' : '切为浮窗'}
+          title={floating ? (canDock ? '停靠分屏' : '收起讲解或立体图后可停靠分屏') : '切为浮窗'}
           disabled={floating && !canDock}
           onClick={() => place(floating ? 'docked' : 'floating')}
         >

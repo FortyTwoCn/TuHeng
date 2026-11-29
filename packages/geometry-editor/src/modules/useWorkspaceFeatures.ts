@@ -7,8 +7,10 @@ import { useSolidPreview } from './solid3d/useSolidPreview';
 import { useReferenceDrawing } from './reference/useReferenceDrawing';
 import type { WorkspaceLayout } from './useWorkspaceLayout';
 
+/* 工作区统筹讲解、审核、三维和参考图纸，正式修改统一交给文档会话。 */
 export function useWorkspaceFeatures({
   doc,
+  drawingRevision,
   layout,
   readOnly,
   selected,
@@ -19,6 +21,7 @@ export function useWorkspaceFeatures({
   referenceTitle,
 }: {
   doc: GeometryDocument;
+  drawingRevision: object;
   layout: WorkspaceLayout;
   readOnly: boolean;
   selected: string[];
@@ -34,6 +37,7 @@ export function useWorkspaceFeatures({
   );
   const animation = useAnimationWorkspace({
     doc,
+    revision: drawingRevision,
     enabled: layout.playback,
     readOnly,
     commit,
@@ -53,7 +57,8 @@ export function useWorkspaceFeatures({
   const verify = layout.solidEnabled && !!preliminary?.canReconstruct3D;
   const solid = useSolidPreview(doc, revision, layout.showSolid, selected, verify);
   const audit = useDrawingAudit(
-    solid.audit ?? (verify ? { ...preliminary!, canReconstruct3D: false } : preliminary),
+    solid.audit ??
+      (verify && preliminary ? { ...preliminary, canReconstruct3D: false } : preliminary),
     revision,
     layout.showAudit,
   );

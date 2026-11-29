@@ -38,9 +38,7 @@ export function SolidPreviewModule({
               <span className="geo-solid-icon" aria-hidden="true">
                 <Box size={27} strokeWidth={1.5} />
               </span>
-              <p role={pending ? 'status' : undefined}>
-                {message}
-              </p>
+              <p role={pending ? 'status' : undefined}>{message}</p>
               {!pending && action && (
                 <button
                   className={available ? 'geo-teaching-primary' : undefined}

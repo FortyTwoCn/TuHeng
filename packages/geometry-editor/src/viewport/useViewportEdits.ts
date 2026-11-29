@@ -10,14 +10,14 @@ import {
   type SnapCandidate,
   type TrackingBase,
 } from '@tuheng/geometry-core';
-import { styleNewGeometry } from '../CadPreferences';
-import { draftingSnapControls } from '../drafting-snap-controls';
-import type { LineFields } from '../DynamicLineInput';
-import type { SessionInteraction } from '../interaction-controller';
-import { movingIds } from '../interaction-controller';
-import { exactDrag, type DragMeasurement } from '../measured-drag';
-import type { InterruptedStroke, ReversibleStep } from '../OperationRecovery';
-import { dragSelection, type Gesture } from '../selection-gesture';
+import { styleNewGeometry } from '../workspace/controls/CadPreferences';
+import { draftingSnapControls } from './drafting-snap-controls';
+import type { LineFields } from './DynamicLineInput';
+import type { SessionInteraction } from './interaction-controller';
+import { movingIds } from './interaction-controller';
+import { exactDrag, type DragMeasurement } from './measured-drag';
+import type { InterruptedStroke, ReversibleStep } from './OperationRecovery';
+import { dragSelection, type Gesture } from './selection-gesture';
 import type { ViewportProps } from './viewport-types';
 
 // 夹点和选集的拖动先产生预览，由同一个入口提交或恢复正式文档。

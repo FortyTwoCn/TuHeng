@@ -1,34 +1,21 @@
 import type { GeometryDocument, GeometryEntity, Vec2, Vec3 } from '@tuheng/contracts';
 import { isCadEntity } from '@tuheng/contracts';
-import { cadDrawing, textCorners } from './cad-geometry';
+import { cadDrawing, textCorners } from './cad/cad-geometry';
 import { flattenCurve } from './curves';
 import { projectPoint } from './projections';
-import { add, sub, scale, dot, cross, distance, angle, point } from './vectors';
+import { add, sub, distance, angle, point } from './vectors';
+import { clipLine, lineGeometry, type Bounds } from './primitives/line-geometry';
+
 export * from './vectors';
-export function lineGeometry(doc: GeometryDocument, e: GeometryEntity) {
-  if (e.kind === 'line') return { a: e.anchor, d: e.direction, finite: false };
-  if (e.kind === 'segment') {
-    const a = point(doc, e.startPoint);
-    return { a, d: sub(point(doc, e.endPoint), a), finite: true };
-  }
-  throw new Error('请选择线段或辅助线');
-}
-export type LineGeometry = ReturnType<typeof lineGeometry>;
-export function foot(p: Vec2, line: LineGeometry): Vec2 {
-  let t = dot(sub(p, line.a), line.d) / dot(line.d, line.d);
-  if (line.finite) t = Math.max(0, Math.min(1, t));
-  return add(line.a, scale(line.d, t));
-}
-export function intersect(a: LineGeometry, b: LineGeometry): Vec2 | null {
-  const denominator = cross(a.d, b.d);
-  if (Math.abs(denominator) < 1e-9) return null;
-  const delta = sub(b.a, a.a),
-    t = cross(delta, b.d) / denominator,
-    u = cross(delta, a.d) / denominator;
-  if ((a.finite && (t < -1e-9 || t > 1 + 1e-9)) || (b.finite && (u < -1e-9 || u > 1 + 1e-9)))
-    return null;
-  return add(a.a, scale(a.d, t));
-}
+export {
+  clipLine,
+  lineGeometry,
+  foot,
+  intersect,
+  type LineGeometry,
+  type Bounds,
+} from './primitives/line-geometry';
+
 export function minorArc(center: Vec2, start: Vec2, end: Vec2) {
   const startAngle = angle(sub(start, center));
   let sweep = ((angle(sub(end, center)) - startAngle + 540) % 360) - 180;
@@ -69,30 +56,7 @@ export function planeFromPoints(a: Vec3, b: Vec3, c: Vec3) {
     orientation: { x: u.x / side, y: u.y / side, z: u.z / side },
   };
 }
-export interface Bounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-export function clipLine(line: LineGeometry, box: Bounds): [Vec2, Vec2] | null {
-  let lo = line.finite ? 0 : -Infinity,
-    hi = line.finite ? 1 : Infinity;
-  for (const [origin, direction, min, max] of [
-    [line.a.x, line.d.x, box.x, box.x + box.width],
-    [line.a.y, line.d.y, box.y, box.y + box.height],
-  ]) {
-    if (Math.abs(direction) < 1e-10) {
-      if (origin < min || origin > max) return null;
-      continue;
-    }
-    const a = (min - origin) / direction,
-      b = (max - origin) / direction;
-    lo = Math.max(lo, Math.min(a, b));
-    hi = Math.min(hi, Math.max(a, b));
-  }
-  return lo <= hi ? [add(line.a, scale(line.d, lo)), add(line.a, scale(line.d, hi))] : null;
-}
+
 export function entityPath(doc: GeometryDocument, e: GeometryEntity, box: Bounds): Vec2[] {
   if (e.kind === 'point') return [e.position];
   if (e.kind === 'line' || e.kind === 'segment') return clipLine(lineGeometry(doc, e), box) ?? [];

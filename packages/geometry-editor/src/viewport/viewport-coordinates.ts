@@ -1,5 +1,5 @@
 import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
-import { sheetToLocal } from '@tuheng/geometry-core';
+import { interactionThresholds, sheetToLocal } from '@tuheng/geometry-core';
 
 export function pointerOnSheet(pointer: { clientX: number; clientY: number }, inverse?: DOMMatrix) {
   if (!inverse) return { x: 0, y: 0 };
@@ -22,4 +22,10 @@ export function coordinateReadout(doc: GeometryDocument, frameId: string, sheet:
 
 export function pinchMidpoint(a: Vec2, b: Vec2) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+export function viewportThresholds(pointerType: string) {
+  return interactionThresholds[
+    pointerType === 'touch' || pointerType === 'pen' ? pointerType : 'mouse'
+  ];
 }

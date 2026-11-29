@@ -40,27 +40,27 @@
 | 修改标注内容（`kI`） | `kI` | 只有声明、装饰器；未找到事件、菜单或宿主调用。实际尺寸公差编辑走 `sp`。 |
 | 计算相似度、导入（`Jp`） | `Fp`、`Jp` | 分别是 VERIFY 校验与清除校验标记，在教学宿主节说明。 |
 
-原学生页启动时创建 STUDENT 和 VERIFY，PREVIEW 按需创建。用原 bundle 单独初始化时，STUDENT、教师生成答案、VERIFY 的普通题型均有左栏 15 项、右栏 11 项，公差题型右栏增至 14 项；教师生成题干模式保留历史、清屏、删除、裁剪和网格显示；PREVIEW、教师预览、学生预览三个模式都只渲染画布。这是入口差异，不据此推断所有 API 的读写权限。图衡的 CAD 注册表有 36 项，电子笔、投影、样式和部分快捷操作走其他正式入口，两边的注册条数不能直接相减。[图衡注册表](../packages/geometry-core/src/cad-registry.ts) · [工作区工具分组](../packages/geometry-editor/src/workspace-rails.tsx)
+原学生页启动时创建 STUDENT 和 VERIFY，PREVIEW 按需创建。用原 bundle 单独初始化时，STUDENT、教师生成答案、VERIFY 的普通题型均有左栏 15 项、右栏 11 项，公差题型右栏增至 14 项；教师生成题干模式保留历史、清屏、删除、裁剪和网格显示；PREVIEW、教师预览、学生预览三个模式都只渲染画布。这是入口差异，不据此推断所有 API 的读写权限。图衡的 CAD 注册表有 36 项，电子笔、投影、样式和部分快捷操作走其他正式入口，两边的注册条数不能直接相减。[图衡注册表](../packages/geometry-core/src/cad/session/cad-registry.ts) · [工作区工具分组](../packages/geometry-editor/src/workspace/controls/DrawingRail.tsx)
 
 ## 捕捉、选择与修改
 
 | 具体操作 | 原包行为与证据 | 图衡结论 |
 |---|---|---|
-| 多追踪基点与虚交点 | `Nn.onStart / pe.refreshTempGuideInfo` 在特征点停留约 400 ms 获取/释放追踪点，多点能共存。两点分别停留后，鼠标在交会处偏 2 CSS px，导出的终点仍精确等于 B.x、A.y。 | **缺。** 只记最近一个特征点，能水平/垂直追踪；不能同时保留 A、B 两个基点求虚交点。[候选处理](../packages/geometry-editor/src/cad-pointer.ts) · [视口状态](../packages/geometry-editor/src/Viewport.tsx) |
-| 沿斜线端点延长追踪，求引导线交点 | `zB / jp` 为线端生成原方向延长导线，`pe` 还处理导线与其他导线或实体的交会。 | **缺这条路径。** 从新起点沿一条边平行/垂直已有；延长端点所在斜线并与另一个追踪对象找落点是另一操作。[方向候选](../packages/geometry-core/src/snapping.ts) |
+| 多追踪基点与虚交点 | `Nn.onStart / pe.refreshTempGuideInfo` 在特征点停留约 400 ms 获取/释放追踪点，多点能共存。两点分别停留后，鼠标在交会处偏 2 CSS px，导出的终点仍精确等于 B.x、A.y。 | **缺。** 只记最近一个特征点，能水平/垂直追踪；不能同时保留 A、B 两个基点求虚交点。[候选处理](../packages/geometry-editor/src/viewport/cad-pointer.ts) · [视口状态](../packages/geometry-editor/src/viewport/Viewport.tsx) |
+| 沿斜线端点延长追踪，求引导线交点 | `zB / jp` 为线端生成原方向延长导线，`pe` 还处理导线与其他导线或实体的交会。 | **缺这条路径。** 从新起点沿一条边平行/垂直已有；延长端点所在斜线并与另一个追踪对象找落点是另一操作。[方向候选](../packages/geometry-core/src/snapping/snapping.ts) |
 | 默认三视图的 45° 传宽辅助线 | 普通题型 `jv.createAxisLine` 从世界原点向第四象限绘出斜参考线。`pe.fixedLine / generateGuidePoints` 将沿 (1, −1) 的线段加入捕捉来源。公差题型关闭此固定参考。用合成线分别与斜线、两轴相交，鼠标均偏开 2 CSS px，实测终点依次为 (55, −55)、(55, 0)、(0, 55)；候选来源也已核对。 | **缺。** 图衡有 X、Z、Y_H、Y_W 轴和三视图宽相等的投影关系。默认画布没有这条可见且可参与求交的 45° 传宽参考线。[基础轴](../packages/geometry-core/src/references.ts) · [投影](../packages/geometry-core/src/projections.ts) |
-| 贴已有轮廓上的普通位置结束一笔 | 原 `pe.guildForIntersect` 在无更优特征点时能贴线身、圆弧、椭圆和样条轮廓。离线画线，从 (−98,35) 在 (−35,74.7) 点击，实际终点 (−35,73) 在线身且并非起点的垂足。圆样本的终点落在非象限、非切点处，到圆心距离恰好等于 30。椭圆按径向、样条按显示采样点捕捉这两种情况按源码确认。 | **缺一般轮廓上的就近终点。** 图衡有端点、交点、垂足、切点等。未定起点时有些普通位置可用垂足取得；有起点后，垂足改按该起点计算，直线命令又传入具体捕捉类型。实测以离轮廓 2 CSS px 的圆身、线身作终点，在排除其他候选后，两者均无候选。[落点派发](../packages/geometry-editor/src/cad-pointer.ts) · [曲线捕捉](../packages/geometry-core/src/snap-geometry.ts) · [线身候选](../packages/geometry-core/src/snapping.ts) |
-| 两圆公切的第一接触点 | `Em → generateCircleTangentPoints → xW / $B / Lp` 有圆对的内外公切候选生成链，输入来自圆/弧。从有首点候选的一侧画向另一圆，实测同时命中两个真实切点，详见表后。 | **代码路径缺。** 图衡能从圆外已知起点求真切点，也能从圆/弧上已知接触点沿切线离开。没有在第一落点前配对两圆并提供公切候选的计算。[曲线捕捉](../packages/geometry-core/src/snap-geometry.ts) |
-| 右键重复上一命令，空格结束阶段 | 原 `Ye.monitorMouseRightDown` 在选择态可重启上一绘制/修改命令。实际画圆后空闲右键，再点两下，圆从 1 个变 2 个。空格送入右键输入流，在线命令中实测结束续画，之后点空白没有多画一段。 | **缺空闲重做上一命令和该空格流程。** 连续线支持右键结束；修剪、样条等有可见确认按钮。图衡空格在无活动命令时用于临时平移。[事件派发](../packages/geometry-editor/src/Viewport.tsx) |
-| 一次撤销/恢复多步 | 原顶栏 `KF → Pd/HF` 提供游标两侧的可点击历史条目，悬停标示范围。实测点第二项，圆的数量 2 → 0 → 2。 | **缺跳转。** 单步撤销/重做及历史记录都有；历史条目只读。[历史列表](../packages/geometry-editor/src/WorkspaceSettings.tsx) |
-| 多选后仍显示各对象的夹点，点夹点再点目标位置 | 原页框选两条线，同时显示 6 个夹点，可逐个点取。再框两条线各自的端点时，夹点选集实际为空，两端也没有统一移动。`Nr.boxSelect` 取图元，`singleSelect` 在重叠时只取一个。 | **缺多选后逐个点夹点的捷径。** 图衡从单选对象建立活动夹点，支持拖动单夹点和移动整个多选集。没有证据表明原用户能用框一次拉伸若干独立夹点，不把这项计作图衡缺失。[夹点](../packages/geometry-core/src/grips.ts) · [视口选择](../packages/geometry-editor/src/Viewport.tsx) |
+| 贴已有轮廓上的普通位置结束一笔 | 原 `pe.guildForIntersect` 在无更优特征点时能贴线身、圆弧、椭圆和样条轮廓。离线画线，从 (−98,35) 在 (−35,74.7) 点击，实际终点 (−35,73) 在线身且并非起点的垂足。圆样本的终点落在非象限、非切点处，到圆心距离恰好等于 30。椭圆按径向、样条按显示采样点捕捉这两种情况按源码确认。 | **缺一般轮廓上的就近终点。** 图衡有端点、交点、垂足、切点等。未定起点时有些普通位置可用垂足取得；有起点后，垂足改按该起点计算，直线命令又传入具体捕捉类型。实测以离轮廓 2 CSS px 的圆身、线身作终点，在排除其他候选后，两者均无候选。[落点派发](../packages/geometry-editor/src/viewport/cad-pointer.ts) · [曲线捕捉](../packages/geometry-core/src/snapping/snap-curves.ts) · [线身候选](../packages/geometry-core/src/snapping/snapping.ts) |
+| 两圆公切的第一接触点 | `Em → generateCircleTangentPoints → xW / $B / Lp` 有圆对的内外公切候选生成链，输入来自圆/弧。从有首点候选的一侧画向另一圆，实测同时命中两个真实切点，详见表后。 | **代码路径缺。** 图衡能从圆外已知起点求真切点，也能从圆/弧上已知接触点沿切线离开。没有在第一落点前配对两圆并提供公切候选的计算。[曲线捕捉](../packages/geometry-core/src/snapping/snap-curves.ts) |
+| 右键重复上一命令，空格结束阶段 | 原 `Ye.monitorMouseRightDown` 在选择态可重启上一绘制/修改命令。实际画圆后空闲右键，再点两下，圆从 1 个变 2 个。空格送入右键输入流，在线命令中实测结束续画，之后点空白没有多画一段。 | **缺空闲重做上一命令和该空格流程。** 连续线支持右键结束；修剪、样条等有可见确认按钮。图衡空格在无活动命令时用于临时平移。[事件派发](../packages/geometry-editor/src/viewport/Viewport.tsx) |
+| 一次撤销/恢复多步 | 原顶栏 `KF → Pd/HF` 提供游标两侧的可点击历史条目，悬停标示范围。实测点第二项，圆的数量 2 → 0 → 2。 | **缺跳转。** 单步撤销/重做及历史记录都有；历史条目只读。[历史列表](../packages/geometry-editor/src/workspace/controls/WorkspaceSettings.tsx) |
+| 多选后仍显示各对象的夹点，点夹点再点目标位置 | 原页框选两条线，同时显示 6 个夹点，可逐个点取。再框两条线各自的端点时，夹点选集实际为空，两端也没有统一移动。`Nr.boxSelect` 取图元，`singleSelect` 在重叠时只取一个。 | **缺多选后逐个点夹点的捷径。** 图衡从单选对象建立活动夹点，支持拖动单夹点和移动整个多选集。没有证据表明原用户能用框一次拉伸若干独立夹点，不把这项计作图衡缺失。[夹点](../packages/geometry-core/src/grips.ts) · [视口选择](../packages/geometry-editor/src/viewport/Viewport.tsx) |
 | 图元专用夹点 | 原 `Ui / mn` 支持线性及对齐尺寸的两个测量点和尺寸位置，方向符号文字与箭端，工程标注引线端/折点；直线中点可带动整线。 | **部分。** 图衡可拖线身整移，可改节点、尺寸放置位置、文字/符号位置与旋转等；没有在一个选中标注或符号上提供上述完整的分离夹点。[夹点](../packages/geometry-core/src/grips.ts) |
-| 矩形批量修剪 | 原 `vl.getCutPositions` 确定边界后，可用两个角框住多条目标的中间段。两横线和两竖边界输入 4 条，输出 6 条，两个目标中段同时消失。 | **缺。** 支持点某一目标的一段，含曲线裁剪；每次确认一个目标，普通框选不进行框内批剪。[修剪](../packages/geometry-core/src/cad-cut.ts) · [会话](../packages/geometry-core/src/cad-session.ts) |
-| 保留边界连续修剪、延伸 | 原 `vl / Bu` 在同一组边界下可以继续点其他目标。延伸也支持从多边预选里指定其中的目标线。 | **部分。** 可延伸直线到线、圆/圆弧、椭圆和样条，可选择要延伸的一端。确认后结束，下一对象需重新建立命令及边界。[会话](../packages/geometry-core/src/cad-session.ts) |
-| 指针定倒角距离、圆角半径；零距离接角与延长 | 原 `Eu / $u` 用边上取点/光标控制角区与大小，可在交点附近接成尖角；存在延长选中边再接角的分支。 | **部分。** 图衡以正距离或正半径输入，支持选择是否修剪原边，检查现有可用边长。没有这套随光标定大小、零值接角或自动延长再倒角的操作。退化/延长分支按源码核查。[角区算法](../packages/geometry-core/src/cad-cut.ts) |
-| 两条平行直线用半圆接合 | 原实测两线间距 40，倒圆角导出 R20 的弧，两个端点分别接上两线。 | **缺。** 图衡真实编辑器按相同间距选择两条边，提示“平行或重合的边不能倒角”，文档没有生成圆弧。相交直线的圆角已有。[角区算法](../packages/geometry-core/src/cad-cut.ts) |
-| 按交叉线、曲线切开的局部区域填剖面 | 原 `_u / YI` 按点击处的可见连通区域填充。圆加直径后点上半圆，导出的 6 个剖面线端点全部在直径上方。 | **部分。** 图衡支持共享节点组出的多边形面、整圆、整椭圆和孔；同一圆加过心线，两边分别调用区域识别都得到同一个圆。再从编辑器实际点击上半圆，保存的 `loops` 只有整个圆的 ID。没有通用的中途交点分面和混合曲线围面。[区域识别](../packages/geometry-core/src/cad-region.ts) |
-| 圆规快速盖短弧 | 原 `hd / a1` 可量取或键入开度，转移落针，用指针定方向、右键快速盖短弧，开度能复用。实测开度约 43.33 和 106.67，扫角分别约 25.96° 和 21.09°。 | **部分。** 图衡已有开度、转移、复用和精确弧端，缺少原短弧快速落印流程。[圆规会话](../packages/geometry-core/src/cad-session.ts) |
+| 矩形批量修剪 | 原 `vl.getCutPositions` 确定边界后，可用两个角框住多条目标的中间段。两横线和两竖边界输入 4 条，输出 6 条，两个目标中段同时消失。 | **缺。** 支持点某一目标的一段，含曲线裁剪；每次确认一个目标，普通框选不进行框内批剪。[修剪](../packages/geometry-core/src/cad/cad-cut.ts) · [会话](../packages/geometry-core/src/cad/session/cad-session.ts) |
+| 保留边界连续修剪、延伸 | 原 `vl / Bu` 在同一组边界下可以继续点其他目标。延伸也支持从多边预选里指定其中的目标线。 | **部分。** 可延伸直线到线、圆/圆弧、椭圆和样条，可选择要延伸的一端。确认后结束，下一对象需重新建立命令及边界。[会话](../packages/geometry-core/src/cad/session/cad-session.ts) |
+| 指针定倒角距离、圆角半径；零距离接角与延长 | 原 `Eu / $u` 用边上取点/光标控制角区与大小，可在交点附近接成尖角；存在延长选中边再接角的分支。 | **部分。** 图衡以正距离或正半径输入，支持选择是否修剪原边，检查现有可用边长。没有这套随光标定大小、零值接角或自动延长再倒角的操作。退化/延长分支按源码核查。[角区算法](../packages/geometry-core/src/cad/cad-cut.ts) |
+| 两条平行直线用半圆接合 | 原实测两线间距 40，倒圆角导出 R20 的弧，两个端点分别接上两线。 | **缺。** 图衡真实编辑器按相同间距选择两条边，提示“平行或重合的边不能倒角”，文档没有生成圆弧。相交直线的圆角已有。[角区算法](../packages/geometry-core/src/cad/cad-cut.ts) |
+| 按交叉线、曲线切开的局部区域填剖面 | 原 `_u / YI` 按点击处的可见连通区域填充。圆加直径后点上半圆，导出的 6 个剖面线端点全部在直径上方。 | **部分。** 图衡支持共享节点组出的多边形面、整圆、整椭圆和孔；同一圆加过心线，两边分别调用区域识别都得到同一个圆。再从编辑器实际点击上半圆，保存的 `loops` 只有整个圆的 ID。没有通用的中途交点分面和混合曲线围面。[区域识别](https://github.com/FortyTwoCn/TuHeng/blob/792e06260d36b8baec186566ddafd5b1faa076a6/packages/geometry-core/src/cad-region.ts) |
+| 圆规快速盖短弧 | 原 `hd / a1` 可量取或键入开度，转移落针，用指针定方向、右键快速盖短弧，开度能复用。实测开度约 43.33 和 106.67，扫角分别约 25.96° 和 21.09°。 | **部分。** 图衡已有开度、转移、复用和精确弧端，缺少原短弧快速落印流程。[圆规会话](../packages/geometry-core/src/cad/session/cad-session.ts) |
 
 **公切实测的适用条件。** 在原页用半径 70、35 CSS px，圆心相距 172 CSS px 的两个圆作图，起点、终点各故意偏 3 CSS px。从缓存给出首点候选的圆出发，内、外公切线的两端距理论接触点均小于 0.008 图纸单位。反向操作时首点误差为 2.0–2.7 图纸单位。等半径样本验证了内公切，未从缓存取得外公切。水平等半径圆的顶部接触点同时是象限点，不能单独证明外公切。圆弧会按实际角域筛选候选，靠近弧端还会遇到候选优先级问题。图衡已知首点的单圆切线不受这一对照结论影响。
 
@@ -70,30 +70,30 @@
 
 | 操作 | 参考包 | 图衡当前情况 |
 |---|---|---|
-| 更多工具可用正交辅助取点 | 原 HTML 对每个工具用相同的非轴向落点比较开/关正交，关闭网格捕捉、对象捕捉和追踪。开启后，圆半径由 62.7694 变成 58；圆心弧扫角由约 68.34° 变成 90°；三点弧的半径也改变。样条相邻落点先同高再同列，五边形首边从斜向变为铅直。矩形和椭圆在这组对照中保持原结果。 | **缺圆、两种圆弧、样条和正多边形取点时的严格正交路径。** 当前 `cad-pointer` 只对直线段、无限辅助线、移动、复制执行此投影。在浏览器中用图衡编辑器关闭其他捕捉，对这五种工具分别切换正交，导出的数值均相同；对照直线确实由斜变水平。图衡圆样本开/关的半径同为 13.99005。[输入分派](../packages/geometry-editor/src/cad-pointer.ts) |
-| 保留弧或方向符号的上一次子工具 | 在原图标长按约 640 ms，选三点弧或左旋箭头，按 Esc 后，主按钮仍显示所选子工具，再用可一次直达。 | 三点弧在构造组，左右旋在工程符号组。工具本身已有，主按钮固定，不记住上次选用的子项。[左右工具栏](../packages/geometry-editor/src/workspace-rails.tsx) |
-| 光标附近录入旋转角和圆规开度 | 原 `qh / kG` 接到连续线长度、旋转角和圆规开度，可边移动边就地输入。旋转支持正负角度。 | 连续线已有光标旁长度与角度框。旋转角和圆规开度可精确输入，但走命令参数区，缺这两项的光标旁输入。[动态输入](../packages/geometry-editor/src/DynamicLineInput.tsx) · [命令参数](../packages/geometry-core/src/cad-registry.ts) |
-| 有限对象的“辅助线”外观和常用预设 | 原顶栏有实、虚、点划、双点划、辅助 5 档，还有命名色和粗/细两档。画圆实测实线用默认色粗线、点划用红色细线、辅助用紫色细线。进入标注工具自动切换辅助档，进入点工具恢复实线。原辅助显示样式能用于有边界的圆和线段。 | 顶栏有 4 种显示图案、任意颜色和毫米线宽，另有辅助层、无限辅助直线和辅助电子笔。缺对有限几何通用的第五外观预设、选档联动颜色/宽度和按活动工具自动选档。参考的宽度枚举值不能当成图纸毫米。[样式栏](../packages/geometry-editor/src/CadPreferences.tsx) · [正式线型与外观](../packages/contracts/src/geometry.ts) |
-| 短虚线的图案按线长适配 | 原线、弧、椭圆和样条渲染走 `wl.correctLineDash`，按实际路径长度调整虚线周期或首段长度，较短的边也能呈现图案。此项按渲染调用链核查。 | 图衡用所选图案的固定 dash 数组，视口/导出有尺度换算，未见相同的按每条边长度重新配周期步骤。[画布](../packages/geometry-editor/src/ViewportDrawing.tsx) · [SVG](../packages/geometry-core/src/svg.ts) |
+| 更多工具可用正交辅助取点 | 原 HTML 对每个工具用相同的非轴向落点比较开/关正交，关闭网格捕捉、对象捕捉和追踪。开启后，圆半径由 62.7694 变成 58；圆心弧扫角由约 68.34° 变成 90°；三点弧的半径也改变。样条相邻落点先同高再同列，五边形首边从斜向变为铅直。矩形和椭圆在这组对照中保持原结果。 | **缺圆、两种圆弧、样条和正多边形取点时的严格正交路径。** 当前 `cad-pointer` 只对直线段、无限辅助线、移动、复制执行此投影。在浏览器中用图衡编辑器关闭其他捕捉，对这五种工具分别切换正交，导出的数值均相同；对照直线确实由斜变水平。图衡圆样本开/关的半径同为 13.99005。[输入分派](../packages/geometry-editor/src/viewport/cad-pointer.ts) |
+| 保留弧或方向符号的上一次子工具 | 在原图标长按约 640 ms，选三点弧或左旋箭头，按 Esc 后，主按钮仍显示所选子工具，再用可一次直达。 | 三点弧在构造组，左右旋在工程符号组。工具本身已有，主按钮固定，不记住上次选用的子项。[左右工具栏](../packages/geometry-editor/src/workspace/controls/DrawingRail.tsx) |
+| 光标附近录入旋转角和圆规开度 | 原 `qh / kG` 接到连续线长度、旋转角和圆规开度，可边移动边就地输入。旋转支持正负角度。 | 连续线已有光标旁长度与角度框。旋转角和圆规开度可精确输入，但走命令参数区，缺这两项的光标旁输入。[动态输入](../packages/geometry-editor/src/viewport/DynamicLineInput.tsx) · [命令参数](../packages/geometry-core/src/cad/session/cad-registry.ts) |
+| 有限对象的“辅助线”外观和常用预设 | 原顶栏有实、虚、点划、双点划、辅助 5 档，还有命名色和粗/细两档。画圆实测实线用默认色粗线、点划用红色细线、辅助用紫色细线。进入标注工具自动切换辅助档，进入点工具恢复实线。原辅助显示样式能用于有边界的圆和线段。 | 顶栏有 4 种显示图案、任意颜色和毫米线宽，另有辅助层、无限辅助直线和辅助电子笔。缺对有限几何通用的第五外观预设、选档联动颜色/宽度和按活动工具自动选档。参考的宽度枚举值不能当成图纸毫米。[样式栏](../packages/geometry-editor/src/workspace/controls/CadPreferences.tsx) · [正式线型与外观](../packages/contracts/src/geometry.ts) |
+| 短虚线的图案按线长适配 | 原线、弧、椭圆和样条渲染走 `wl.correctLineDash`，按实际路径长度调整虚线周期或首段长度，较短的边也能呈现图案。此项按渲染调用链核查。 | 图衡用所选图案的固定 dash 数组，视口/导出有尺度换算，未见相同的按每条边长度重新配周期步骤。[画布](../packages/geometry-editor/src/viewport/ViewportDrawing.tsx) · [SVG](../packages/geometry-core/src/svg.ts) |
 | 自定网格间距 | 原顶栏输入 7.5 后运行时横纵网距均为 7.5。横、纵字段独立存在，普通原界面同时设置二者。 | 顶栏提供 0.5、1、2、5、10、20 及已载图纸中的当前值。缺从新图直接输入其他合法网距。网格显示和网格捕捉本身均有。[网距入口](../packages/geometry-editor/src/GeometryEditor.tsx) |
-| 状态坐标的小数位 | 原鼠标位置读数为四位小数。 | 图衡底栏显示局部投影视图的坐标、单位和两位小数。仅显示精度不同，不能由此认定存储/测量舍入到两位。[坐标反馈](../packages/geometry-editor/src/Viewport.tsx) |
+| 状态坐标的小数位 | 原鼠标位置读数为四位小数。 | 图衡底栏显示局部投影视图的坐标、单位和两位小数。仅显示精度不同，不能由此认定存储/测量舍入到两位。[坐标反馈](../packages/geometry-editor/src/viewport/Viewport.tsx) |
 
-两边都有主题切换、网格、正交、平移缩放、七类对象捕捉设置、撤销/重做、完成和取消。图衡另有 F3/F8/F11 和触摸可按的捕捉设置。参考普通页已核的全局键是 Ctrl+Z/Y、Delete、Esc；右键、空格和数字框还受活动命令控制。未从原包实证其他软件常见的 CAD 快捷键。[既有辅助作图验证](CAD_EDITOR_PARITY.md) · [图衡设置](../packages/geometry-editor/src/WorkspaceSettings.tsx)
+两边都有主题切换、网格、正交、平移缩放、七类对象捕捉设置、撤销/重做、完成和取消。图衡另有 F3/F8/F11 和触摸可按的捕捉设置。参考普通页已核的全局键是 Ctrl+Z/Y、Delete、Esc；右键、空格和数字框还受活动命令控制。未从原包实证其他软件常见的 CAD 快捷键。[既有辅助作图验证](CAD_EDITOR_PARITY.md) · [图衡设置](../packages/geometry-editor/src/workspace/controls/WorkspaceSettings.tsx)
 
 ## 绘图和标注
 
 | 功能 | 参考包的具体操作及证据 | 图衡当前情况 |
 |---|---|---|
-| 点、连续线、矩形、圆、两种圆弧 | 左栏直接取点，三点弧在圆弧组内。圆心弧在需要时逆时针跨过 0°。 | 基础能力具备。矩形四边真实共享节点。图衡圆弧可选顺时针、逆时针或劣弧，默认弧段规则有差异。[绘图命令](../packages/geometry-core/src/cad-primitives.ts) |
-| 椭圆 | 原 `es / eS` 临时启用正交，取中心和两个轴端。实际先定水平短半轴 23.33，再定竖直长半轴 62.67，成功保存整椭圆。 | 图衡可直接画任意旋转椭圆，第一轴是长轴，下一步输入较大的短轴会被拒。缺先短后长及该命令内临时正交、结束恢复的流程。[图元创建](../packages/geometry-core/src/cad-primitives.ts) |
-| 插值样条 | 原 `Gm / tS` 取两点右键结束，正式导出一条直线。取三点结束，导出二次插值样条，含经过点、控制点和节点向量。夹点从经过点读取，无经过点的数据可读取控制点。 | 现有三次 Hermite 插值样条是真曲线。两点结束不生成直线，也没有原二次曲线的参数化与控制点数据表达。图衡接受 3–128 个经过点，未实测原包超长样条上限。[数学](../packages/geometry-core/src/curves.ts) · [命令完成](../packages/geometry-core/src/cad-session.ts) |
-| 正多边形 | 原 `Rm / qI` 一个输入框同时接受内外接方式和边数。实测输入 `1，5`、`2,129`，导出 5、129 条边。 | 内外接方式、角度及边数都有，使用分开的参数。上限 128 边，129 边是可确认的范围差异。两边日常工具均生成闭合边集。[算法与限制](../packages/geometry-core/src/cad-primitives.ts) |
-| 文字 | 原 `km / ap` 先输入内容和字高，再定位。字高有 1、3、5、7、9 的快捷档，双击可重新编辑。 | 中文文字、字高、旋转、修改和重新载入均具备。固定字高列表和双击重开是快捷入口差异。[属性卡](../packages/geometry-editor/src/FloatingInspector.tsx) |
-| 普通、左旋、右旋方向符号 | 原 `im / Am / Zm` 分别实际保存字母 D、L、R 及独立文字位置。普通方向箭头的第二落点用于定朝向。符号与文字同属一个对象。 | 三种图形均有。**缺符号内的字母、文字位置和相应夹点。** 普通方向可输入角度或转动夹点，缺创建时第二点指定朝向。单独画一段文字不会随符号一起复制和编辑。[正式契约](../packages/contracts/src/geometry.ts) · [符号绘制](../packages/geometry-core/src/cad-geometry.ts) |
-| 线性、对齐标注 | 原 `zm` 取两个斜置测点，尺寸线放在侧边时，实际保存竖向测量；放置位置决定横向或纵向。对齐标注按两测点的真实距离标。 | 对齐标注已具备。线性标注能选 X/Y 并编辑方向，但只把尺寸放侧边仍用当前轴，不会自动选方向。[参数](../packages/geometry-core/src/cad-registry.ts) · [尺寸测量](../packages/geometry-core/src/cad-geometry.ts) |
-| 角度标注 | 原 `Kp / xl` 点两条直线的线身，再点击角区，标对应的角或补角，即使要用两线的延长方向也可操作。实测保存两条线的四个端点和标注位置。 | **缺两线直接标角和移动位置切换补角。** 当前需指定顶点、两个方向点和标注位置，测量角由前面三点决定。原保存的是几何快照，未据此声称能随源线永久联动或可标任意反角。[尺寸会话](../packages/geometry-core/src/cad-session.ts) · [测量与渲染](../packages/geometry-core/src/cad-geometry.ts) |
-| 半径和直径标注 | 原 `_m / nm` 选圆或圆弧再定标注位置。渲染路径 `Il / uB` 区分圆内、圆周附近、圆外，改变引线和箭头，并可为圆弧的标注延长圆弧显示。此排版差异按调用链核查。 | 基本半径/直径和关联测量具备，绘图按固定的径向线、箭头、标注位置处理；弧外方向取临近弧端。缺原内外分支的水平引线和辅助延长弧排版。[尺寸绘制](../packages/geometry-core/src/cad-geometry.ts) |
-| 在普通尺寸上编辑公差 | 原选择态双击已有尺寸，`Pi → sp → YG`。实测一条线性尺寸以同一对象保存 H7、+0.12、−0.08，并可分别控制代号和偏差是否显示。有插入 Φ/°、填回测量值操作。角度尺寸不开放轴孔公差查询。 | **缺关联尺寸的公差代号、上下偏差和独立开关。** 当前有显示文字覆盖、精度、字高、箭头、真实测量，也有独立公差文字对象。两种现有办法都无法在同一尺寸上表示上述字段。[正式模型](../packages/contracts/src/geometry.ts) · [尺寸属性](../packages/geometry-core/src/cad-properties.ts) |
+| 点、连续线、矩形、圆、两种圆弧 | 左栏直接取点，三点弧在圆弧组内。圆心弧在需要时逆时针跨过 0°。 | 基础能力具备。矩形四边真实共享节点。图衡圆弧可选顺时针、逆时针或劣弧，默认弧段规则有差异。[绘图命令](../packages/geometry-core/src/cad/cad-primitives.ts) |
+| 椭圆 | 原 `es / eS` 临时启用正交，取中心和两个轴端。实际先定水平短半轴 23.33，再定竖直长半轴 62.67，成功保存整椭圆。 | 图衡可直接画任意旋转椭圆，第一轴是长轴，下一步输入较大的短轴会被拒。缺先短后长及该命令内临时正交、结束恢复的流程。[图元创建](../packages/geometry-core/src/cad/cad-primitives.ts) |
+| 插值样条 | 原 `Gm / tS` 取两点右键结束，正式导出一条直线。取三点结束，导出二次插值样条，含经过点、控制点和节点向量。夹点从经过点读取，无经过点的数据可读取控制点。 | 现有三次 Hermite 插值样条是真曲线。两点结束不生成直线，也没有原二次曲线的参数化与控制点数据表达。图衡接受 3–128 个经过点，未实测原包超长样条上限。[数学](../packages/geometry-core/src/curves.ts) · [命令完成](../packages/geometry-core/src/cad/session/cad-session.ts) |
+| 正多边形 | 原 `Rm / qI` 一个输入框同时接受内外接方式和边数。实测输入 `1，5`、`2,129`，导出 5、129 条边。 | 内外接方式、角度及边数都有，使用分开的参数。上限 128 边，129 边是可确认的范围差异。两边日常工具均生成闭合边集。[算法与限制](../packages/geometry-core/src/cad/cad-primitives.ts) |
+| 文字 | 原 `km / ap` 先输入内容和字高，再定位。字高有 1、3、5、7、9 的快捷档，双击可重新编辑。 | 中文文字、字高、旋转、修改和重新载入均具备。固定字高列表和双击重开是快捷入口差异。[属性卡](../packages/geometry-editor/src/inspector/FloatingInspector.tsx) |
+| 普通、左旋、右旋方向符号 | 原 `im / Am / Zm` 分别实际保存字母 D、L、R 及独立文字位置。普通方向箭头的第二落点用于定朝向。符号与文字同属一个对象。 | 三种图形均有。**缺符号内的字母、文字位置和相应夹点。** 普通方向可输入角度或转动夹点，缺创建时第二点指定朝向。单独画一段文字不会随符号一起复制和编辑。[正式契约](../packages/contracts/src/geometry.ts) · [符号绘制](../packages/geometry-core/src/cad/cad-geometry.ts) |
+| 线性、对齐标注 | 原 `zm` 取两个斜置测点，尺寸线放在侧边时，实际保存竖向测量；放置位置决定横向或纵向。对齐标注按两测点的真实距离标。 | 对齐标注已具备。线性标注能选 X/Y 并编辑方向，但只把尺寸放侧边仍用当前轴，不会自动选方向。[参数](../packages/geometry-core/src/cad/session/cad-registry.ts) · [尺寸测量](../packages/geometry-core/src/cad/cad-geometry.ts) |
+| 角度标注 | 原 `Kp / xl` 点两条直线的线身，再点击角区，标对应的角或补角，即使要用两线的延长方向也可操作。实测保存两条线的四个端点和标注位置。 | **缺两线直接标角和移动位置切换补角。** 当前需指定顶点、两个方向点和标注位置，测量角由前面三点决定。原保存的是几何快照，未据此声称能随源线永久联动或可标任意反角。[尺寸会话](../packages/geometry-core/src/cad/session/cad-session.ts) · [测量与渲染](../packages/geometry-core/src/cad/cad-geometry.ts) |
+| 半径和直径标注 | 原 `_m / nm` 选圆或圆弧再定标注位置。渲染路径 `Il / uB` 区分圆内、圆周附近、圆外，改变引线和箭头，并可为圆弧的标注延长圆弧显示。此排版差异按调用链核查。 | 基本半径/直径和关联测量具备，绘图按固定的径向线、箭头、标注位置处理；弧外方向取临近弧端。缺原内外分支的水平引线和辅助延长弧排版。[尺寸绘制](../packages/geometry-core/src/cad/cad-geometry.ts) |
+| 在普通尺寸上编辑公差 | 原选择态双击已有尺寸，`Pi → sp → YG`。实测一条线性尺寸以同一对象保存 H7、+0.12、−0.08，并可分别控制代号和偏差是否显示。有插入 Φ/°、填回测量值操作。角度尺寸不开放轴孔公差查询。 | **缺关联尺寸的公差代号、上下偏差和独立开关。** 当前有显示文字覆盖、精度、字高、箭头、真实测量，也有独立公差文字对象。两种现有办法都无法在同一尺寸上表示上述字段。[正式模型](../packages/contracts/src/geometry.ts) · [尺寸属性](../packages/geometry-core/src/cad/cad-properties.ts) |
 | 轴/孔公差查询 | 原查询对话框分轴/孔、优选/常用、等级和代码，尝试按名义尺寸查表。离线选择孔 H7 显示 0、0；包内没有所请求的 `shaft.json` 和 `hole.json`。 | 图衡缺该选择/查询入口。原包可手动录入并保存偏差，但此次不能验证它离线能查得正确的标准数值。 |
 
 ### 公差题型的工程标注
@@ -102,21 +102,21 @@
 
 | 功能 | 原公差工作区 | 图衡当前情况 |
 |---|---|---|
-| 基准、粗糙度、形位公差的附着和引出 | 三种标注沿接触的直线、尺寸线或圆弧放置。首点决定接触位置，第二点决定符号/引线的位置，保存参考线或弧的几何快照。双击可再编辑配置。 | 基准字、粗糙度符号和公差框都有。图衡工程标注只有单个位置、尺寸、角度和内容，缺附着定位、独立引出端点与引线长度。[标注创建](../packages/geometry-core/src/cad-primitives.ts) · [夹点](../packages/geometry-core/src/grips.ts) |
-| 粗糙度各字段及图形预览 | 除 3 种基本型外，原对话框有 3 种附加图形、8 个纹理方向选项（含无），以及加工方法、“全部/其余”、粗糙度内容和排版预览。 | 三种基本材料去除要求和文字已具备。缺附加图形、加工纹理方向图例及这些字段的专门排版。[几何表达](../packages/geometry-core/src/cad-geometry.ts) |
-| 多行形位公差框 | 原界面有 3 个数据行，每行 6 格，分别为特征、2 个公差格、3 个基准格。代码接通 14 种特征图标、单元格启停、⌀/±/° 插入和预览。 | 当前可建立一排特征、数值和基准，编辑最多 6 个顺序文本字段。缺多行复合公差框、类型化格子和标准图标选择器。[参数](../packages/geometry-core/src/cad-registry.ts) · [属性](../packages/geometry-editor/src/CadFields.tsx) |
+| 基准、粗糙度、形位公差的附着和引出 | 三种标注沿接触的直线、尺寸线或圆弧放置。首点决定接触位置，第二点决定符号/引线的位置，保存参考线或弧的几何快照。双击可再编辑配置。 | 基准字、粗糙度符号和公差框都有。图衡工程标注只有单个位置、尺寸、角度和内容，缺附着定位、独立引出端点与引线长度。[标注创建](../packages/geometry-core/src/cad/cad-primitives.ts) · [夹点](../packages/geometry-core/src/grips.ts) |
+| 粗糙度各字段及图形预览 | 除 3 种基本型外，原对话框有 3 种附加图形、8 个纹理方向选项（含无），以及加工方法、“全部/其余”、粗糙度内容和排版预览。 | 三种基本材料去除要求和文字已具备。缺附加图形、加工纹理方向图例及这些字段的专门排版。[几何表达](../packages/geometry-core/src/cad/cad-geometry.ts) |
+| 多行形位公差框 | 原界面有 3 个数据行，每行 6 格，分别为特征、2 个公差格、3 个基准格。代码接通 14 种特征图标、单元格启停、⌀/±/° 插入和预览。 | 当前可建立一排特征、数值和基准，编辑最多 6 个顺序文本字段。缺多行复合公差框、类型化格子和标准图标选择器。[参数](../packages/geometry-core/src/cad/session/cad-registry.ts) · [属性](../packages/geometry-editor/src/inspector/CadFields.tsx) |
 
 ## 教师出题、核对与文件
 
 | 功能与可达范围 | 原包依据与实测 | 图衡当前行为与判定 |
 |---|---|---|
 | 两份可编辑的工程图与一键派生题干（教师宿主 API） | `importToTeacher` 同时载入标准答案和题干。`syncAnswerToQuestion` 将答案绘图复制到出题实例，出题顶栏提供删除、裁剪等操作。离线构造两窗后实测，标准答案有 1 条线，题干从 0 条变为 1 条。 | **缺结构化标准答案图和派生流程。** 教师可以画版本化的题干，参考答案有文字与附件。每个题目版本只有一份 `geometryDocument`，用于冻结题干；标准答案没有独立可编辑的同类字段。[出题页](../apps/web/components/QuestionEditor.tsx) · [题目与参考答案契约](../packages/contracts/src/index.ts) · [题干层校验](../packages/domain/src/teaching.ts) |
-| 成套题干/答案预览（教师宿主 API） | `exportExaminationPreviewImage` 生成题干图，以及叠加题干的答案图。实测两个输出都是 PNG。 | **缺成套预览。** 图衡能导出当前图纸 PNG、SVG，可分别上传题干和参考图。[图片导出](../packages/geometry-editor/src/cad-download.ts) |
+| 成套题干/答案预览（教师宿主 API） | `exportExaminationPreviewImage` 生成题干图，以及叠加题干的答案图。实测两个输出都是 PNG。 | **缺成套预览。** 图衡能导出当前图纸 PNG、SVG，可分别上传题干和参考图。[图片导出](../packages/geometry-editor/src/files/cad-download.ts) |
 | 本地标准答案核对、漏画定位（VERIFY） | `verifyStudentAnswer` 比对标准图和学生图，返回完成、漏画、错误数量，VERIFY 画布可叠加错画/漏画符号和淡色缺失几何。`doExam.exportVerifyResult` 取普通作答和带校验标记的两张图。对一条标准实线实测，正确得到完成 1；错线得到漏画 1、错误 1；空答得到漏画 1；正确线加多余线得到完成 1、错误 1。默认辅助线被筛掉，不作为这组核对的标准实线。 | **部分，教学规则不同。** 图衡保存结构化几何证据，教师能按评语高亮作答中真实存在的对象。没有该本地标准图对照器、漏画几何叠图和成对的作答/校验 PNG。现有教师确认正式成绩流程独立于此差异。[批阅画布](../apps/web/components/GeometryReview.tsx) · [结果页](../apps/web/views/result.tsx) · [作答约束](../packages/domain/src/geometry.ts) |
-| 只读预览时悬停查图线样式（PREVIEW） | `importPreview → showSelected` 订阅悬停图元，输出线型、宽度、颜色，宿主把三项写入预览读数。 | **缺悬停读数。** 图衡有只读展示、点选和属性/高亮，用不同手势查看。[视口](../packages/geometry-editor/src/Viewport.tsx) · [对象属性](../packages/geometry-editor/src/FloatingInspector.tsx) |
-| 压缩文档往返（宿主 API） | `serilize` 与 `unserilize` 能写入并读回含 `data.json` 的压缩数据。本次测得解包 JSON 等于输入。普通学生绘图栏没有对应“打开 ZIP”按钮。 | **缺图衡自有 ZIP 直接重开。** 正式页面从一条线导出含 `drawing.json`、`sheet.svg`、`geometry.txt` 的包，选择 ZIP 提示加载失败，原线保留；选择解出的 JSON 成功。同商业格式互导不在已约定范围。[文件输入](../packages/geometry-editor/src/DrawingFiles.tsx) · [图纸包](../packages/geometry-core/src/cad-package.ts) |
-| 以当前镜头输出预览（宿主 API） | `exportPreviewImage(app, {ignoreZoom:false, ignoreMove:false})` 可保留当前镜头；实测缩放后该选项产生了与默认导出不同的图片。 | **缺这一可选模式。** 图衡 PNG 和 SVG 均按逻辑图纸整体导出，核心整图导出已具备。[PNG](../packages/geometry-editor/src/cad-download.ts) · [SVG](../packages/geometry-core/src/svg.ts) |
-| 网页原生全屏（考试宿主） | `doExam.fullScreen` 使用浏览器 Fullscreen API，部分环境另有宿主回退。 | **操作差异。** 图衡独立页铺满网页，嵌入编辑器可“展开编辑”，使用页面内固定布局；没有网页按钮请求浏览器原生全屏。[布局](../packages/geometry-editor/src/styles.css) · [工具栏](../packages/geometry-editor/src/workspace-controls.tsx) |
+| 只读预览时悬停查图线样式（PREVIEW） | `importPreview → showSelected` 订阅悬停图元，输出线型、宽度、颜色，宿主把三项写入预览读数。 | **缺悬停读数。** 图衡有只读展示、点选和属性/高亮，用不同手势查看。[视口](../packages/geometry-editor/src/viewport/Viewport.tsx) · [对象属性](../packages/geometry-editor/src/inspector/FloatingInspector.tsx) |
+| 压缩文档往返（宿主 API） | `serilize` 与 `unserilize` 能写入并读回含 `data.json` 的压缩数据。本次测得解包 JSON 等于输入。普通学生绘图栏没有对应“打开 ZIP”按钮。 | **缺图衡自有 ZIP 直接重开。** 正式页面从一条线导出含 `drawing.json`、`sheet.svg`、`geometry.txt` 的包，选择 ZIP 提示加载失败，原线保留；选择解出的 JSON 成功。同商业格式互导不在已约定范围。[文件输入](../packages/geometry-editor/src/files/DrawingFiles.tsx) · [图纸包](../packages/geometry-core/src/cad/cad-package.ts) |
+| 以当前镜头输出预览（宿主 API） | `exportPreviewImage(app, {ignoreZoom:false, ignoreMove:false})` 可保留当前镜头；实测缩放后该选项产生了与默认导出不同的图片。 | **缺这一可选模式。** 图衡 PNG 和 SVG 均按逻辑图纸整体导出，核心整图导出已具备。[PNG](../packages/geometry-editor/src/files/cad-download.ts) · [SVG](../packages/geometry-core/src/svg.ts) |
+| 网页原生全屏（考试宿主） | `doExam.fullScreen` 使用浏览器 Fullscreen API，部分环境另有宿主回退。 | **操作差异。** 图衡独立页铺满网页，嵌入编辑器可“展开编辑”，使用页面内固定布局；没有网页按钮请求浏览器原生全屏。[布局](../packages/geometry-editor/src/styles.css) · [工具栏](../packages/geometry-editor/src/workspace/controls/WorkspaceStatus.tsx) |
 
 考试外壳另有按题号切题、已答/未答、切题时计算上一题结果（实训记为已答，评价模式调用保存服务）、查看校验结果、按题计分、考试倒计时、剩余时间提醒、加时检查、到时交卷、主动交卷以及帮助入口。图衡作业已有题目导航、草稿、提交、截止时间、站内提醒和成绩复核。考试倒计时与自动交卷属于参考宿主业务。考试服务器保存、加时、真实试卷打分、帮助外链均未做联网验证。
 

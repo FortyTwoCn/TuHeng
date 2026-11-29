@@ -21,9 +21,9 @@
 | 职责 | 实现 |
 | --- | --- |
 | 运行时实体契约、图纸校验 | [contracts](../packages/contracts/src/geometry.ts)；字段及关联规则见[几何契约](GEOMETRY_EDITOR_SCHEMA.md) |
-| 命令注册、命令会话与事务 | [命令注册](../packages/geometry-core/src/cad-registry.ts)、[状态迁移](../packages/geometry-core/src/cad-session.ts)、[精确输入](../packages/geometry-core/src/cad-input.ts) |
-| 几何构造、编辑和计算 | [图元](../packages/geometry-core/src/cad-primitives.ts)、[变换](../packages/geometry-core/src/cad-transforms.ts)、[修剪与延伸](../packages/geometry-core/src/cad-cut.ts)、[捕捉](../packages/geometry-core/src/snap-geometry.ts)、[剖面](../packages/geometry-core/src/hatch.ts) |
-| 桌面与触摸 | [编辑器](../packages/geometry-editor/src/GeometryEditor.tsx)、[样式和状态栏](../packages/geometry-editor/src/workspace-controls.tsx)、[视口](../packages/geometry-editor/src/Viewport.tsx)、[常用属性](../packages/geometry-editor/src/FloatingInspector.tsx) |
+| 命令注册、命令会话与事务 | [命令注册](../packages/geometry-core/src/cad/session/cad-registry.ts)、[状态迁移](../packages/geometry-core/src/cad/session/cad-session.ts)、[精确输入](../packages/geometry-core/src/cad/cad-input.ts) |
+| 几何构造、编辑和计算 | [图元](../packages/geometry-core/src/cad/cad-primitives.ts)、[变换](../packages/geometry-core/src/cad/cad-transforms.ts)、[修剪与延伸](../packages/geometry-core/src/cad/cad-cut.ts)、[捕捉](../packages/geometry-core/src/snapping/snap-curves.ts)、[剖面](../packages/geometry-core/src/cad/hatch.ts) |
+| 桌面与触摸 | [编辑器](../packages/geometry-editor/src/GeometryEditor.tsx)、[样式和状态栏](../packages/geometry-editor/src/workspace/controls/WorkspaceStatus.tsx)、[视口](../packages/geometry-editor/src/viewport/Viewport.tsx)、[常用属性](../packages/geometry-editor/src/inspector/FloatingInspector.tsx) |
 | 教学与评分 | [出题](../apps/web/components/QuestionEditor.tsx)、[作答](../apps/web/components/SubmissionEditor.tsx)、[复核](../apps/web/components/GeometryReview.tsx)、[领域证据](../packages/domain/src/geometry.ts) |
 
 复用了统一图纸的坐标变换、换面、保护、笔迹和作答保存。直线、圆和圆弧原有的单独预览路径及 `primitive-preview.ts` 已移除。横向 ToolPicker、EditorToolbar、CAD 工具大全菜单以及独立的曲线取点控件和会话也已退出。正式文档在同一编辑器的历史服务中提交；宿主回写已提交文档不会清掉该历史。底层创建线段也要求两个明确位置。裁剪及评分使用正式参数，三次 Hermite 插值的类型名与算法一致。本轮使用项目已有的 JSON 数据库字段，保留历史提交快照。离线核对附件的依据和第三方许可见[功能矩阵](CAD_EDITOR_PARITY.md)。

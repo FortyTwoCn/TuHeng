@@ -17,7 +17,7 @@ import {
   type CadSession,
   type TrackingBase,
 } from '@tuheng/geometry-core';
-import { locateCadPoint } from '../../packages/geometry-editor/src/cad-pointer';
+import { locateCadPoint } from '../../packages/geometry-editor/src/viewport/cad-pointer';
 
 const v = (x: number, y: number) => ({ x, y });
 const front = 'view-0',

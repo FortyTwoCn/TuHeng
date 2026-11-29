@@ -1,9 +1,9 @@
 import { useCallback, useRef, type PointerEvent, type RefObject } from 'react';
 import type { Vec2 } from '@tuheng/contracts';
 import { appendStrokeSample, distance, sub } from '@tuheng/geometry-core';
-import type { Gesture } from '../selection-gesture';
-import type { Tool } from '../types';
-import { usePointerFrames } from '../usePointerFrames';
+import type { Gesture } from './selection-gesture';
+import type { Tool } from '../workspace/types';
+import { usePointerFrames } from './usePointerFrames';
 import { pinchMidpoint, pointerOnSheet } from './viewport-coordinates';
 
 export function appendPenSample(g: Gesture, p: Vec2, pressure: number) {
@@ -17,23 +17,24 @@ export function useViewportPointerSession({
   zoomAt,
   tool,
   cadActive,
-  move,
 }: {
   svg: RefObject<SVGSVGElement | null>;
   gesture: RefObject<Gesture | null>;
   zoomAt: (factor: number, at: Vec2, translation?: Vec2) => void;
   tool: Tool;
   cadActive: boolean;
-  move: (event: PointerEvent<Element>) => void;
 }) {
   const pointers = useRef(new Map<number, Vec2>());
   const pinchPair = useRef<Vec2[] | null>(null);
   const { queueMotion, flushMotion, discardMotion } = usePointerFrames();
   const clear = useCallback(() => {
+    const captured = [...pointers.current.keys()];
     pointers.current.clear();
     pinchPair.current = null;
     discardMotion();
-  }, [discardMotion]);
+    const canvas = svg.current;
+    for (const id of captured) if (canvas?.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }, [discardMotion, svg]);
   function capture(event: PointerEvent<SVGSVGElement>) {
     if (event.isTrusted) svg.current?.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -66,7 +67,7 @@ export function useViewportPointerSession({
     }
     pinchPair.current = after;
   }
-  function queueMove(e: PointerEvent<Element>) {
+  function queueMove(e: PointerEvent<Element>, move: (event: PointerEvent<Element>) => void) {
     if (pinchPair.current) {
       if (!pointers.current.has(e.pointerId)) return;
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -86,7 +87,10 @@ export function useViewportPointerSession({
       move(e);
     });
   }
-  function resumeCoveredHover(e: PointerEvent<HTMLElement>) {
+  function resumeCoveredHover(
+    e: PointerEvent<HTMLElement>,
+    move: (event: PointerEvent<Element>) => void,
+  ) {
     if (
       !cadActive ||
       gesture.current ||
@@ -95,7 +99,7 @@ export function useViewportPointerSession({
       !e.target.closest('.cad-dynamic-input')
     )
       return;
-    queueMove(e);
+    queueMove(e, move);
   }
   return {
     clear,
@@ -103,6 +107,7 @@ export function useViewportPointerSession({
     release,
     queueMove,
     flushMotion,
+    discardMotion,
     resumeCoveredHover,
     pointerCount: () => pointers.current.size,
     hasPointer: (id: number) => pointers.current.has(id),

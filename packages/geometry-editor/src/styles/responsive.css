@@ -200,7 +200,7 @@
   .cad-steps {
     gap: 1px;
   }
-  .geometry-editor .cad-steps :is(.cad-action, .cad-parameters-trigger) {
+  .geometry-editor .cad-steps .cad-action {
     padding-inline: 4px;
   }
   .geometry-editor .cad-pattern-select {

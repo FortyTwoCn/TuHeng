@@ -8,21 +8,20 @@ import {
   formatGeometryError,
   serializeGeometryDocument,
 } from '@tuheng/geometry-core';
-import { useEditorFiles } from './EditorFiles';
-import { EditorWorkspaceBody } from './EditorWorkspaceBody';
+import { useEditorFiles } from './files/EditorFiles';
+import { EditorWorkspaceBody } from './workspace/EditorWorkspaceBody';
 import { useWorkspaceFeatures } from './modules/useWorkspaceFeatures';
 import {
   useWorkspaceLayout,
   type WorkspaceMode,
   type WorkspaceModules,
 } from './modules/useWorkspaceLayout';
-import { useEditorDocumentSession } from './useEditorDocumentSession';
-import { useEditorChrome } from './useEditorChrome';
-import { useEditorCommands } from './useEditorCommands';
-import { EditorHeader, EditorFooter } from './EditorChromeControls';
-import { workspaceShortcuts } from './workspace-shortcuts';
-import type { DrawingTextKind } from './DrawingFiles';
-import { draftingThemeStyle } from './theme';
+import { useEditorDocumentSession } from './document/useEditorDocumentSession';
+import { useEditorChrome } from './workspace/useEditorChrome';
+import { useEditorCommands } from './commands/useEditorCommands';
+import { EditorHeader, EditorFooter } from './workspace/controls/EditorChromeControls';
+import { workspaceShortcuts } from './workspace/workspace-shortcuts';
+import type { DrawingTextKind } from './files/DrawingFiles';
 import './styles.css';
 
 export interface GeometryEditorHandle {
@@ -121,6 +120,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
 
     const features = useWorkspaceFeatures({
       doc,
+      drawingRevision: revision,
       layout,
       readOnly,
       selected,
@@ -156,12 +156,11 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
       activeView,
       report,
       commit,
-      resetSelection,
       onExport,
-      loaded() {
+      loaded(format) {
         resetSelection();
         features.resetAfterLoad();
-        fit();
+        if (format === 'drawing') fit();
       },
       inspect: () => dispatch({ type: 'patch', patch: { panel: 'file' } }),
       importReference: layout.canReference
@@ -265,7 +264,6 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
         data-workspace-mode={layout.mode}
         data-input-layout={settings.inputLayout}
         data-theme={settings.theme}
-        style={draftingThemeStyle(settings.theme)}
         onPointerUp={(event) => {
           // 混合输入先完成画布手势，再更新工具栏尺寸。
           if (event.target instanceof Element && event.target.closest('.geo-view > svg'))

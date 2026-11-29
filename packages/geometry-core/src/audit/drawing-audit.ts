@@ -1,0 +1,113 @@
+/* 汇总视图级检查，按图纸类型选择实体轮廓审核或空间点的三等校验。 */
+import type { GeometryDocument } from '@tuheng/contracts';
+import { directionOf, orthographic, type ProjectionDirection } from '../projection-coordinates';
+import {
+  analyzeSpatialProjections,
+  type SpatialProjectionAnalysis,
+} from '../reconstruction/spatial-projections';
+import { formatGeometryError } from '../document/json-issues';
+import { inspectView, type AuditedDrawingView, type BoundedProjection } from './audit-view';
+import { compareProjections, spatialAlignmentChecks } from './audit-alignment';
+import {
+  drawingAuditReport,
+  type DrawingAuditCheck,
+  type DrawingAuditReport,
+} from './audit-report';
+
+/** 审核和重建读取同一份分面轮廓，位置单位为图纸毫米。 */
+export function inspectDrawing(doc: GeometryDocument): {
+  report: DrawingAuditReport;
+  views: AuditedDrawingView[];
+  spatial?: SpatialProjectionAnalysis;
+} {
+  const toleranceMm = doc.settings.tolerance;
+  const checks: DrawingAuditCheck[] = [];
+  const isOrthographic = orthographic(doc);
+  const auxiliary = new Set(doc.auxiliarySystems?.map((system) => system.newViewId));
+  const views: AuditedDrawingView[] = doc.views
+    .filter((view) => !auxiliary.has(view.id))
+    .map((view) => {
+      const direction = isOrthographic ? directionOf(view) : undefined;
+      try {
+        return inspectView(doc, view, direction, toleranceMm, (check) => checks.push(check));
+      } catch (error) {
+        checks.push({
+          id: `${view.id}-complexity`,
+          category: 'CONTOUR',
+          severity: 'ERROR',
+          title: `${view.name} · 无法审核轮廓`,
+          detail: formatGeometryError(error, '无法解析轮廓'),
+          viewIds: [view.id],
+          entityIds: [],
+          markers: [],
+        });
+        return { view, direction, contours: [], boundary: [], hidden: [], centers: [] };
+      }
+    });
+  const spatial = analyzeSpatialProjections(
+    doc,
+    views.map(({ view }) => view),
+    views.some(
+      ({ contours, boundary, hasOpenEnds }) => hasOpenEnds || (!contours.length && boundary.length),
+    ),
+  );
+  if (spatial) {
+    return {
+      spatial,
+      views,
+      report: drawingAuditReport(
+        toleranceMm,
+        spatialAlignmentChecks(spatial),
+        !!spatial.points.length,
+        'DESCRIPTIVE_GEOMETRY',
+      ),
+    };
+  }
+  const required: ProjectionDirection[] =
+    doc.editorType === 'VH_PROJECTION' ? ['V', 'H'] : ['V', 'H', 'W'];
+  const byDirection = new Map<ProjectionDirection, BoundedProjection>();
+  for (const view of views) {
+    if (view.direction && view.bounds)
+      byDirection.set(view.direction, { ...view, direction: view.direction, bounds: view.bounds });
+  }
+  const missing = required.filter((direction) => !byDirection.has(direction));
+  const enough = isOrthographic
+    ? byDirection.size >= 2 && (doc.editorType !== 'VH_PROJECTION' || !missing.length)
+    : views.some(({ bounds }) => bounds);
+  checks.unshift({
+    id: 'required-views',
+    category: 'VIEWS',
+    title: '必要视图',
+    severity: !enough ? 'ERROR' : isOrthographic && missing.length ? 'WARN' : 'PASS',
+    detail: !enough
+      ? isOrthographic
+        ? `缺少必要的投影轮廓（${missing.join('、')}），请补齐可用视图。`
+        : '请先绘制轴测轮廓。'
+      : isOrthographic && missing.length
+        ? `缺少 ${missing.join('、')} 轮廓，三维结果基于其余两面推演。`
+        : isOrthographic
+          ? '必要的基础投影包含可见轮廓。'
+          : '轴测图可检查闭合、重叠与线型。',
+    viewIds: views.filter(({ bounds }) => !bounds).map(({ view }) => view.id),
+    entityIds: [],
+    markers: [],
+  });
+  for (const [first, second, axis, category, title] of [
+    ['V', 'H', 'x', 'LENGTH', '长对正'],
+    ['V', 'W', 'z', 'HEIGHT', '高平齐'],
+    ['H', 'W', 'y', 'DEPTH', '宽相等'],
+  ] as const) {
+    const a = byDirection.get(first),
+      b = byDirection.get(second);
+    if (a && b) checks.push(compareProjections(doc, a, b, axis, category, title, toleranceMm));
+  }
+  return {
+    views,
+    report: drawingAuditReport(
+      toleranceMm,
+      checks,
+      isOrthographic && enough,
+      isOrthographic ? 'SOLID' : undefined,
+    ),
+  };
+}

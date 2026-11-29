@@ -1,6 +1,33 @@
-/* Editor chrome, components and both SVG viewports inherit the same theme. */
-.geometry-editor {
+/* 编辑器界面、图纸和三维画布从同一处读取语义颜色。 */
+:where(.geometry-editor) {
   color-scheme: light;
+  --cad-ink: #253b47;
+  --cad-axis: #688896;
+  --cad-stem: #245fa7;
+  --cad-scene-center: #f7fbfd;
+  --cad-scene-edge: #e0ebf1;
+  --cad-solid-lightness: 44;
+  --cad-solid-light-range: 34;
+  --cad-solid-highlight: 185 86% 32%;
+  --cad-solid-edge: #1b3b4f;
+  --cad-solid-transparent-edge: #284b62b8;
+  --cad-solid-wire: #284e65;
+  --cad-spatial-problem: #244b9a;
+  --cad-spatial-answer: #97490d;
+  --cad-spatial-construction: #506a7c;
+  --cad-spatial-front: #2c65a4;
+  --cad-spatial-top: #147d71;
+  --cad-spatial-side: #784caa;
+  --cad-spatial-ray-alpha: 70;
+  --cad-spatial-projected: #55758ab8;
+  --cad-spatial-axis: #25364b;
+  --cad-spatial-linked: #036e7f;
+  --cad-spatial-halo: #f3faff;
+  --cad-stroke-center: #d16666;
+  --cad-stroke-phantom: #c78235;
+  --cad-stroke-guide: #a37eda;
+  --cad-solid-front-tone: 198 47%;
+  --cad-solid-back-tone: 216 47%;
   --cad-chrome: #e5eff2;
   --cad-rail: #edf4f6;
   --cad-surface: #f9fbfc;
@@ -55,6 +82,28 @@
 
 .geometry-editor[data-theme='dark'] {
   color-scheme: dark;
+  --cad-ink: #e7f1f4;
+  --cad-axis: #7c9ea9;
+  --cad-stem: #8dbbff;
+  --cad-scene-center: #263f50;
+  --cad-scene-edge: #10222e;
+  --cad-solid-lightness: 50;
+  --cad-solid-light-range: 30;
+  --cad-solid-highlight: 174 76% 62%;
+  --cad-solid-edge: #c7e3ef;
+  --cad-solid-transparent-edge: #9ccce5c2;
+  --cad-solid-wire: #b9def4;
+  --cad-spatial-problem: #93bcff;
+  --cad-spatial-answer: #ffb776;
+  --cad-spatial-construction: #adc3d2;
+  --cad-spatial-front: #80b8f4;
+  --cad-spatial-top: #70d9cb;
+  --cad-spatial-side: #c6a7f0;
+  --cad-spatial-ray-alpha: 99;
+  --cad-spatial-projected: #adc8dad0;
+  --cad-spatial-axis: #e0eef5;
+  --cad-spatial-linked: #6bfff0;
+  --cad-spatial-halo: #132632;
   --cad-chrome: #1d3342;
   --cad-rail: #1a2d3a;
   --cad-surface: #192e3b;

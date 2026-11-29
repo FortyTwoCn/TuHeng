@@ -1,9 +1,10 @@
 import type { PointerEvent } from 'react';
 import type { Vec2 } from '@tuheng/contracts';
-import { cadGrips, interactionThresholds, type Bounds, type CadGrip } from '@tuheng/geometry-core';
-import { hitTargets, type Hit } from '../interaction-controller';
-import type { Gesture } from '../selection-gesture';
+import { cadGrips, type Bounds, type CadGrip } from '@tuheng/geometry-core';
+import { hitTargets, type Hit } from './interaction-controller';
+import type { Gesture } from './selection-gesture';
 import type { ViewportProps } from './viewport-types';
+import { viewportThresholds } from './viewport-coordinates';
 
 // 锁定按下时的图纸、视图与像素比例，供后续拖动和提交使用。
 export function beginViewportGesture(
@@ -31,6 +32,8 @@ export function beginViewportGesture(
 ) {
   const { document: doc, role, readOnly, tool } = props;
   const cad = props.cad.session;
+  const thresholds = viewportThresholds(e.pointerType);
+  const target = e.target instanceof Element ? e.target : null;
   const hit = filtered(
       hitTargets(
         doc,
@@ -40,8 +43,7 @@ export function beginViewportGesture(
         props.hiddenLayers,
         props.selected,
         props.axes,
-        interactionThresholds[(e.pointerType || 'mouse') as keyof typeof interactionThresholds]
-          ?.hit ?? 10,
+        thresholds.hit,
       ),
     )[0],
     pan =
@@ -50,11 +52,8 @@ export function beginViewportGesture(
       (tool === 'pen' && e.pointerType === 'touch' && !props.fingerDraw);
   const ids = hit ? (props.selected.includes(hit.id) ? props.selected : [hit.id]) : [];
   const frameId = drawingFrame(p, hit);
-  const gripAttribute = (e.target as Element)
-    .closest('[data-grip-entity]')
-    ?.getAttribute('data-grip-entity');
-  const gripKey =
-    !cad && !readOnly && tool === 'select' && (e.target as Element).getAttribute('data-cad-grip');
+  const gripAttribute = target?.closest('[data-grip-entity]')?.getAttribute('data-grip-entity');
+  const gripKey = !cad && !readOnly && tool === 'select' && target?.getAttribute('data-cad-grip');
   const entity = props.selected.includes(gripAttribute ?? '')
     ? doc.entities.find((v) => v.id === gripAttribute)
     : undefined;
@@ -64,6 +63,8 @@ export function beginViewportGesture(
       (gripKey && entity ? cadGrips(doc, entity, role).find((v) => v.key === gripKey) : undefined));
   const draft: Gesture = {
     cadId: cad?.commandId,
+    cadPrefix: cad?.prefix,
+    readOnly,
     grip,
     penOwnsInput: e.pointerType === 'pen',
     subtract: props.selectionMode === 'remove',
@@ -73,12 +74,8 @@ export function beginViewportGesture(
     screen: { x: e.clientX, y: e.clientY },
     inverse: inverse,
     scale,
-    snapPixels:
-      interactionThresholds[(e.pointerType || 'mouse') as keyof typeof interactionThresholds]
-        ?.snap ?? 10,
-    dragPixels:
-      interactionThresholds[(e.pointerType || 'mouse') as keyof typeof interactionThresholds]
-        ?.drag ?? 4,
+    snapPixels: thresholds.snap,
+    dragPixels: thresholds.drag,
     revision: props.revision,
     selection: props.selected,
     toggle: e.ctrlKey || e.metaKey,
@@ -91,7 +88,7 @@ export function beginViewportGesture(
     viewId: frameId,
     state:
       props.ruler.visible &&
-      (e.altKey || (tool !== 'pen' && (e.target as Element).getAttribute('data-ruler') === 'true'))
+      (e.altKey || (tool !== 'pen' && target?.getAttribute('data-ruler') === 'true'))
         ? 'movingRuler'
         : pan
           ? 'panning'

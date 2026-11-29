@@ -9,8 +9,11 @@ export interface CubicSegment {
 }
 /** Chord-length cubic Hermite interpolation. Knots are interpolated, not Bezier handles. */
 export type Interpolation = 'CUBIC_HERMITE' | 'QUADRATIC_BSPLINE';
-export function curveSegments(points: Vec2[], interpolation:Interpolation='CUBIC_HERMITE'): CubicSegment[] {
-  if (interpolation==='QUADRATIC_BSPLINE') return quadraticSpline(points);
+export function curveSegments(
+  points: Vec2[],
+  interpolation: Interpolation = 'CUBIC_HERMITE',
+): CubicSegment[] {
+  if (interpolation === 'QUADRATIC_BSPLINE') return quadraticSpline(points);
   if (points.length < 2) return [];
   const spans = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
   if (spans.some((d) => d < 1e-8)) throw Error('相邻曲线经过点不能重合');
@@ -34,8 +37,12 @@ export function curveSegments(points: Vec2[], interpolation:Interpolation='CUBIC
   }));
 }
 type Interval = [number, number];
-export function visibleCurveSegments(points: Vec2[], range?: Interval, interpolation?:Interpolation): CubicSegment[] {
-  const spans = curveSegments(points,interpolation);
+export function visibleCurveSegments(
+  points: Vec2[],
+  range?: Interval,
+  interpolation?: Interpolation,
+): CubicSegment[] {
+  const spans = curveSegments(points, interpolation);
   if (!range) return spans;
   // Restrict the original cubic using endpoint derivatives (exact Bézier reparameterisation).
   const derivative = (s: CubicSegment, t: number) => {
@@ -68,7 +75,7 @@ export function visibleCurveSegments(points: Vec2[], range?: Interval, interpola
     ];
   });
 }
-export function curvePath(points: Vec2[], range?: Interval, interpolation?:Interpolation) {
+export function curvePath(points: Vec2[], range?: Interval, interpolation?: Interpolation) {
   const spans = visibleCurveSegments(points, range, interpolation);
   if (!spans.length) return '';
   return (
@@ -84,7 +91,12 @@ export function cubicAt(s: CubicSegment, t: number): Vec2 {
   };
 }
 // Preserve exact knots; adaptive subdivision approximates the path for picking in millimetres.
-export function flattenCurve(points: Vec2[], tolerance = 0.02, range?: Interval, interpolation?:Interpolation): Vec2[] {
+export function flattenCurve(
+  points: Vec2[],
+  tolerance = 0.02,
+  range?: Interval,
+  interpolation?: Interpolation,
+): Vec2[] {
   const spans = visibleCurveSegments(points, range, interpolation);
   const result: Vec2[] = spans.length ? [spans[0].start] : [];
   const middle = (a: Vec2, b: Vec2) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });

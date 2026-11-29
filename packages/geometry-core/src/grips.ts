@@ -1,10 +1,22 @@
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
-import { editable } from './document';
-import { add, angle, distance, point, sub } from './math';
+import { editable } from './document/document';
+import { add, angle, distance, point, sub } from './vectors';
 
 export type CadGrip = {
   entityId: string;
-  key: 'radius' | 'start' | 'end' | 'major' | 'minor' | 'position' | 'rotate' | 'label' | 'leader' | 'arrow' | 'measureA' | 'measureB';
+  key:
+    | 'radius'
+    | 'start'
+    | 'end'
+    | 'major'
+    | 'minor'
+    | 'position'
+    | 'rotate'
+    | 'label'
+    | 'leader'
+    | 'arrow'
+    | 'measureA'
+    | 'measureB';
   position: Vec2;
   label: string;
 };
@@ -16,24 +28,36 @@ export function pointDraftingOrigins(
 ): Vec2[] {
   return doc.entities.flatMap((e) => {
     if (e.kind !== 'segment' || hiddenLayers.includes(e.layerId)) return [];
-    const other = e.startPoint === pointId ? e.endPoint : e.endPoint === pointId ? e.startPoint : undefined;
+    const other =
+      e.startPoint === pointId ? e.endPoint : e.endPoint === pointId ? e.startPoint : undefined;
     return other ? [point(doc, other)] : [];
   });
 }
 
-export function gripDraftingTarget(doc: GeometryDocument, grip: CadGrip, hiddenLayers: readonly string[]) {
+export function gripDraftingTarget(
+  doc: GeometryDocument,
+  grip: CadGrip,
+  hiddenLayers: readonly string[],
+) {
   const entity = doc.entities.find((e) => e.id === grip.entityId);
   if (!entity) return;
   if (entity.kind === 'dimension' && (grip.key === 'measureA' || grip.key === 'measureB')) {
     const index = grip.key === 'measureA' ? 0 : 1;
     const pointId = entity.referenceIds[index];
     const origins = pointDraftingOrigins(doc, pointId, hiddenLayers);
-    return { entity, pointId, origins: origins.length ? origins : [point(doc, entity.referenceIds[1 - index])] };
+    return {
+      entity,
+      pointId,
+      origins: origins.length ? origins : [point(doc, entity.referenceIds[1 - index])],
+    };
   }
-  const origin = entity.kind === 'circle' || entity.kind === 'arc' || entity.kind === 'ellipse'
-    ? point(doc, entity.center)
-    : 'position' in entity && (grip.key === 'rotate' || grip.key === 'arrow' || grip.key === 'label')
-      ? entity.position : grip.position;
+  const origin =
+    entity.kind === 'circle' || entity.kind === 'arc' || entity.kind === 'ellipse'
+      ? point(doc, entity.center)
+      : 'position' in entity &&
+          (grip.key === 'rotate' || grip.key === 'arrow' || grip.key === 'label')
+        ? entity.position
+        : grip.position;
   return { entity, origins: [origin] };
 }
 
@@ -68,21 +92,27 @@ export function cadGrips(
     ];
   }
   if (e.kind === 'text' || e.kind === 'symbol' || e.kind === 'engineeringAnnotation') {
-    const grips=[grip('position',e.position,'移动标记')];
-    if (e.kind==='symbol' && e.symbolType==='DIRECTION')
-      grips.push(grip('arrow',radial(e.position,e.arrowLength ?? e.size*2,e.angle),'移动箭端'));
-    else grips.push(grip('rotate',radial(e.position,e.size*2,e.angle),'旋转标记'));
-    if (e.kind==='symbol' && e.label)
-      grips.push(grip('label',e.labelPosition ?? radial(e.position,e.size,e.angle+90),'移动向视字母'));
-    if (e.kind==='engineeringAnnotation' && e.leader) grips.push(grip('leader',e.leader,'移动引线接触点'));
+    const grips = [grip('position', e.position, '移动标记')];
+    if (e.kind === 'symbol' && e.symbolType === 'DIRECTION')
+      grips.push(
+        grip('arrow', radial(e.position, e.arrowLength ?? e.size * 2, e.angle), '移动箭端'),
+      );
+    else grips.push(grip('rotate', radial(e.position, e.size * 2, e.angle), '旋转标记'));
+    if (e.kind === 'symbol' && e.label)
+      grips.push(
+        grip('label', e.labelPosition ?? radial(e.position, e.size, e.angle + 90), '移动向视字母'),
+      );
+    if (e.kind === 'engineeringAnnotation' && e.leader)
+      grips.push(grip('leader', e.leader, '移动引线接触点'));
     return grips;
   }
   if (e.kind === 'dimension') {
-    const grips=[grip('position',e.position,'移动标注位置')];
-    if (e.dimensionType==='ALIGNED' || e.dimensionType==='LINEAR') {
-      for (const [i,key] of ['measureA','measureB'].entries()) {
-        const ref = doc.entities.find(v=>v.id===e.referenceIds[i]);
-        if (ref?.kind==='point' && editable(doc,ref,role)) grips.push(grip(key as 'measureA' | 'measureB',ref.position,'移动测量点 '+(i+1)));
+    const grips = [grip('position', e.position, '移动标注位置')];
+    if (e.dimensionType === 'ALIGNED' || e.dimensionType === 'LINEAR') {
+      for (const [i, key] of ['measureA', 'measureB'].entries()) {
+        const ref = doc.entities.find((v) => v.id === e.referenceIds[i]);
+        if (ref?.kind === 'point' && editable(doc, ref, role))
+          grips.push(grip(key as 'measureA' | 'measureB', ref.position, '移动测量点 ' + (i + 1)));
       }
     }
     return grips;
@@ -108,22 +138,30 @@ export function previewCadGrip(
   )
     throw Error('请先解除此对象的绑定');
   const e = { ...original };
-  if (e.kind==='dimension' && (grip.key==='measureA' || grip.key==='measureB')) {
-    const id=e.referenceIds[grip.key==='measureA'?0:1];
-    const node=base.entities.find(v=>v.id===id);
-    if (node?.kind!=='point' || !editable(base,node,role) ||
-      base.referenceRelations?.some(r=>r.targetId===id&&r.mode==='BINDING') ||
-      base.constraints.some(r=>r.entityIds[0]===id&&r.mode==='BINDING'))
+  if (e.kind === 'dimension' && (grip.key === 'measureA' || grip.key === 'measureB')) {
+    const id = e.referenceIds[grip.key === 'measureA' ? 0 : 1];
+    const node = base.entities.find((v) => v.id === id);
+    if (
+      node?.kind !== 'point' ||
+      !editable(base, node, role) ||
+      base.referenceRelations?.some((r) => r.targetId === id && r.mode === 'BINDING') ||
+      base.constraints.some((r) => r.entityIds[0] === id && r.mode === 'BINDING')
+    )
       throw Error('测量点只读或受绑定控制');
-    return {...base, entities:base.entities.map(v=>v.id===id ? {...node, position:local, spatial:null} : v)};
+    return {
+      ...base,
+      entities: base.entities.map((v) =>
+        v.id === id ? { ...node, position: local, spatial: null } : v,
+      ),
+    };
   }
-  if (e.kind==='symbol' && grip.key==='label') e.labelPosition=local;
-  else if (e.kind==='symbol' && grip.key==='arrow') {
-    const size=distance(e.position,local);
-    if (size<1e-7) throw Error('箭杆长度不能为零');
-    e.angle=angle(sub(local,e.position));
-    e.arrowLength=size;
-  } else if (e.kind==='engineeringAnnotation' && grip.key==='leader') e.leader=local;
+  if (e.kind === 'symbol' && grip.key === 'label') e.labelPosition = local;
+  else if (e.kind === 'symbol' && grip.key === 'arrow') {
+    const size = distance(e.position, local);
+    if (size < 1e-7) throw Error('箭杆长度不能为零');
+    e.angle = angle(sub(local, e.position));
+    e.arrowLength = size;
+  } else if (e.kind === 'engineeringAnnotation' && grip.key === 'leader') e.leader = local;
   else if (e.kind === 'arc' || e.kind === 'circle' || e.kind === 'ellipse') {
     const c = point(base, e.center),
       length = distance(c, local),
@@ -147,10 +185,10 @@ export function previewCadGrip(
       } else e.sweep = signedAngle(e.startAngle, a, Math.sign(e.sweep));
     }
   } else if ('position' in e && grip.key === 'position') {
-    if (e.kind==='symbol' && e.labelPosition) e.labelPosition=add(e.labelPosition,sub(local,e.position));
-    e.position=local;
-  }
-  else if ('angle' in e && 'position' in e && grip.key === 'rotate')
+    if (e.kind === 'symbol' && e.labelPosition)
+      e.labelPosition = add(e.labelPosition, sub(local, e.position));
+    e.position = local;
+  } else if ('angle' in e && 'position' in e && grip.key === 'rotate')
     e.angle = angle(sub(local, e.position));
   else throw Error('无效夹点');
   return { ...base, entities: base.entities.map((old) => (old.id === e.id ? e : old)) };

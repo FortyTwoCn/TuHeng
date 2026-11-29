@@ -8,7 +8,7 @@ import {
   localToSheet,
   point,
 } from '@tuheng/geometry-core';
-import { entityNames, styleLabels } from '../../PropertyFields';
+import { entityNames, styleLabels } from '../../inspector/property-labels';
 
 const patterns = {
   SOLID: '实线',

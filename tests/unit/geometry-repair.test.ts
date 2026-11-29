@@ -28,7 +28,7 @@ import {
   exportSheetSvg,
 } from '@tuheng/geometry-core';
 import { connectionSheet, penSample } from '../repair-fixtures';
-import { dragDocument } from '../../packages/geometry-editor/src/interaction-controller';
+import { dragDocument } from '../../packages/geometry-editor/src/viewport/interaction-controller';
 const spec = {
   name: 'X1',
   viewName: 'V1',

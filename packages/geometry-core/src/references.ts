@@ -5,7 +5,8 @@ import {
   type GeometryDocument,
   type Vec2,
 } from '@tuheng/contracts';
-import { add, sub, dot, scale, unit, lineGeometry, clipLine, type Bounds } from './math';
+import { add, sub, dot, scale, unit } from './vectors';
+import { lineGeometry, clipLine, type Bounds } from './primitives/line-geometry';
 import { localToSheet, orthographic, viewTransform } from './sheet';
 import { viewAxes } from './projections';
 export type ReferenceGeometry = {
@@ -34,8 +35,8 @@ export function targetFromKey(key: string): GeometryTargetRef {
 }
 function originFrameId(doc: GeometryDocument) {
   if (doc.editorType !== 'VH_PROJECTION') return doc.views[0].id;
-  return doc.views.find((v) =>
-    v.name === 'V' && !doc.auxiliarySystems?.some((a) => a.newViewId === v.id),
+  return doc.views.find(
+    (v) => v.name === 'V' && !doc.auxiliarySystems?.some((a) => a.newViewId === v.id),
   )!.id;
 }
 export function resolveReference(doc: GeometryDocument, ref: GeometryTargetRef): ReferenceGeometry {
@@ -100,8 +101,9 @@ export function resolveReference(doc: GeometryDocument, ref: GeometryTargetRef):
 export function referenceGeometry(doc: GeometryDocument) {
   const keys = geometryEditorTopology[doc.editorType].baseAxes;
   const first = originFrameId(doc);
-  const origins = [first, ...doc.views.map((v) => v.id).filter((id) => id !== first)]
-    .map((frameId) => resolveReference(doc, { kind: 'origin', frameId }));
+  const origins = [first, ...doc.views.map((v) => v.id).filter((id) => id !== first)].map(
+    (frameId) => resolveReference(doc, { kind: 'origin', frameId }),
+  );
   return [
     ...origins.filter(
       (r, i) =>
@@ -143,11 +145,7 @@ export function targetCapabilities(
     (ref.kind === 'projectionAxis' && !doc.auxiliarySystems?.some((a) => a.id === ref.systemId))
   )
     return absent;
-  if (
-    ref.kind === 'baseAxis' &&
-    !hasGeometryBaseAxis(doc.editorType, ref.axisId)
-  )
-    return absent;
+  if (ref.kind === 'baseAxis' && !hasGeometryBaseAxis(doc.editorType, ref.axisId)) return absent;
   let editable = false,
     deletable = false;
   if (ref.kind === 'entity') {

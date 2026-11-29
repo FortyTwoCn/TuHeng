@@ -1,6 +1,6 @@
 import { createId } from '@tuheng/contracts';
 import type { GeometryDocument, GeometryEntity, Vec3 } from '@tuheng/contracts';
-import { transact } from './document';
+import { transact } from './document/document';
 export function relatedPlane(
   doc: GeometryDocument,
   referenceId: string,

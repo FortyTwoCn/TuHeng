@@ -1,0 +1,153 @@
+/* 时间轴、讲解图例与描边动画。 */
+.geo-construction-legend,
+.geo-construction-timeline {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  padding: 6px 12px;
+}
+.geo-construction-legend {
+  align-items: center;
+  border-bottom: 1px solid var(--cad-line);
+  background: var(--cad-inset);
+}
+.geo-construction-legend span {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.geo-construction-legend i {
+  width: 16px;
+  border-top: 2px solid var(--geo-animation-ink);
+}
+.geo-construction-legend i[data-sample='hidden'] {
+  border-top: 2px dashed var(--geo-animation-hidden);
+}
+.geo-construction-legend i[data-sample='draw'] {
+  border-color: var(--geo-animation-red);
+}
+.geo-construction-legend i[data-sample='guide'] {
+  border-color: var(--geo-animation-blue);
+}
+.geo-construction-legend i[data-sample='erase'] {
+  border-top: 2px dotted var(--geo-animation-erase);
+}
+[data-sample='special'],
+[data-focus-kind='SPECIAL'] {
+  --geo-focus-ink: var(--geo-animation-special);
+}
+[data-sample='general'],
+[data-focus-kind='GENERAL'] {
+  --geo-focus-ink: var(--geo-animation-general);
+}
+.geo-construction-legend i:is([data-sample='special'], [data-sample='general']) {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--geo-focus-ink);
+}
+.geo-construction-focus-dot,
+.geo-construction-focus-label {
+  fill: var(--geo-focus-ink);
+}
+.geo-construction-focus-label {
+  stroke: var(--cad-paper);
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.geo-timeline-phase {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  padding-inline-end: 10px;
+  border-inline-end: 1px solid var(--cad-line);
+}
+.geo-timeline-phase:last-child {
+  border-inline-end: 0;
+  padding-inline-end: 0;
+}
+.geo-timeline-phase > span {
+  font-size: 11px;
+}
+.geo-timeline-phase:has([aria-current='step']) > span {
+  color: var(--cad-text);
+  font-weight: 650;
+}
+.geo-timeline-steps {
+  display: flex;
+  gap: 4px;
+}
+.geometry-editor .geo-timeline-steps button {
+  min-height: 29px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.geometry-editor .geo-timeline-steps button[aria-current='step'] {
+  color: var(--geo-step-current-text);
+  background: var(--geo-step-current);
+  border-color: var(--geo-step-current);
+  font-weight: 650;
+}
+.geometry-editor .geo-animation-error {
+  position: absolute;
+  z-index: 7;
+  top: 52px;
+  inset-inline: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-height: 45%;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--cad-danger-line);
+  border-radius: 8px;
+  background: var(--cad-danger-bg);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.geo-animation-error button {
+  margin-inline-start: auto;
+}
+.geo-ink-trace {
+  animation: geo-ink-trace var(--geo-trace-duration) linear var(--geo-trace-delay) backwards;
+}
+@keyframes geo-ink-trace {
+  from {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+}
+.geo-focus-enter {
+  animation: geo-focus-enter var(--geo-trace-duration) ease-out var(--geo-trace-delay) backwards;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes geo-focus-enter {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+[data-construction-paused='true'] :is(.geo-ink-trace, .geo-focus-enter) {
+  animation-play-state: paused;
+}
+@container (max-width: 560px) {
+  .geo-construction-legend,
+  .geo-construction-timeline {
+    padding-inline: 8px;
+  }
+}

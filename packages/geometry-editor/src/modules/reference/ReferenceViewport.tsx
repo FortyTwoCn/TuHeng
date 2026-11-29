@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState, type PointerEvent } from 'react';
 import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import { distance, drawingViewAt, interactionThresholds, sub } from '@tuheng/geometry-core';
-import { hitTarget } from '../../interaction-controller';
-import type { CameraFit } from '../../types';
-import { useViewportCamera } from '../../useViewportCamera';
-import { ViewportDrawing } from '../../ViewportDrawing';
+import { hitTarget } from '../../viewport/interaction-controller';
+import type { CameraFit } from '../../workspace/types';
+import { useViewportCamera } from '../../viewport/useViewportCamera';
+import { ViewportDrawing } from '../../viewport/ViewportDrawing';
 import {
   coordinateReadout,
   pinchMidpoint,

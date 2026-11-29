@@ -4,8 +4,7 @@ import type { DrawingReconstructionResult } from '@tuheng/geometry-core';
 
 export type LinkedFace = { viewId: string; entityId?: string; entityIds?: string[] };
 type VerificationOutcome =
-  | { result: DrawingReconstructionResult; error?: never }
-  | { result?: never; error: string };
+  { result: DrawingReconstructionResult; error?: never } | { result?: never; error: string };
 type Verification = { revision: string; attempt: number } & VerificationOutcome;
 
 // 三维计算留在工作线程。二维和三维只交换可追溯的视图与图元 ID。
@@ -23,6 +22,15 @@ export function useSolidPreview(
   const [attempt, setAttempt] = useState(0);
   const [verification, setVerification] = useState<Verification>();
   const [presentedRevision, setPresentedRevision] = useState<string>();
+  const [previousRevision, setPreviousRevision] = useState(revision);
+  if (previousRevision !== revision) {
+    setPreviousRevision(revision);
+    setEntityHover(undefined);
+    setFaceHover(undefined);
+    setFaceSelection(undefined);
+    setPresentedRevision(undefined);
+    setVerification(undefined);
+  }
   const current =
     verification?.revision === revision && verification.attempt === attempt
       ? verification
@@ -37,24 +45,34 @@ export function useSolidPreview(
     if (!verify || current) return;
     let live = true;
     let worker: Worker | undefined;
+    const stop = () => {
+      live = false;
+      if (!worker) return;
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
+      worker.terminate();
+      worker = undefined;
+    };
     const finish = (outcome: VerificationOutcome) => {
       if (!live) return;
       setVerification({ revision, attempt, ...outcome });
-      worker?.terminate();
+      stop();
     };
     try {
       worker = new Worker(new URL('./solid-worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }: MessageEvent<DrawingReconstructionResult>) =>
         finish({ result: data });
-      worker.onerror = () => finish({ error: '三维计算进程启动失败，请重新校验。' });
+      worker.onerror = (event) => {
+        event.preventDefault();
+        finish({ error: '三维计算进程启动失败，请重新校验。' });
+      };
+      worker.onmessageerror = () => finish({ error: '三维计算结果无法读取，请重新校验。' });
       worker.postMessage(doc);
     } catch {
       queueMicrotask(() => finish({ error: '当前浏览器无法启动三维计算进程。' }));
     }
-    return () => {
-      live = false;
-      worker?.terminate();
-    };
+    return stop;
   }, [verify, current, revision, attempt, doc]);
 
   return {

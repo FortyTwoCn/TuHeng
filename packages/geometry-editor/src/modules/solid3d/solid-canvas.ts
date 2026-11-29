@@ -7,13 +7,12 @@ import {
   type SolidCamera,
 } from './scene-camera';
 import type { LinkedFace } from './useSolidPreview';
-import type { EditorTheme } from '../../theme';
-import { paintSceneBackground, sceneColors } from './scene-theme';
+import { paintSceneBackground, type SceneColors } from './scene-theme';
 
 type ScreenFace = { index: number; points: ScreenPoint[]; depth: number; front: boolean };
 type DrawOptions = {
   camera: SolidCamera;
-  theme: EditorTheme;
+  palette: SceneColors;
   transparent: boolean;
   wireframe: boolean;
   highlighted: ReadonlySet<number>;
@@ -63,9 +62,9 @@ export function paintSolid(
   featureKeys: ReadonlySet<string>,
   options: DrawOptions,
 ) {
-  const { theme } = options;
-  const colors = sceneColors[theme].solid;
-  paintSceneBackground(context, width, height, theme);
+  const { palette } = options;
+  const colors = palette.solid;
+  paintSceneBackground(context, width, height, palette.background);
   const { toward, at } = sceneProjection(solid.bounds, options.camera, width, height);
   const points = solid.vertices.map(at);
   const faces: ScreenFace[] = [];
@@ -98,7 +97,7 @@ export function paintSolid(
     const lightness = colors.lightness + shade * colors.lightRange;
     context.fillStyle = highlighted
       ? `hsl(${colors.highlight} / ${opacity})`
-      : `hsl(${face.front ? 198 : 216} 47% ${lightness}% / ${opacity})`;
+      : `hsl(${face.front ? colors.front : colors.back} ${lightness}% / ${opacity})`;
     context.beginPath();
     context.moveTo(a.x, a.y);
     context.lineTo(b.x, b.y);

@@ -22,8 +22,11 @@ import {
   trackingCandidate,
   type CadSession,
 } from '@tuheng/geometry-core';
-import { locateCadPoint } from '../../packages/geometry-editor/src/cad-pointer';
-import { dragSelection, type Gesture } from '../../packages/geometry-editor/src/selection-gesture';
+import { locateCadPoint } from '../../packages/geometry-editor/src/viewport/cad-pointer';
+import {
+  dragSelection,
+  type Gesture,
+} from '../../packages/geometry-editor/src/viewport/selection-gesture';
 
 const v = (x: number, y: number) => ({ x, y });
 const view = 'view-0';

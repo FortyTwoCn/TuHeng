@@ -21,6 +21,7 @@ export function useWorkspaceFloatingWindow(
   floating: boolean,
 ) {
   const windowRef = useRef<HTMLElement>(null);
+  const releaseDrag = useRef<(() => void) | undefined>(undefined);
   const [size, setSize] = useState<{ width: number; height: number }>();
   const [position, setPosition] = useState<WindowBox>();
   useEffect(() => {
@@ -31,7 +32,10 @@ export function useWorkspaceFloatingWindow(
         setSize({ width: contentRect.width, height: contentRect.height });
     });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      releaseDrag.current?.();
+    };
   }, [container, floating]);
 
   function drag(event: PointerEvent<HTMLElement>, mode: 'move' | 'resize') {
@@ -71,12 +75,18 @@ export function useWorkspaceFloatingWindow(
       setPosition(contain(box, area));
     };
     const stop = (end: globalThis.PointerEvent) => {
-      if (end.pointerId !== pointerId) return;
+      if (end.pointerId === pointerId) release();
+    };
+    function release() {
       handle.removeEventListener('pointermove', update);
       handle.removeEventListener('lostpointercapture', stop);
       handle.removeEventListener('pointerup', stop);
       handle.removeEventListener('pointercancel', stop);
-    };
+      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      releaseDrag.current = undefined;
+    }
+    releaseDrag.current?.();
+    releaseDrag.current = release;
     handle.setPointerCapture(pointerId);
     handle.addEventListener('pointermove', update);
     handle.addEventListener('lostpointercapture', stop);

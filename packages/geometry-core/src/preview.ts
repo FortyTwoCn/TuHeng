@@ -1,7 +1,8 @@
 import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
-import { pointReferences, editable } from './document';
+import { pointReferences } from './document/entity-coordinates';
+import { editable } from './document/document';
 import { sheetDeltaToLocal } from './sheet';
-import { add } from './math';
+import { add } from './vectors';
 import { spatialTranslation } from './projections';
 import { evaluateDependencies } from './dependencies';
 // Trusted in-memory input only. No Schema, serialization, history or export in a pointer preview.

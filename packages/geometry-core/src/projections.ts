@@ -1,4 +1,4 @@
-import { defaultTransform, orthographic } from './sheet';
+import { defaultTransform, orthographic } from './projection-coordinates';
 import {
   GEOMETRY_DOCUMENT_VERSION,
   type EditorType,

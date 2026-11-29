@@ -1,5 +1,6 @@
 import type { Vec2 } from '@tuheng/contracts';
-import { angle, distance, dot, sub, intersect, foot } from './math';
+import { angle, distance, dot, sub } from './vectors';
+import { intersect, foot } from './primitives/line-geometry';
 import { curveSegments, cubicAt, flattenCurve } from './curves';
 export type PenFit =
   | { kind: 'segment'; start: Vec2; end: Vec2 }
@@ -157,7 +158,9 @@ function smoothStroke(samples: Vec2[], sigma: number): Vec2[] {
   const window = Math.min(32, Math.max(1, Math.ceil(2.5 * sigma)));
   return samples.map((p, i) => {
     if (i === 0 || i === samples.length - 1) return p;
-    let x = 0, y = 0, weight = 0;
+    let x = 0,
+      y = 0,
+      weight = 0;
     // Keep the neighbourhood symmetric near the ends so the fit does not
     // move in the direction of travel at the beginning or end of the stroke.
     const reach = Math.min(window, i, samples.length - 1 - i);
@@ -208,19 +211,24 @@ function fitFreeCurve(input: Vec2[], pixels: number): PenFit | undefined {
       )
         return;
     }
-  const trend = smoothStroke(uniform, Math.min(8, Math.max(3, travel * pixels * 0.012)) / stepPixels);
+  const trend = smoothStroke(
+    uniform,
+    Math.min(8, Math.max(3, travel * pixels * 0.012)) / stepPixels,
+  );
   const indices = [0, Math.floor((trend.length - 1) / 2), trend.length - 1];
   const minSpacing = Math.ceil(12 / stepPixels);
   // Refine by geometric error. Uniformly spaced input samples do not
   // correspond to uniformly spaced Bézier parameters.
   while (indices.length < 18) {
-    if (indices.some((i, k) => k > 0 && distance(trend[i], trend[indices[k - 1]]) < 1e-8))
-      return;
+    if (indices.some((i, k) => k > 0 && distance(trend[i], trend[indices[k - 1]]) < 1e-8)) return;
     const segments = curveSegments(indices.map((i) => trend[i]));
     let worst = 1.9 / pixels,
       insert = -1;
     for (let j = 0; j < segments.length; j++) {
-      const count = Math.min(64, Math.max(8, Math.ceil((indices[j + 1] - indices[j]) * stepPixels / 5)));
+      const count = Math.min(
+        64,
+        Math.max(8, Math.ceil(((indices[j + 1] - indices[j]) * stepPixels) / 5)),
+      );
       const span = Array.from({ length: count + 1 }, (_, k) => cubicAt(segments[j], k / count));
       for (let i = indices[j] + minSpacing; i <= indices[j + 1] - minSpacing; i++) {
         const error = distanceToStroke(trend[i], span);

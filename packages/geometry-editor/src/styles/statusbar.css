@@ -1,0 +1,106 @@
+/* 底栏命令状态、坐标和绘图辅助。 */
+.cad-statusbar {
+  position: relative;
+  border-top: 1px solid var(--cad-line);
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: inherit;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.cad-command-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  block-size: var(--cad-command-height, 34px);
+}
+.cad-command-state > strong {
+  color: var(--cad-accent);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cad-step-message {
+  font-size: 11px;
+  color: var(--cad-text);
+  line-height: 1.4;
+  min-width: 0;
+  max-block-size: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.cad-command-setup {
+  position: absolute;
+  z-index: 100;
+  inset: auto 8px calc(100% + 4px);
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px;
+  background: var(--cad-surface);
+  border: 1px solid var(--cad-control-line);
+  border-radius: 6px;
+}
+.geometry-editor .cad-command-setup label {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  color: var(--cad-text);
+  font-size: 11px;
+}
+.cad-command-setup .cad-setup-primary {
+  flex: 1 1 10rem;
+  max-width: 22rem;
+}
+.geometry-editor .cad-command-setup :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  padding: 5px 7px;
+  min-height: 32px;
+  color: var(--cad-ink);
+  background: var(--cad-paper);
+  border: 1px solid var(--cad-line);
+  border-radius: 4px;
+}
+.cad-command-setup label:not(.cad-setup-primary) {
+  width: 7rem;
+}
+.cad-steps {
+  margin-left: auto;
+  flex-shrink: 0;
+  gap: 3px;
+  white-space: nowrap;
+}
+.geometry-editor .cad-steps .cad-action {
+  min-height: 29px;
+  padding-inline: 6px;
+}
+.geometry-editor .cad-steps .cad-accept {
+  border-color: var(--cad-active-line);
+  color: var(--cad-accent);
+  background: var(--cad-active);
+}
+.cad-coordinate-readout {
+  color: var(--cad-text);
+  white-space: nowrap;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.cad-coordinate-readout small {
+  font-size: 10px;
+  padding-left: 6px;
+  border-left: 1px solid var(--cad-line);
+  color: var(--cad-muted);
+}
+.cad-mode-list {
+  margin-left: auto;
+  gap: 2px;
+}
+.cad-mode-list .cad-mode-toggle {
+  min-height: 25px;
+}
+.cad-mode-list .cad-action {
+  min-height: 25px;
+}

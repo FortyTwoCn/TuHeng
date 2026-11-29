@@ -1,9 +1,17 @@
 @import './styles/theme.css';
 @import './styles/workspace.css';
+@import './styles/chrome.css';
+@import './styles/rails.css';
+@import './styles/statusbar.css';
+@import './styles/command-panels.css';
 @import './styles/panels.css';
+@import './styles/inspector.css';
+@import './styles/feedback.css';
 @import './styles/teaching.css';
+@import './styles/playback.css';
 @import './styles/audit.css';
 @import './styles/solid.css';
 @import './styles/workspace-modules.css';
 @import './styles/reference.css';
+@import './styles/dynamic-line.css';
 @import './styles/responsive.css';

@@ -9,8 +9,9 @@ import {
 } from './solid-canvas';
 import { paintSpatial, pickSpatialFeature, spatialHighlight } from './spatial-canvas';
 import type { SolidCamera } from './scene-camera';
+import { readSceneColors } from './scene-theme';
 import type { LinkedFace } from './useSolidPreview';
-import type { EditorTheme } from '../../theme';
+import type { EditorTheme } from '../../workspace/theme';
 
 const presetViews = [
   { name: '轴测', yaw: Math.PI - 0.66, pitch: 0.53 },
@@ -103,6 +104,7 @@ export function SolidPreview({
       const node = canvas.current,
         context = node?.getContext('2d');
       if (!node || !context) return;
+      const palette = readSceneColors(node);
       const ratio = Math.min(devicePixelRatio, 2);
       const width = Math.round(size.width * ratio),
         height = Math.round(size.height * ratio);
@@ -119,7 +121,7 @@ export function SolidPreview({
           spatial,
           viewWidth,
           viewHeight,
-          theme,
+          palette,
           camera,
           projections,
           highlightSpatial,
@@ -128,7 +130,7 @@ export function SolidPreview({
       } else if (solid) {
         const faces = paintSolid(context, solid, viewWidth, viewHeight, features, featureKeys, {
           camera,
-          theme,
+          palette,
           transparent,
           wireframe,
           highlighted,

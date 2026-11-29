@@ -2,9 +2,9 @@ import { cloneElement, useMemo } from 'react';
 import type { Bounds, ConstructionVisualRole } from '@tuheng/geometry-core';
 import { beatStyle } from '../modules/animation/construction-playback';
 import { ConstructionOverlays } from '../modules/animation/ConstructionOverlays';
-import { EntityShape } from '../rendering';
-import { sheetDrawingDocument } from '../sheet-drawing';
-import type { ViewportDrawingControls } from '../ViewportDrawing';
+import { EntityShape } from './rendering';
+import { sheetDrawingDocument } from '../commands/sheet-drawing';
+import type { ViewportDrawingControls } from './ViewportDrawing';
 
 const paintOrder: Partial<Record<ConstructionVisualRole, number>> = {
   COMPLETED_DRAFT: 0,
@@ -78,7 +78,13 @@ export function ViewportEntities({
             ? beatStyle('draw', visual.order, activeDrawCount, duration)
             : undefined;
       if (entity.kind === 'line' || timing) clip.push(index);
-      if (isSelected || showLabel || entity.kind === 'dimension' || entity.appearance?.widthMm || visual)
+      if (
+        isSelected ||
+        showLabel ||
+        entity.kind === 'dimension' ||
+        entity.appearance?.widthMm ||
+        visual
+      )
         sized.push(index);
       return (
         <EntityShape

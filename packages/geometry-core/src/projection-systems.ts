@@ -1,7 +1,8 @@
 import { createId } from '@tuheng/contracts';
 import type { GeometryDocument, ProjectionAxis, Vec2 } from '@tuheng/contracts';
-import { add, sub, dot, scale, unit, lineGeometry } from './math';
-import { transact } from './document';
+import { add, sub, dot, scale, unit } from './vectors';
+import { lineGeometry } from './primitives/line-geometry';
+import { transact } from './document/document';
 import { localToSheet, upgradeGeometryDocument, viewTransform } from './sheet';
 import { resolveReference } from './references';
 export function changedPlaneProjection(

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDrawing,
   createDocument,
+  startCadSession,
+  cadStep,
+  cadPreview,
+  parseCadCoordinate,
   DocumentHistory,
   point,
   restoreCadLineSession,
   serializeGeometryDocument,
   loadGeometryDocument,
 } from '@tuheng/geometry-core';
-import { startCadSession, cadStep, cadPreview } from '../../packages/geometry-core/src/cad-session';
-import { parseCadCoordinate } from '../../packages/geometry-core/src/cad-input';
 
 describe('CAD local-mm command transactions', () => {
   const original = createDocument('VHW_PROJECTION');
@@ -21,6 +24,29 @@ describe('CAD local-mm command transactions', () => {
       startCadSession('move', placed, 'view-0', 'student', [placed.entities[0].id, 'baseAxis:X']),
     ).toThrow(/不可变换/);
     expect(point(placed, placed.entities[0].id)).toEqual({ x: 5, y: 10 });
+  });
+  it('keeps raw locations aligned with accepted points when dimensions first choose a reference', () => {
+    const doc = addDrawing(
+      original,
+      'segment',
+      'view-0',
+      [
+        { x: 3, y: 4 },
+        { x: 23, y: 4 },
+      ],
+      'student',
+    );
+    const reference = doc.entities.find((entity) => entity.kind === 'segment')!;
+    const selected = cadStep(startCadSession('angularDimension', doc, 'view-0', 'student'), doc, {
+      type: 'point',
+      position: { x: 12, y: 4 },
+      rawPosition: { x: 12, y: 4.5 },
+      entityId: reference.id,
+    });
+    expect(selected.document).toBeUndefined();
+    expect(selected.session).toMatchObject({ points: [], ids: [reference.id] });
+    expect(selected.session?.rawPoints).toBeUndefined();
+    expect(selected.session?.pointSnaps).toBeUndefined();
   });
   it('does not create a default line on first click and continues from the shared endpoint', () => {
     const session = startCadSession('segment', original, 'view-0', 'student');
