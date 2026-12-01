@@ -1,19 +1,12 @@
 import { createId } from '@tuheng/contracts';
 import type { GeometryDocument, ProjectionAxis, Vec2 } from '@tuheng/contracts';
-import { add, sub, dot, scale, unit } from './vectors';
+import { add, sub, scale, unit } from './vectors';
 import { lineGeometry } from './primitives/line-geometry';
 import { transact } from './document/document';
 import { localToSheet, upgradeGeometryDocument, viewTransform } from './sheet';
 import { resolveReference } from './references';
-export function changedPlaneProjection(
-  retained: Vec2,
-  replaced: Vec2,
-  axis: Pick<ProjectionAxis, 'anchor' | 'tangent' | 'positiveNormal' | 'oldAxis'>,
-): Vec2 {
-  const q = add(axis.anchor, scale(axis.tangent, dot(sub(retained, axis.anchor), axis.tangent)));
-  const d = dot(sub(replaced, axis.oldAxis.anchor), axis.oldAxis.positiveNormal);
-  return add(q, scale(axis.positiveNormal, d));
-}
+import { projectionFamily } from './projection-coordinates';
+export { changedPlaneProjection } from './projection-coordinates';
 export interface AxisConstruction {
   name: string;
   viewName: string;
@@ -28,24 +21,12 @@ export interface AxisConstruction {
   side: 1 | -1;
 }
 export function suggestAxisNames(doc: GeometryDocument, replacedViewId: string) {
-  const view = doc.views.find((v) => v.id === replacedViewId);
-  const prefix =
-    view?.mapping.join(',') === 'x,y' ? 'H' : view?.mapping.join(',') === 'y,z' ? 'W' : 'V';
-  const unused = (prefix: string, names: string[]) => {
-    let n = 1;
-    while (names.includes(`${prefix}${n}`)) n++;
-    return `${prefix}${n}`;
-  };
-  return {
-    name: unused(
-      'X',
-      (doc.auxiliarySystems ?? []).map((a) => a.name),
-    ),
-    viewName: unused(
-      prefix,
-      doc.views.map((v) => v.name),
-    ),
-  };
+  const systems = doc.auxiliarySystems ?? [];
+  const prefix = projectionFamily(doc, replacedViewId);
+  let n = 1;
+  while (systems.some((a) => a.name === 'X' + n) || doc.views.some((v) => v.name === prefix + n))
+    n++;
+  return { name: 'X' + n, viewName: prefix + n };
 }
 export function renameProjectionAxis(
   doc: GeometryDocument,
@@ -90,6 +71,19 @@ export function axisDirection(
     d = sub(b, a);
   return unit(spec.method === 'PARALLEL' ? d : { x: -d.y, y: d.x });
 }
+export const unfoldNormal = (t: Vec2, side: 1 | -1) => ({
+  x: -t.y * side || 0,
+  y: t.x * side || 0,
+});
+export const previousAxis = (
+  parent: ProjectionAxis,
+  replaced: string,
+): ProjectionAxis['oldAxis'] => ({
+  anchor: parent.anchor,
+  tangent: parent.tangent,
+  positiveNormal:
+    replaced === parent.newViewId ? parent.positiveNormal : scale(parent.positiveNormal, -1),
+});
 export function addProjectionAxis(
   input: GeometryDocument,
   spec: AxisConstruction,
@@ -99,18 +93,11 @@ export function addProjectionAxis(
   if (role === 'student' && !doc.sheet?.allowAuxiliaryViews)
     throw new Error('本题不允许新增换面轴');
   const tangent = axisDirection(doc, spec),
-    positiveNormal = { x: -tangent.y * spec.side || 0, y: tangent.x * spec.side || 0 };
+    positiveNormal = unfoldNormal(tangent, spec.side);
   const parent = doc.auxiliarySystems?.find((a) => a.id === spec.parentId);
   let oldAxis: ProjectionAxis['oldAxis'];
   if (parent) {
-    oldAxis = {
-      anchor: parent.anchor,
-      tangent: parent.tangent,
-      positiveNormal:
-        spec.replacedViewId === parent.newViewId
-          ? parent.positiveNormal
-          : scale(parent.positiveNormal, -1),
-    };
+    oldAxis = previousAxis(parent, spec.replacedViewId);
   } else {
     const retained = doc.views.find((v) => v.id === spec.retainedViewId)!,
       replaced = doc.views.find((v) => v.id === spec.replacedViewId)!;
@@ -119,8 +106,8 @@ export function addProjectionAxis(
     const index = replaced.mapping.indexOf(common),
       f = viewTransform(doc, replaced.id);
     oldAxis = {
-      anchor: { x: 0, y: 0 },
-      tangent: common === 'x' ? { x: -1, y: 0 } : { x: 0, y: 1 },
+      anchor: f.origin,
+      tangent: scale(index === 0 ? f.xAxis : f.yAxis, replaced.signs[index]),
       positiveNormal: scale(index === 0 ? f.yAxis : f.xAxis, replaced.signs[index === 0 ? 1 : 0]),
     };
   }

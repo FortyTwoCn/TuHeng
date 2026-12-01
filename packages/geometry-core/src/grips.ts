@@ -1,4 +1,6 @@
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
+import { previewTransform } from './preview';
+import { localToSheet } from './sheet';
 import { editable } from './document/document';
 import { add, angle, distance, point, sub } from './vectors';
 
@@ -164,12 +166,11 @@ export function previewCadGrip(
       base.constraints.some((r) => r.entityIds[0] === id && r.mode === 'BINDING')
     )
       throw Error('端点只读或受绑定控制');
-    return {
-      ...base,
-      entities: base.entities.map((v) =>
-        v.id === id ? { ...node, position: local, spatial: null } : v,
-      ),
-    };
+    const delta = sub(
+      localToSheet(base, node.viewId, local),
+      localToSheet(base, node.viewId, node.position),
+    );
+    return previewTransform(base, [id], delta, role);
   }
   if (e.kind === 'symbol' && grip.key === 'label') e.labelPosition = local;
   else if (e.kind === 'symbol' && grip.key === 'arrow') {

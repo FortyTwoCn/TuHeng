@@ -344,8 +344,7 @@ test('teacher geometry question is versioned and student submits a pure vector s
   await draw(student, '虚线', 180, 140);
   await expect(student.locator('[data-kind=segment][data-style=ANSWER_HIDDEN]')).toHaveCount(1);
   await draw(student, '辅助线', 120, 100);
-  await choose(student, '新增投影轴');
-  await student.getByRole('button', { name: '开始定位新轴', exact: true }).click();
+  await choose(student, '新增投影面');
   const sheet = student.locator('.geo-active svg');
   const axisCanvas = (await sheet.boundingBox())!;
   const axisPoint = (x: number, y: number) =>
@@ -353,7 +352,6 @@ test('teacher geometry question is versioned and student submits a pure vector s
   await axisPoint(0.3, 0.46);
   await axisPoint(0.3, 0.7);
   await axisPoint(0.22, 0.57);
-  await student.getByRole('button', { name: '确认新轴', exact: true }).click();
   await expect(student.locator('[data-axis-id]')).toHaveCount(1);
   await selectSegment(student, 'PROBLEM_VISIBLE');
   await choose(student, '平行线');

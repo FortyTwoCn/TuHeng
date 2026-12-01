@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
 import type { DrawingReconstructionResult } from '@tuheng/geometry-core';
 
-export type LinkedFace = { viewId: string; entityId?: string; entityIds?: string[] };
+export type LinkedFace = {
+  viewId: string;
+  entityId?: string;
+  entityIds?: string[];
+  surfaceId?: number;
+  surfaceIds?: number[];
+};
 type VerificationOutcome =
   { result: DrawingReconstructionResult; error?: never } | { result?: never; error: string };
 type Verification = { revision: string; attempt: number } & VerificationOutcome;
@@ -37,7 +43,15 @@ export function useSolidPreview(
       : undefined;
   const scene =
     presentedRevision === revision && current?.result?.ok ? current.result.scene : undefined;
-  const linkedFace = active && scene && link ? (faceHover ?? faceSelection) : undefined;
+  const linkedFace =
+    active && scene && link ? (faceHover ?? (entityHover ? undefined : faceSelection)) : undefined;
+  const linked3D = useMemo(
+    () =>
+      active && link
+        ? new Set(linkedFace ? [] : entityHover ? [entityHover] : selected)
+        : undefined,
+    [active, link, linkedFace, entityHover, selected],
+  );
   const view =
     linkedFace && scene?.sourceViewMapping.find(({ viewId }) => viewId === linkedFace.viewId);
 
@@ -88,15 +102,23 @@ export function useSolidPreview(
     pending: verify && !current,
     error: current?.error,
     link,
-    setLink,
+    setLink: (value: boolean) => {
+      setLink(value);
+      setEntityHover(undefined);
+      setFaceHover(undefined);
+    },
     linkedFace,
     linked2D:
       linkedFace?.entityIds ??
       (linkedFace?.entityId ? [linkedFace.entityId] : (view?.entityIds ?? [])),
-    linked3D:
-      active && link ? new Set([...selected, ...(entityHover ? [entityHover] : [])]) : undefined,
+    linked3D,
     setEntityHover,
-    setFaceHover,
+    setFaceHover: (next: LinkedFace | undefined) =>
+      setFaceHover((current) => {
+        if (current?.surfaceId !== undefined && current.surfaceId === next?.surfaceId)
+          return current;
+        return next;
+      }),
     selectFace: setFaceSelection,
   };
 }

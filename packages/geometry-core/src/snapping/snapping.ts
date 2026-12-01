@@ -95,11 +95,19 @@ export function snapCandidateSet(
       : doc.settings.grid;
   if (options.grid)
     push({ x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid }, [], 'GRID');
-  if (origin && options.direction !== false)
-    for (const axis of Object.values(viewAxes(doc, viewId))) {
+  if (origin && options.direction !== false) {
+    const system = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
+    for (const [i, axis] of Object.values(viewAxes(doc, viewId)).entries()) {
       const d = unit(axis);
-      push(add(origin, scale(d, dot(sub(p, origin), d))), [], 'AXIS_DIRECTION');
+      push(
+        add(origin, scale(d, dot(sub(p, origin), d))),
+        [],
+        'AXIS_DIRECTION',
+        undefined,
+        system ? (i === 0 ? '平行于 ' : '垂直于 ') + system.name : undefined,
+      );
     }
+  }
 
   return rankSnapCandidates(
     candidates,

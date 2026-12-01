@@ -77,16 +77,7 @@ export function Viewport(props: ViewportProps) {
         }
         viewBox={`${box.x} ${-box.y - box.height} ${box.width} ${box.height}`}
         onPointerDown={down}
-        onPointerMove={(event) => {
-          if (props.hoverEntity && event.pointerType !== 'touch')
-            props.hoverEntity(
-              event.target instanceof Element
-                ? (event.target.closest('[data-entity-id]')?.getAttribute('data-entity-id') ??
-                    undefined)
-                : undefined,
-            );
-          queueMove(event);
-        }}
+        onPointerMove={queueMove}
         onPointerEnter={i.enterPointer}
         onPointerUp={up}
         onDoubleClick={i.doubleClick}

@@ -1,12 +1,9 @@
+import { sceneInk, meanDepth, type Source, type Target } from './scene-ink';
+import { paintAuxiliary } from './auxiliary-canvas';
 import type { ReconstructedSpatial3D } from '@tuheng/geometry-core';
-import { sceneProjection, type ScreenPoint, type SolidCamera } from './scene-camera';
+import { sceneProjection, type Point3, type SolidCamera } from './scene-camera';
 import type { LinkedFace } from './useSolidPreview';
 import { paintSceneBackground, type SceneColors } from './scene-theme';
-
-type Source = { viewId: string; entityId?: string };
-type Target = { points: ScreenPoint[]; sources: Source[]; shape: 'point' | 'segment' | 'face' };
-const meanDepth = (points: ScreenPoint[]) =>
-  points.reduce((sum, p) => sum + p.depth, 0) / points.length;
 
 export function spatialHighlight(ids?: ReadonlySet<string>, face?: LinkedFace) {
   const selected = new Set(ids);
@@ -28,6 +25,7 @@ export function paintSpatial(
   palette: SceneColors,
   camera: SolidCamera,
   projections: boolean,
+  auxiliary: boolean,
   highlighted: ReturnType<typeof spatialHighlight>,
 ) {
   const { at } = sceneProjection(scene.displayBounds, camera, width, height);
@@ -44,36 +42,7 @@ export function paintSpatial(
   paintSceneBackground(ctx, width, height, palette.background);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  function path(points: ScreenPoint[], fill: string | undefined, stroke: string, size: number) {
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
-    if (fill) {
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-    }
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = size;
-    ctx.stroke();
-  }
-  function label(point: ScreenPoint, text: string, color: string, size: number, dx = 0, dy = 0) {
-    ctx.font = '600 ' + size + 'px system-ui, sans-serif';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = halo;
-    ctx.strokeText(text, point.x + dx, point.y + dy);
-    ctx.fillStyle = color;
-    ctx.fillText(text, point.x + dx, point.y + dy);
-  }
-  function dot(point: ScreenPoint, color: string, size: number) {
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = halo;
-    ctx.lineWidth = 1.35;
-    ctx.stroke();
-  }
+  const { path, label, dot } = sceneInk(ctx, halo);
   const planes = scene.projectionPlanes
     .map((plane) => ({ ...plane, screen: plane.corners.map(at) }))
     .sort((a, b) => meanDepth(a.screen) - meanDepth(b.screen));
@@ -84,6 +53,10 @@ export function paintSpatial(
     label(anchor, plane.direction, color, 15);
     targets.push({ points: [anchor], sources: [{ viewId: plane.viewId }], shape: 'point' });
   }
+  if (auxiliary)
+    targets.push(
+      ...paintAuxiliary(ctx, scene.auxiliaryPlanes, at, palette, projections, highlighted),
+    );
   const faces = scene.faces
     .map((face) => ({ ...face, screen: face.points.map(at) }))
     .sort((a, b) => meanDepth(a.screen) - meanDepth(b.screen));
@@ -101,12 +74,25 @@ export function paintSpatial(
   const axis = scene.axis.map(at);
   path(axis, undefined, axisColor, 2.4);
   label(axis[1], 'X', axisColor, 13, -4, -7);
-  label(at([0, 0, 0]), 'O', axisColor, 13, 5, 13);
+  const origin = at([0, 0, 0]);
+  for (const [index, name] of [
+    [1, 'Y'],
+    [2, 'Z'],
+  ] as const) {
+    const end: Point3 = [0, 0, 0];
+    end[index] = Math.max(
+      ...scene.projectionPlanes.flatMap((plane) => plane.corners.map((p) => p[index])),
+    );
+    const tip = at(end);
+    path([origin, tip], undefined, axisColor, 1.5);
+    label(tip, name, axisColor, 13, 4, -5);
+  }
+  label(origin, 'O', axisColor, 13, 5, 13);
 
   if (projections) {
     ctx.setLineDash([3, 4]);
-    for (const { points, source } of scene.projectionRays) {
-      const active = highlighted([source]);
+    for (const { points, source, highlightSources } of scene.projectionRays) {
+      const active = highlighted(highlightSources);
       path(
         points.map(at),
         undefined,
@@ -115,18 +101,26 @@ export function paintSpatial(
       );
     }
     ctx.setLineDash([]);
-    for (const { points, source } of scene.projectedSegments) {
+    for (const { points, sources } of scene.projectedSegments) {
       const screen = points.map(at);
-      path(screen, undefined, highlighted([source]) ? linked : projected, 1.2);
-      targets.push({ points: screen, sources: [source], shape: 'segment' });
+      path(screen, undefined, highlighted(sources) ? linked : projected, 1.2);
+      targets.push({ points: screen, sources, shape: 'segment' });
     }
     for (const {
       points: [, point],
       source,
+      label: text,
+      sources,
     } of scene.projectionRays) {
       const screen = at(point);
-      dot(screen, planeColors[source.direction], highlighted([source]) ? 4.2 : 2.6);
-      targets.push({ points: [screen], sources: [source], shape: 'point' });
+      dot(
+        screen,
+        highlighted(sources) ? linked : planeColors[source.direction],
+        highlighted(sources) ? 4.2 : 2.6,
+      );
+      if (scene.points.length <= 12 || highlighted(sources))
+        label(screen, text, planeColors[source.direction], 11, 5, 12);
+      targets.push({ points: [screen], sources, shape: 'point' });
     }
   }
   for (const segment of scene.segments) {
@@ -137,7 +131,7 @@ export function paintSpatial(
   }
   for (const marker of scene.rightAngles) path(marker.points.map(at), undefined, roles.ANSWER, 1.5);
 
-  for (const { name, position, role, projections: sources } of scene.points) {
+  for (const { name, position, role, sources } of scene.points) {
     const screen = at(position),
       active = highlighted(sources),
       color = active ? linked : roles[role];
@@ -146,39 +140,4 @@ export function paintSpatial(
     targets.push({ points: [screen], sources, shape: 'point' });
   }
   return targets;
-}
-
-function hit(target: Target, x: number, y: number) {
-  const [a, b] = target.points;
-  if (target.shape === 'point') return Math.hypot(a.x - x, a.y - y) <= 9;
-  if (target.shape === 'segment') {
-    const dx = b.x - a.x,
-      dy = b.y - a.y,
-      length = dx * dx + dy * dy;
-    const t = length ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / length)) : 0;
-    return Math.hypot(a.x + t * dx - x, a.y + t * dy - y) <= 6;
-  }
-  let inside = false;
-  for (const [i, p] of target.points.entries()) {
-    const q = target.points[(i + 1) % target.points.length];
-    if (p.y > y !== q.y > y && x < p.x + ((q.x - p.x) * (y - p.y)) / (q.y - p.y)) inside = !inside;
-  }
-  return inside;
-}
-
-export function pickSpatialFeature(
-  targets: Target[],
-  x: number,
-  y: number,
-): LinkedFace | undefined {
-  for (let i = targets.length - 1; i >= 0; i--) {
-    const target = targets[i];
-    if (!hit(target, x, y)) continue;
-    const [source] = target.sources;
-    if (!source) continue;
-    const entityIds = [
-      ...new Set(target.sources.flatMap(({ entityId }) => (entityId ? [entityId] : []))),
-    ];
-    return entityIds.length ? { ...source, entityIds } : source;
-  }
 }

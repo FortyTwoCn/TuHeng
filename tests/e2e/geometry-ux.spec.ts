@@ -157,7 +157,7 @@ test('UX30: construction is reachable from a named primary group', async ({ page
   await page.getByRole('button', { name: '构造', exact: true }).click();
   const menu = page.getByRole('dialog', { name: '构造菜单', exact: true });
   await expect(menu.getByRole('button', { name: '无限辅助线', exact: true })).toBeVisible();
-  await expect(menu.getByRole('button', { name: '新增投影轴', exact: true })).toBeVisible();
+  await expect(menu.getByRole('button', { name: '新增投影面', exact: true })).toBeVisible();
 });
 const evidence = 'test-results/geometry-ux-v2';
 test.beforeEach(() => mkdirSync(evidence, { recursive: true }));

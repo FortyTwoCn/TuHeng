@@ -1,6 +1,7 @@
 /* 组装视口输入和预览，让手势、选集、导航与命令在同一文档作用域内协作。 */
-import { useRef, useEffect, useCallback, useState, type PointerEvent } from 'react';
+import { useRef, useMemo, useEffect, useCallback, useState, type PointerEvent } from 'react';
 import { formatGeometryError } from '@tuheng/geometry-core';
+import { defaultAxis } from '../commands/axis-command';
 import type { Gesture } from './selection-gesture';
 import type { DynamicInputHandle } from './DynamicLineInput';
 import { useViewportCamera } from './useViewportCamera';
@@ -36,7 +37,13 @@ export function useViewportInteractions(props: ViewportProps) {
   useEffect(() => onCameraChange(box), [box, onCameraChange]);
   const scale = size.width / box.width;
 
-  const draft = useViewportDraft();
+  const selectingAxis = !readOnly && props.session.panel === 'axis';
+  const selectedAxis = props.selected.find((id) => id.startsWith('system:'));
+  const initialAxis = useMemo(
+    () => (selectingAxis ? defaultAxis(doc, selectedAxis ? [selectedAxis] : []) : null),
+    [selectingAxis, doc, selectedAxis],
+  );
+  const draft = useViewportDraft(initialAxis);
   const {
     setPreview,
     setPreviewDoc,
@@ -128,7 +135,6 @@ export function useViewportInteractions(props: ViewportProps) {
       selection.clearOverlap();
       setMarquee(null);
       draft.setConstructionPreview(null);
-      setAxisDraft(null);
       setState('idle');
     }
   }
@@ -155,10 +161,11 @@ export function useViewportInteractions(props: ViewportProps) {
     cad,
     operationPending: !!(axisDraft || edits.placingGrip || steps.length),
     cancel,
-    cancelProjection: useCallback(() => {
+    cancelProjection: () => {
+      if (axisDraft) props.dispatch({ type: 'patch', patch: { panel: null } });
       setAxisDraft(null);
       setSteps([]);
-    }, [setAxisDraft, setSteps]),
+    },
     altRefresh(pressed) {
       altHeld.current = pressed;
       if (pressed && gesture.current) gesture.current.pausedSnap = true;

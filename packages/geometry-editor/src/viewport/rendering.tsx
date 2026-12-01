@@ -31,6 +31,8 @@ export const EntityShape = memo(function EntityShape({
   box,
   selected,
   labels,
+  linked,
+  handles = selected,
   scale,
   sourceDocument,
   sheetPoints,
@@ -42,6 +44,8 @@ export const EntityShape = memo(function EntityShape({
   box?: Bounds;
   selected: boolean;
   labels: boolean;
+  linked?: boolean;
+  handles?: boolean;
   scale: number;
   sourceDocument?: GeometryDocument;
   sheetPoints: ReadonlyMap<string, Vec2>;
@@ -73,7 +77,7 @@ export const EntityShape = memo(function EntityShape({
     style.stroke = 'var(--cad-accent)';
     style.strokeWidth += 1.2;
   }
-  if (inspectOnly && selected) style.stroke = 'var(--cad-accent)';
+  if (linked || (inspectOnly && selected)) style.stroke = 'var(--cad-accent)';
   const trace = (shape: ReactElement<SVGProps<SVGElement>>) =>
     animationVisual?.timing && box ? (
       <ProgressiveStroke
@@ -225,12 +229,12 @@ export const EntityShape = memo(function EntityShape({
       data-style={e.lineStyle}
       data-construction-role={animationVisual?.visual.role}
       data-stroke-order={animationVisual?.visual.order}
-      data-model-linked={animationVisual?.linked || undefined}
+      data-model-linked={linked || animationVisual?.linked || undefined}
       {...style}
     >
       <title>{e.id}</title>
       {shape}
-      {selected && !inspectOnly && (
+      {handles && !inspectOnly && !animationVisual && (
         <g data-transient="handles" stroke="var(--cad-accent)" fill="var(--cad-control)">
           {(e.kind === 'point'
             ? [e.position]

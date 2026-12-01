@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { angle, formatCadAngle, renameProjectionAxis } from '@tuheng/geometry-core';
+import {
+  adjustProjectionAxis,
+  angle,
+  formatCadAngle,
+  renameProjectionAxis,
+} from '@tuheng/geometry-core';
 import type { GeometryDocument } from '@tuheng/contracts';
 import type { InspectorAction } from './inspector-selection';
 
@@ -17,6 +22,9 @@ export function AxisPropertyFields({
   run: InspectorAction;
 }) {
   const [name, setName] = useState(axis.name);
+  const [offset, setOffset] = useState('0'),
+    [degrees, setDegrees] = useState(String(Number(angle(axis.tangent).toFixed(6)))),
+    [side, setSide] = useState(axis.side);
   const newView = doc.views.find((v) => v.id === axis.newViewId);
   return (
     <>
@@ -41,7 +49,40 @@ export function AxisPropertyFields({
       >
         确认轴名称
       </button>
-      <p>轴定义影响投影系，当前只支持重命名；需重设时先处理依赖再创建。</p>
+      {editable && (
+        <details>
+          <summary>调整换面轴</summary>
+          <label>
+            法向偏移 (mm)
+            <input type="number" value={offset} onChange={(e) => setOffset(e.target.value)} />
+          </label>
+          {axis.method === 'FREE' && (
+            <label>
+              图纸角度 (°)
+              <input type="number" value={degrees} onChange={(e) => setDegrees(e.target.value)} />
+            </label>
+          )}
+          <label>
+            展开侧
+            <select value={side} onChange={(e) => setSide(e.target.value === '1' ? 1 : -1)}>
+              <option value={1}>轴向左侧</option>
+              <option value={-1}>轴向右侧</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={!offset || !degrees}
+            onClick={() => {
+              run(() =>
+                adjustProjectionAxis(doc, axis.id, Number(offset), Number(degrees), side, role),
+              );
+              setOffset('0');
+            }}
+          >
+            应用轴调整
+          </button>
+        </details>
+      )}
     </>
   );
 }

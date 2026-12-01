@@ -83,7 +83,7 @@ export function useWorkspaceFeatures({
     },
     generateSolid() {
       if (!layout.solidEnabled || !audit.report?.canReconstruct3D) return;
-      if (layout.mode !== 'teaching') {
+      if (layout.mode !== 'teaching' && !layout.showSolid) {
         resetCommand();
         layout.changeMode('teaching');
         animation.playback.stop();

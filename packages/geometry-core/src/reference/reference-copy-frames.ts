@@ -8,6 +8,8 @@ import { add, cross, distance, sub, unit } from '../vectors';
 import { type Bounds } from '../primitives/line-geometry';
 import { resolveReference } from '../references';
 import { drawingViewAt, localToSheet, orthographic, viewTransform } from '../sheet';
+import { projectionFrames } from '../projection-frames';
+import { norm3, sub3 } from '../reconstruction/spatial-math';
 import { viewAxes } from '../projections';
 
 type View = GeometryDocument['views'][number];
@@ -37,6 +39,16 @@ export function sameSpatialProjection(
   from: string,
   to: string,
 ) {
+  if (
+    source.auxiliarySystems?.some((s) => s.newViewId === from) ||
+    target.auxiliarySystems?.some((s) => s.newViewId === to)
+  ) {
+    const a = projectionFrames(source).get(from)!,
+      b = projectionFrames(target).get(to)!;
+    return [sub3(a.u, b.u), sub3(a.v, b.v), sub3(a.origin, b.origin)].every(
+      (delta) => norm3(delta) < 1e-7,
+    );
+  }
   const a = viewAxes(source, from);
   const b = viewAxes(target, to);
   return (

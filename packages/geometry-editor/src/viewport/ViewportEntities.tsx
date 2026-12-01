@@ -33,7 +33,9 @@ export function ViewportEntities({
   const guides = playback?.guides;
   const duration = playback?.duration ?? 0;
   const layer = useMemo(() => {
-    const active = new Set([...selected, ...highlighted]);
+    const selectedIds = new Set(selected),
+      linkedIds = new Set(highlighted);
+    const active = new Set([...selectedIds, ...linkedIds]);
     const hidden = new Set(hiddenLayers);
     const entries = sheet.entities.flatMap((entity) => {
       if (hidden.has(entity.layerId)) return [];
@@ -95,6 +97,8 @@ export function ViewportEntities({
           entity={entity}
           labels={showLabel}
           selected={isSelected}
+          linked={linkedIds.has(entity.id)}
+          handles={selectedIds.has(entity.id)}
           inspectOnly={inspectOnly}
           animationVisual={visual && { visual, timing, linked: active.has(entity.id) }}
           scale={1}

@@ -165,6 +165,8 @@ export function ViewportPaper({
               key={key}
               data-reference-id={key}
               data-axis-id={axis?.id}
+              data-selected={selected}
+              data-model-linked={props.highlighted.includes(key) || undefined}
               stroke={
                 selected || axis?.owner === 'STUDENT'
                   ? 'var(--cad-accent)'

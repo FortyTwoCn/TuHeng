@@ -122,7 +122,7 @@ export function useViewportPointerHandlers(
       scale: hover.cssScale(),
       placingGrip,
       skippedPick,
-      filtered: selection.filtered,
+      filtered: (hits) => selection.filtered(hover.visibleHits(hits)),
       drawingFrame: hover.drawingFrame,
     });
     const frameId = draft.viewId;

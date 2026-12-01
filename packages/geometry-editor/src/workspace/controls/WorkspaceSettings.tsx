@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { orthographic, type DocumentHistory } from '@tuheng/geometry-core';
+import { orthographic, transact, type DocumentHistory } from '@tuheng/geometry-core';
 import { PlaneCreator } from '../../viewport/PlaneCreator';
 import { RelatedPlaneTools } from '../../viewport/PlaneTools';
 import { ProjectionSettings } from '../../viewport/ProjectionSettings';
@@ -235,6 +235,26 @@ export function WorkspaceSettings({
         fingerDraw={settings.fingerDraw}
         setFingerDraw={(fingerDraw) => setSettings((s) => ({ ...s, fingerDraw }))}
       />
+      {!readOnly && role === 'teacher' && orthographic(doc) && (
+        <label>
+          <input
+            type="checkbox"
+            checked={doc.sheet?.allowAuxiliaryViews ?? true}
+            onChange={(e) =>
+              commit(
+                transact(
+                  doc,
+                  (d) => {
+                    d.sheet!.allowAuxiliaryViews = e.target.checked;
+                  },
+                  role,
+                ),
+              )
+            }
+          />
+          允许学生新增换面轴
+        </label>
+      )}
       {!readOnly && !orthographic(doc) && (
         <>
           <PlaneCreator

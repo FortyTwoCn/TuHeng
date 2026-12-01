@@ -44,7 +44,7 @@ export const commandRegistry: CommandEntry[] = [
   },
   {
     id: 'new-axis',
-    name: '新增投影轴',
+    name: '新增投影面',
     group: 'construct',
     kind: 'command',
     requiresEdit: true,

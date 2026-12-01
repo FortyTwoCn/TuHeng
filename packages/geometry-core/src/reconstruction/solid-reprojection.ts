@@ -8,10 +8,10 @@ import { project2, viewAxes3 } from './solid-cell-geometry';
 import type { meshSolidPanels } from './solid-mesh';
 import { dot3 } from './spatial-math';
 
-type Mesh = ReturnType<typeof meshSolidPanels>;
+export type Mesh = ReturnType<typeof meshSolidPanels>;
 type Segment = { from: Vec2; to: Vec2 };
-type Ridge = { a: number; b: number; faces: number[] };
-function meshEdges(mesh: Mesh) {
+export type Ridge = { a: number; b: number; faces: number[] };
+export function meshEdges(mesh: Mesh) {
   const pairs = new Map<number, Ridge>();
   const stride = mesh.vertices.length;
   for (const [face, t] of mesh.triangles.entries())

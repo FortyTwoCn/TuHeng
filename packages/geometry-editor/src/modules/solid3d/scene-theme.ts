@@ -23,6 +23,8 @@ export function readSceneColors(canvas: HTMLCanvasElement) {
         CONSTRUCTION: color('spatial-construction'),
       },
       planes: { V: color('spatial-front'), H: color('spatial-top'), W: color('spatial-side') },
+      auxiliary: color('spatial-auxiliary'),
+      foot: color('spatial-foot'),
       rayOpacity: color('spatial-ray-alpha'),
       projected: color('spatial-projected'),
       axis: color('spatial-axis'),

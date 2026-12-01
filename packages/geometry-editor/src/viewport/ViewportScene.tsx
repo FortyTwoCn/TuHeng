@@ -14,7 +14,7 @@ import { MeasurementOverlay } from './MeasurementOverlay';
 import { RelationGuide } from './RelationGuide';
 import type { CadPick } from './cad-pointer';
 import type { SessionInteraction } from './interaction-controller';
-import type { AxisDraft } from '../commands/projection-command';
+import type { AxisDraft } from '../commands/axis-command';
 import type { EditorControls } from '../workspace/types';
 
 export type Marquee = { box: Bounds; mode: 'window' | 'crossing'; ids: string[] };
@@ -123,7 +123,7 @@ export function ViewportScene({
         preview={cad ? [] : path}
         steps={points}
         candidate={snapSheet}
-        axisDraft={axis && ['side', 'confirm'].includes(axis.phase) ? axis.spec : null}
+        axisDraft={axis?.preview ?? null}
       />
       {grips.map((grip) => {
         const q = localToSheet(doc, grip.viewId, grip.position);

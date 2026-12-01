@@ -9,6 +9,7 @@ import {
   type Bounds,
 } from '@tuheng/geometry-core';
 import { hitTargets, type Hit } from './interaction-controller';
+import { axisPlacement, locateAxis } from '../commands/axis-command';
 import { constructionGuide } from '../commands/projection-command';
 import { draftingSnapControls } from './drafting-snap-controls';
 import { coordinateReadout, pointerOnSheet, viewportThresholds } from './viewport-coordinates';
@@ -75,11 +76,33 @@ export function useViewportHover(
     );
   }
 
+  function visibleHits(hits: Hit[]) {
+    if (!props.playback) return hits;
+    return hits.filter(
+      (h) =>
+        h.kind === 'reference' ||
+        svg.current?.querySelector('[data-entity-id="' + CSS.escape(h.id) + '"]'),
+    );
+  }
   function move(e: PointerEvent<Element>, sheet: Vec2) {
     const frameId = cad ? drawingViewAt(doc, sheet, hoverView ?? viewId) : drawingFrame(sheet);
     showCursor(sheet, frameId);
     setHoverView(frameId);
     const threshold = viewportThresholds(e.pointerType).snap;
+    if (readOnly || (props.hoverEntity && e.pointerType !== 'touch')) {
+      const hits = hitTargets(doc, sheet, cssScale(), box, props.hiddenLayers, [], props.axes, 9);
+      const hit = visibleHits(hits)[0];
+      if (readOnly) setInspectId(hit?.id);
+      if (e.pointerType !== 'touch') props.hoverEntity?.(hit?.id);
+    }
+    if (draft.axisDraft && !readOnly) {
+      const axis = draft.axisDraft;
+      const pick = locateAxis(props, axis, sheet, cssScale(), threshold, e.altKey, tracking.active);
+      setCandidate(pick.candidate ?? null);
+      command.setCandidateView(axis.spec.retainedViewId);
+      draft.setAxisDraft({ ...axis, preview: axisPlacement(doc, axis, pick.sheet) });
+      return;
+    }
     if (placingGrip && !readOnly) {
       try {
         edits.previewGrip(doc, placingGrip, sheet, cssScale(), threshold, e.altKey);
@@ -89,10 +112,6 @@ export function useViewportHover(
       }
       return;
     }
-    if (readOnly)
-      setInspectId(
-        hitTargets(doc, sheet, cssScale(), box, props.hiddenLayers, [], false, 9)[0]?.id,
-      );
     if (cad) {
       const pick = locate(cad, sheet, frameId, cssScale(), threshold, e.altKey, true);
       setCadCursor({ op: cad, pick });
@@ -140,6 +159,7 @@ export function useViewportHover(
     inverse,
     local,
     drawingFrame,
+    visibleHits,
     showCursor,
     setHoverView,
     move,

@@ -272,13 +272,10 @@ test('standard coordinates, two-level parallel/perpendicular axes, reload and re
     );
   }
   await drawSegment(page, { x: -50, y: -10 }, { x: -20, y: -10 });
-  await choose(page, '新增投影轴');
+  await choose(page, '新增投影面');
   await page.getByLabel('新轴构造').selectOption('PARALLEL');
-  await choose(page, '开始定位新轴');
   await clickAt(page, { x: -35, y: -10 });
   await clickAt(page, { x: -50, y: -35 });
-  await clickAt(page, { x: -50, y: -43 });
-  await choose(page, '确认新轴');
   let d = await json(page);
   expect(d.auxiliarySystems).toHaveLength(1);
   expect(d.entities).toHaveLength(6);
@@ -292,14 +289,12 @@ test('standard coordinates, two-level parallel/perpendicular axes, reload and re
   await closePanels(page);
   await drawSegment(page, { x: -50, y: -45 }, { x: -30, y: -45 });
   expect((await json(page)).entities.at(-1)?.viewId).toBe(first.newViewId);
-  await choose(page, '新增投影轴');
-  await page.getByLabel('父投影系').selectOption(first.id);
+  await choose(page, '新增投影面');
+  const chained=page.getByLabel('保留投影面').locator('option').filter({hasText:/^V1 ·/});
+  await page.getByLabel('保留投影面').selectOption((await chained.getAttribute('value'))!);
   await page.getByLabel('新轴构造').selectOption('PERPENDICULAR');
-  await choose(page, '开始定位新轴');
   await clickAt(page, { x: -40, y: -45 });
   await clickAt(page, { x: -65, y: -30 });
-  await clickAt(page, { x: -80, y: -30 });
-  await choose(page, '确认新轴');
   d = await json(page);
   expect(d.auxiliarySystems).toHaveLength(2);
   expect(d.auxiliarySystems![1].tangent.x).toBeCloseTo(0);
@@ -373,12 +368,10 @@ for (const width of [1024, 390])
         Number(await page.locator(`[data-entity-id="${lines[0].id}"] line`).getAttribute('x2')),
       ).toBeCloseTo(-5, 4);
     });
-    await choose(page, '新增投影轴');
-    await choose(page, '开始定位新轴');
+    await choose(page, '新增投影面');
     await clickAt(page, { x: 10, y: -10 });
     await clickAt(page, { x: 10, y: -30 });
     await clickAt(page, { x: 25, y: -20 });
-    await choose(page, '确认新轴');
     d = await json(page);
     expect(d.auxiliarySystems).toHaveLength(1);
     await load(page, d);

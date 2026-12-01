@@ -13,12 +13,8 @@ import { styleNewGeometry } from '../workspace/controls/CadPreferences';
 import { penStrokeStyle, settlePen } from '../commands/drawing-session';
 import { hitTargets, type Hit, type SessionInteraction } from './interaction-controller';
 import { dragMeasurement } from './measured-drag';
-import {
-  axisClick,
-  constructionClick,
-  constructionGuide,
-  type AxisDraft,
-} from '../commands/projection-command';
+import { constructionClick, constructionGuide } from '../commands/projection-command';
+import { axisClick, locateAxis, type AxisDraft } from '../commands/axis-command';
 import { selectionFromClick, selectionFromMarquee, type Gesture } from './selection-gesture';
 import type { Marquee } from './ViewportScene';
 import type { useViewportCommandPointer } from './useViewportCommandPointer';
@@ -63,6 +59,13 @@ export function finishDraftingGesture(
   const { axisDraft, setAxisDraft, setConstructionPreview } = projection;
   const { filtered, updateMarquee, setMarquee, setOverlaps } = selection;
   const { setState, steps, setSteps } = preview;
+  if (
+    g.state === 'panning' &&
+    props.hoverEntity &&
+    g.tool === 'pan' &&
+    distance(g.start, p) * g.scale < g.dragPixels
+  )
+    props.select(g.hit ? [g.hit.id] : []);
   if (g.state === 'panning' || g.state === 'movingRuler') return;
   if (g.grip && !readOnly) {
     if (placingGrip || distance(g.start, p) * g.scale >= g.dragPixels) {
@@ -115,7 +118,16 @@ export function finishDraftingGesture(
       : hits[0];
   if (constructionClick(props, p, target, g.viewId, setConstructionPreview)) return;
   if (axisDraft) {
-    axisClick(props, axisDraft, setAxisDraft, p, target);
+    const pick = locateAxis(
+      props,
+      axisDraft,
+      p,
+      g.scale,
+      g.snapPixels,
+      !!g.pausedSnap,
+      command.tracking.active,
+    );
+    axisClick(props, axisDraft, setAxisDraft, pick.sheet, target);
     return;
   }
   if (g.tool === 'select' || g.tool === 'box') {
@@ -217,6 +229,7 @@ export function moveDraftingGesture(
       if (path) setPreview(path);
       return;
     }
+    if (axisDraft) return;
     if (g.tool === 'box' || (g.tool === 'select' && !g.hit)) {
       if (distance(g.start, p) * g.scale >= g.dragPixels || steps.length) {
         g.state = 'marqueeSelecting';

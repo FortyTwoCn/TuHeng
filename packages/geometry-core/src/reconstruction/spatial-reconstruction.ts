@@ -8,6 +8,8 @@ import {
   type SpatialRightAngle,
   type SpatialSegment,
 } from './spatial-faces';
+import { auxiliaryPlanes, type AuxiliaryPlane } from './auxiliary-planes';
+import { projectionFrames } from '../projection-frames';
 import { bounds3, type SolidBounds, type SolidPoint } from './spatial-math';
 import {
   type ProjectionSource,
@@ -25,16 +27,21 @@ export type SpatialProjectionPlane = {
 type ProjectedLine<Source = ProjectionSource> = {
   points: [SolidPoint, SolidPoint];
   source: Source;
+  sources: ProjectionSource[];
 };
 
 export type ReconstructedSpatial3D = {
   kind: 'DESCRIPTIVE_GEOMETRY';
-  points: SpatialPoint[];
+  points: (SpatialPoint & { sources: ProjectionSource[] })[];
+  auxiliaryPlanes: AuxiliaryPlane[];
   segments: SpatialSegment[];
   faces: SpatialFace[];
   rightAngles: SpatialRightAngle[];
   projectionPlanes: SpatialProjectionPlane[];
-  projectionRays: ProjectedLine<SpatialProjection>[];
+  projectionRays: (ProjectedLine<SpatialProjection> & {
+    label: string;
+    highlightSources: ProjectionSource[];
+  })[];
   projectedSegments: ProjectedLine[];
   axis: [SolidPoint, SolidPoint];
   bounds: SolidBounds;
@@ -52,7 +59,18 @@ export function reconstructSpatial3D(
   analysis: SpatialProjectionAnalysis,
   warnings: string[],
 ): ReconstructedSpatial3D {
-  const { points, segments } = analysis;
+  const points = analysis.points.map((p) => ({
+    ...p,
+    sources: p.projections.map(({ viewId, entityId }) => ({ viewId, entityId })),
+  }));
+  const segments = analysis.segments.map((s) => ({ ...s, sources: [...s.sources] }));
+  const auxiliary = auxiliaryPlanes(
+    doc,
+    projectionFrames(doc),
+    points.map((p) => p.position),
+    points,
+    segments,
+  );
   const positions = new Map(points.map(({ id, position }) => [id, position]));
   const { faces, markers, limited } = reconstructSpatialFaces(
     segments,
@@ -61,7 +79,7 @@ export function reconstructSpatial3D(
   );
   const bounds = bounds3(points.map(({ position }) => position));
   const content = bounds3([...positions.values(), ...faces.flatMap(({ points }) => points)]);
-  const margin = Math.max(1, ...content.size) * 0.14;
+  const margin = Math.max(1, ...bounds3([[0, 0, 0], content.min, content.max]).size) * 0.14;
   const min = content.min.map((n) => Math.min(0, n) - margin) as SolidPoint;
   const max = content.max.map((n) => Math.max(0, n) + margin) as SolidPoint;
   const directions = analysis.views;
@@ -72,12 +90,24 @@ export function reconstructSpatial3D(
     return {
       direction,
       corners: [at(min[u], min[v]), at(max[u], min[v]), at(max[u], max[v]), at(min[u], max[v])],
-      label: at(max[u] - margin * 0.4, max[v] - margin * 0.4),
+      label: at(
+        direction === 'H' ? min[u] + margin * 0.5 : max[u] - margin * 0.4,
+        max[v] - margin * 0.4,
+      ),
       viewId: view.id,
     };
   });
-  const projectionRays = points.flatMap(({ position, projections }) =>
-    projections.map((projection): ProjectedLine<SpatialProjection> => ({
+  const incident = new Map(points.map((p) => [p.id, [...p.sources]]));
+  for (const segment of segments)
+    for (const end of segment.ends) incident.get(end)?.push(...segment.sources);
+  const raySources = new Map(points.map((p) => [p.sources, incident.get(p.id)!]));
+  for (const plane of auxiliary)
+    for (const foot of plane.feet) foot.highlightSources = raySources.get(foot.sources);
+  const projectionRays = points.flatMap(({ id, name, position, projections, sources }) =>
+    projections.map((projection): ReconstructedSpatial3D['projectionRays'][number] => ({
+      sources,
+      highlightSources: incident.get(id)!,
+      label: name.toLowerCase() + { V: '′', H: '', W: '″' }[projection.direction],
       points: [
         position,
         lift(projection.direction, projection.projected.x, projection.projected.y),
@@ -98,6 +128,7 @@ export function reconstructSpatial3D(
       return [
         {
           source,
+          sources,
           points: [
             lift(direction, a.projected.x, a.projected.y),
             lift(direction, b.projected.x, b.projected.y),
@@ -128,7 +159,8 @@ export function reconstructSpatial3D(
     faces,
     rightAngles: markers,
     bounds,
-    displayBounds: bounds3([min, max]),
+    displayBounds: bounds3([min, max, ...auxiliary.flatMap((p) => p.corners)]),
+    auxiliaryPlanes: auxiliary,
     projectionPlanes,
     projectionRays,
     projectedSegments,

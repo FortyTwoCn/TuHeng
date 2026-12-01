@@ -30,6 +30,9 @@ export {
   type SolidAxis,
 } from './projection-coordinates';
 export * from './reconstruction/solid-reconstruction';
+export * from './projection-frames';
+export type { SolidSurface } from './reconstruction/solid-surfaces';
+export type { AuxiliaryPlane } from './reconstruction/auxiliary-planes';
 export type { ReconstructedSpatial3D } from './reconstruction/spatial-reconstruction';
 export * from './analysis';
 export * from './pen';
@@ -50,6 +53,7 @@ export * from './planes';
 
 export * from './sheet';
 export * from './projection-systems';
+export * from './projection-axis-edit';
 export * from './topology';
 export * from './dependencies';
 export * from './svg';

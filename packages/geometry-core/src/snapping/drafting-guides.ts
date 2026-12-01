@@ -56,9 +56,29 @@ export function trackingGuides(
       ? sheetToLocal(doc, viewId, localToSheet(doc, source, base.position))
       : base.position;
     anchors.push(point);
+    const system = (doc.auxiliarySystems ?? []).find(
+      (a) =>
+        (a.retainedViewId === source && a.newViewId === viewId) ||
+        (a.newViewId === source && a.retainedViewId === viewId),
+    );
+    const localAxis = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
     const directions = [
-      { direction: { x: 1, y: 0 }, label: '水平追踪' },
-      { direction: { x: 0, y: 1 }, label: '垂直追踪' },
+      ...(system && source
+        ? [
+            {
+              direction: sheetDeltaToLocal(doc, source, system.positiveNormal),
+              label: '换面对齐 · 垂直于 ' + system.name,
+            },
+          ]
+        : []),
+      {
+        direction: { x: 1, y: 0 },
+        label: !source && localAxis ? '平行于 ' + localAxis.name : '水平追踪',
+      },
+      {
+        direction: { x: 0, y: 1 },
+        label: !source && localAxis ? '垂直于 ' + localAxis.name : '垂直追踪',
+      },
       ...(base.directions ?? (base.direction ? [base.direction] : [])).map((direction) => ({
         direction,
         label: '延长线追踪',

@@ -231,7 +231,10 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
       readOnly: locked,
       tool: layout.playback ? ('pan' as const) : tool,
       selected: layout.playback ? [] : selected,
-      select,
+      select: (ids: string[]) => {
+        solid.selectFace(undefined);
+        select(ids);
+      },
       commit,
       report,
       skipSnap: chrome.skipSnap,
@@ -248,7 +251,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
       ],
       playback: animation.playback.presentation,
       auditCheck: audit.selected,
-      hoverEntity: layout.showSolid && solid.link ? solid.setEntityHover : undefined,
+      hoverEntity: layout.showSolid && solid.scene && solid.link ? solid.setEntityHover : undefined,
       fitTeachingViewport: layout.mode === 'teaching' || layout.showAudit || layout.docked,
       session: layout.playback ? { ...session, construction: null, panel: null } : session,
       dispatch,

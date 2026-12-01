@@ -141,7 +141,6 @@ export function ViewportTools({
         setAxis={setAxisDraft}
         preview={activeConstruction}
         accept={accept}
-        cancelGesture={cancel}
         clearPreview={() => {
           setConstructionPreview(null);
           setPreview([]);

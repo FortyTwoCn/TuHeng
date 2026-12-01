@@ -1,5 +1,21 @@
-import { geometryEditorTopology, type GeometryDocument, type Vec2 } from '@tuheng/contracts';
+import {
+  geometryEditorTopology,
+  type GeometryDocument,
+  type ProjectionAxis,
+  type Vec2,
+} from '@tuheng/contracts';
 
+import { add, dot, scale, sub } from './vectors';
+
+export function changedPlaneProjection(
+  retained: Vec2,
+  replaced: Vec2,
+  axis: Pick<ProjectionAxis, 'anchor' | 'tangent' | 'positiveNormal' | 'oldAxis'>,
+): Vec2 {
+  const q = add(axis.anchor, scale(axis.tangent, dot(sub(retained, axis.anchor), axis.tangent)));
+  const d = dot(sub(replaced, axis.oldAxis.anchor), axis.oldAxis.positiveNormal);
+  return add(q, scale(axis.positiveNormal, d));
+}
 export type DrawingView = GeometryDocument['views'][number];
 export type SolidAxis = 'x' | 'y' | 'z';
 export const projectionPlaneAxes = { V: ['x', 'z'], H: ['x', 'y'], W: ['y', 'z'] } as const;
@@ -26,6 +42,21 @@ export function directionOf(view: DrawingView) {
   return (Object.keys(projectionPlaneAxes) as ProjectionDirection[]).find((direction) =>
     projectionPlaneAxes[direction].every((axis) => view.mapping.includes(axis)),
   );
+}
+
+/** The auxiliary view replaces one member of the original orthographic family. */
+export function projectionFamily(doc: GeometryDocument, viewId: string): ProjectionDirection {
+  const visited = new Set<string>();
+  let id = viewId;
+  while (!visited.has(id)) {
+    visited.add(id);
+    const parent = doc.auxiliarySystems?.find((axis) => axis.newViewId === id);
+    if (!parent) break;
+    id = parent.replacedViewId;
+  }
+  const view = doc.views.find((v) => v.id === id);
+  if (!view) throw Error('投影框架不存在');
+  return directionOf(view) ?? 'V';
 }
 
 export function toProjectionPlane(

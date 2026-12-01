@@ -5,7 +5,7 @@ import { editable, type Bounds } from '@tuheng/geometry-core';
 import { hitTargets, type Hit } from './interaction-controller';
 import { marqueeTargets, type Gesture } from './selection-gesture';
 import type { Marquee } from './ViewportScene';
-import type { AxisDraft } from '../commands/projection-command';
+import type { AxisDraft } from '../commands/axis-command';
 import type { ViewportProps } from './viewport-types';
 
 export function useViewportSelection(

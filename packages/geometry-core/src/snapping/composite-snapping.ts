@@ -5,7 +5,8 @@ import {
   nearestDraftingCandidate,
   type TrackingBase,
 } from './drafting-guides';
-import { cross, distance, sub, unit } from '../vectors';
+import { viewAxes } from '../projections';
+import { add, scale, dot, cross, distance, sub, unit } from '../vectors';
 import { directionalEndpoint } from './snap-curves';
 import { extensionIntersections } from './snap-intersections';
 import { objectSnapEnabled, type SnapCandidate, type SnapOptions } from './snap-types';
@@ -101,19 +102,22 @@ export function solveDraftingSnap(
 ): { position: Vec2; candidate?: SnapCandidate; hoverFeature?: SnapCandidate } {
   const { origins = [], ortho, previous, acceptsHoverPoint } = options;
   const origin = origins[0];
-  const horizontal = !origin || Math.abs(pointer.x - origin.x) >= Math.abs(pointer.y - origin.y);
-  const position =
-    ortho && origin
-      ? horizontal
-        ? { x: pointer.x, y: origin.y }
-        : { x: origin.x, y: pointer.y }
-      : pointer;
+  const aux = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
+  const axes =
+    aux && ortho
+      ? Object.values(viewAxes(doc, viewId))
+      : [
+          { x: 1, y: 0 },
+          { x: 0, y: 1 },
+        ];
+  const delta = origin ? sub(pointer, origin) : pointer;
+  const horizontal = Math.abs(dot(delta, axes[0])) >= Math.abs(dot(delta, axes[1]));
+  const lock = axes[horizontal ? 0 : 1];
+  const position = ortho && origin ? add(origin, scale(lock, dot(delta, lock))) : pointer;
   if (options.enabled === false) return { position };
   const accepts = (p: Vec2) =>
     (!options.acceptsPoint || options.acceptsPoint(p)) &&
-    (!ortho ||
-      !origin ||
-      Math.abs(horizontal ? p.y - origin.y : p.x - origin.x) < SNAP_DIRECTION_EPSILON);
+    (!ortho || !origin || Math.abs(cross(sub(p, origin), lock)) < SNAP_DIRECTION_EPSILON);
   const radius = snapRadius(pixels, options);
   const settings = { ...options, lineRelations: true };
   // Reuse the same point features whenever the draft query is at the actual pointer.
@@ -163,6 +167,7 @@ export function solveDraftingSnap(
       position,
       entityIds: [],
       distance: 0,
+      label: aux ? (horizontal ? '平行于 ' : '垂直于 ') + aux.name : undefined,
     });
     if (locked) rays.push(locked);
   }
@@ -228,7 +233,8 @@ export function solveDraftingSnap(
       coincides(intersection.position, paired.position) ||
       (intersection.guide?.kind === 'tangent' &&
         intersection.entityIds.includes(paired.entityIds[0])));
-  let candidate = precise ?? (commonContact ? paired : (intersection ?? ordinary[0]));
+  let candidate: SnapCandidate | undefined =
+    precise ?? (commonContact ? paired : (intersection ?? ordinary[0]));
   if (options.commonTangent && (weak(candidate) || candidate?.kind === 'FOOT'))
     candidate = commonTangentCandidates(doc, viewId, position, radius, settings)[0] ?? candidate;
   if (weak(candidate))
@@ -236,6 +242,8 @@ export function solveDraftingSnap(
       tracking ??
       nearestDraftingCandidate(doc, viewId, position, radius, settings, accepts) ??
       candidate;
+  if (!candidate && aux && ortho && origin)
+    candidate = rays.find((r) => r.ray.kind === 'AXIS_DIRECTION' && r.ray.label)?.ray;
   if (candidate) {
     for (const match of candidates)
       if (match !== candidate && coincides(match.position, candidate.position))
@@ -250,6 +258,14 @@ export function solveDraftingSnap(
         anchor: ray.track.point,
         tracks: isPointFeature(candidate) ? [ray.track] : undefined,
       });
+    const axisLabel =
+      aux &&
+      rays.find(
+        (r) =>
+          r.ray.kind === 'AXIS_DIRECTION' && onTrack(r.track, position) && acceptsRay(r, position),
+      )?.ray.label;
+    if (axisLabel && !candidate.label?.includes(axisLabel))
+      candidate = { ...candidate, label: [candidate.label, axisLabel].filter(Boolean).join(' · ') };
     const guide = candidate.guide;
     if (guide && !candidate.anchor) {
       const anchor = origins.find((p) => segmentSatisfiesGuide(p, position, guide));

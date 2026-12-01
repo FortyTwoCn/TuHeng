@@ -1,10 +1,10 @@
 /* 视口草稿随文档及工具作用域结束，正式文档仍由工作区提交。 */
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import type { SessionInteraction } from './interaction-controller';
-import type { AxisDraft } from '../commands/projection-command';
+import type { AxisDraft } from '../commands/axis-command';
 
-export function useViewportDraft() {
+export function useViewportDraft(initialAxis: AxisDraft | null) {
   const [constructionPreview, setConstructionPreview] = useState<{
     revision: object;
     next: GeometryDocument;
@@ -14,7 +14,16 @@ export function useViewportDraft() {
   const [operationView, setOperationView] = useState<string>();
   const [steps, setSteps] = useState<Vec2[]>([]);
   const [state, setState] = useState<SessionInteraction>('idle');
-  const [axisDraft, setAxisDraft] = useState<AxisDraft | null>(null);
+  const [axisState, setAxisState] = useState<{
+    initial: AxisDraft | null;
+    value: AxisDraft | null;
+  }>();
+  const axisDraft =
+    initialAxis && (axisState?.initial === initialAxis ? axisState.value : initialAxis);
+  const setAxisDraft = useCallback(
+    (value: AxisDraft | null) => setAxisState({ initial: initialAxis, value }),
+    [initialAxis],
+  );
 
   function clearSteps() {
     setSteps([]);

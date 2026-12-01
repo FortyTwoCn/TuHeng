@@ -21,6 +21,7 @@ export function useWorkspaceLayout(
   const [pane, setPane] = useState<WorkspacePane>('sheet');
   const [authoring, setAuthoring] = useState(false);
   const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [draftSolid, setDraftSolid] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [reference, setReference] = useState<{
     placement: ReferencePlacement;
@@ -43,11 +44,11 @@ export function useWorkspaceLayout(
   const canNarrate = teaching && enabled.animation !== false;
   const canShowTimeline = teaching && enabled.timeline !== false;
   const solidEnabled = enabled.solid3d !== false;
-  const canShowSolid = teaching && solidEnabled;
+  const canShowSolid = solidEnabled;
   const editingSteps = canNarrate && authoring && !readOnly;
   const audit = enabled.audit !== false && auditOpen;
   const narration = canNarrate && !collapsed.includes('narration');
-  const solid = canShowSolid && !collapsed.includes('solid');
+  const solid = canShowSolid && (teaching ? !collapsed.includes('solid') : draftSolid);
   const timeline = canShowTimeline && !collapsed.includes('timeline') && !editingSteps;
   const docked =
     enabled.reference !== false &&
@@ -63,6 +64,11 @@ export function useWorkspaceLayout(
   };
 
   function toggleModule(id: 'narration' | 'timeline' | 'solid') {
+    if (id === 'solid' && !teaching) {
+      setDraftSolid(!draftSolid);
+      if (!draftSolid) setPane('solid');
+      return;
+    }
     if (id === 'narration' && auditOpen) {
       setAuditOpen(false);
       setCollapsed((current) => current.filter((item) => item !== id));

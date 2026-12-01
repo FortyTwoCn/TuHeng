@@ -54,7 +54,7 @@ export function InspectorCommands({
         doc.editorType !== 'ISOMETRIC' &&
         doc.editorType !== 'OBLIQUE_DIMETRIC' && (
           <button type="button" onClick={() => p.runCommand('new-axis')}>
-            新增投影轴
+            新增投影面
           </button>
         )}
       {(deleteReason || copyReason) && <p>{deleteReason || copyReason}</p>}

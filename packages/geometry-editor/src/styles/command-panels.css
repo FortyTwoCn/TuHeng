@@ -64,3 +64,32 @@
 .geometry-editor:has(input:focus, textarea:focus, select:focus) {
   max-height: min(100dvh, var(--geo-keyboard-height, 100dvh));
 }
+.geo-axis-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--cad-control-line);
+  border-radius: 6px;
+  background: var(--cad-surface);
+  color: var(--cad-text);
+  box-shadow: 0 2px 10px #0002;
+  font-size: 12px;
+}
+.geo-axis-bar label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.geo-axis-bar strong {
+  color: var(--cad-accent);
+}

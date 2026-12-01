@@ -1,3 +1,5 @@
+import { projectLocal, projectionFrames } from './projection-frames';
+import { dot } from './vectors';
 import { defaultTransform, orthographic } from './projection-coordinates';
 import {
   GEOMETRY_DOCUMENT_VERSION,
@@ -17,6 +19,17 @@ export const radians = (degrees: number) => (degrees * Math.PI) / 180;
 export function viewAxes(doc: GeometryDocument, viewId: string): Record<string, Vec2> {
   if (!orthographic(doc)) return projectionAxes(doc);
   const view = doc.views.find((v) => v.id === viewId)!;
+  const axis = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
+  if (axis && view.transform) {
+    const local = (d: Vec2) => ({
+      x: dot(d, view.transform!.xAxis),
+      y: dot(d, view.transform!.yAxis),
+    });
+    return {
+      [view.mapping[0]]: local(axis.tangent),
+      [view.mapping[1]]: local(axis.positiveNormal),
+    };
+  }
   return {
     [view.mapping[0]]: { x: view.signs[0], y: 0 },
     [view.mapping[1]]: { x: 0, y: view.signs[1] },
@@ -73,6 +86,8 @@ export function projectPoint(doc: GeometryDocument, point: Vec3, viewId: string)
   if (orthographic(doc)) {
     const view = doc.views.find((v) => v.id === viewId);
     if (!view) throw new Error('视图不存在');
+    if (doc.auxiliarySystems?.some((a) => a.newViewId === viewId))
+      return projectLocal(projectionFrames(doc).get(viewId)!, [point.x, point.y, point.z]);
     return { x: point[view.mapping[0]] * view.signs[0], y: point[view.mapping[1]] * view.signs[1] };
   }
   return (['x', 'y', 'z'] as const).reduce(
@@ -85,6 +100,14 @@ export function projectPoint(doc: GeometryDocument, point: Vec3, viewId: string)
 }
 // Choose the smallest spatial translation with this screen projection; view depth is preserved.
 export function spatialTranslation(doc: GeometryDocument, viewId: string, delta: Vec2): Vec3 {
+  if (doc.auxiliarySystems?.some((a) => a.newViewId === viewId)) {
+    const { u, v } = projectionFrames(doc).get(viewId)!;
+    return {
+      x: u[0] * delta.x + v[0] * delta.y,
+      y: u[1] * delta.x + v[1] * delta.y,
+      z: u[2] * delta.x + v[2] * delta.y,
+    };
+  }
   const axes = viewAxes(doc, viewId);
   const keys = ['x', 'y', 'z'] as const;
   let xx = 0,

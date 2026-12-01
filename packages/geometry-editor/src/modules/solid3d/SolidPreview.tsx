@@ -1,15 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectionDirection, ReconstructedDrawing3D } from '@tuheng/geometry-core';
-import {
-  linkedSolidFaces,
-  paintSolid,
-  pickSolidFace,
-  solidEdgeKeys,
-  solidFeatureEdges,
-} from './solid-canvas';
-import { paintSpatial, pickSpatialFeature, spatialHighlight } from './spatial-canvas';
-import type { SolidCamera } from './scene-camera';
-import { readSceneColors } from './scene-theme';
+import { linkedSurfaces } from './solid-view';
+import { useSceneCanvas } from './useSceneCanvas';
+import { spatialHighlight } from './spatial-canvas';
+import { axonometricCamera, type SolidCamera } from './scene-camera';
 import type { LinkedFace } from './useSolidPreview';
 import type { EditorTheme } from '../../workspace/theme';
 
@@ -50,11 +44,12 @@ export function SolidPreview({
   select,
   hover,
 }: SolidPreviewProps) {
-  const [camera, setCamera] = useState<SolidCamera>({ ...presetViews[0], zoom: 1 });
+  const [camera, setCamera] = useState<SolidCamera>(() => axonometricCamera(scene));
   const [preset, setPreset] = useState<string | undefined>('轴测');
   const [transparent, setTransparent] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [projections, setProjections] = useState(true);
+  const [auxiliary, setAuxiliary] = useState(true);
   const solid = scene.kind === 'SOLID' ? scene : undefined;
   const spatial = scene.kind === 'DESCRIPTIVE_GEOMETRY' ? scene : undefined;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -65,12 +60,9 @@ export function SolidPreview({
     startX: number;
     startY: number;
   } | null>(null);
-  const pickPainted = useRef<(x: number, y: number) => LinkedFace | undefined>(() => undefined);
   const [size, setSize] = useState({ width: 1, height: 1 });
-  const features = useMemo(() => (solid ? solidFeatureEdges(solid) : []), [solid]);
-  const featureKeys = useMemo(() => solidEdgeKeys(features), [features]);
   const highlighted = useMemo(
-    () => (solid ? linkedSolidFaces(solid, linkedIds, linkedFace) : new Set<number>()),
+    () => (solid ? linkedSurfaces(solid, linkedIds, linkedFace) : new Set<number>()),
     [solid, linkedIds, linkedFace],
   );
   const highlightSpatial = useMemo(
@@ -78,7 +70,7 @@ export function SolidPreview({
     [linkedIds, linkedFace],
   );
   const highlightedSpatial = spatial
-    ? spatial.points.filter(({ projections }) => highlightSpatial(projections)).length +
+    ? spatial.points.filter(({ sources }) => highlightSpatial(sources)).length +
       spatial.segments.filter(({ sources }) => highlightSpatial(sources)).length +
       spatial.faces.filter(({ sources }) => highlightSpatial(sources)).length
     : undefined;
@@ -99,67 +91,23 @@ export function SolidPreview({
       node.removeEventListener('wheel', wheel);
     };
   }, []);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const node = canvas.current,
-        context = node?.getContext('2d');
-      if (!node || !context) return;
-      const palette = readSceneColors(node);
-      const ratio = Math.min(devicePixelRatio, 2);
-      const width = Math.round(size.width * ratio),
-        height = Math.round(size.height * ratio);
-      if (node.width !== width || node.height !== height) {
-        node.width = width;
-        node.height = height;
-      }
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const viewWidth = width / ratio;
-      const viewHeight = height / ratio;
-      if (spatial) {
-        const targets = paintSpatial(
-          context,
-          spatial,
-          viewWidth,
-          viewHeight,
-          palette,
-          camera,
-          projections,
-          highlightSpatial,
-        );
-        pickPainted.current = (x, y) => pickSpatialFeature(targets, x, y);
-      } else if (solid) {
-        const faces = paintSolid(context, solid, viewWidth, viewHeight, features, featureKeys, {
-          camera,
-          palette,
-          transparent,
-          wireframe,
-          highlighted,
-        });
-        pickPainted.current = (x, y) => {
-          const face = pickSolidFace(faces, x, y);
-          return face === undefined ? undefined : solid.faceSources[face];
-        };
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [
-    solid,
-    spatial,
-    theme,
+  const pickPainted = useSceneCanvas(
+    canvas,
+    scene,
     camera,
     size,
-    features,
-    featureKeys,
+    theme,
     transparent,
     wireframe,
-    highlighted,
     projections,
+    auxiliary,
+    highlighted,
     highlightSpatial,
-  ]);
+  );
 
   function pick(target: HTMLCanvasElement, x: number, y: number) {
     const box = target.getBoundingClientRect();
-    return pickPainted.current(x - box.left, y - box.top);
+    return pickPainted.current(x - box.left - target.clientLeft, y - box.top - target.clientTop);
   }
 
   return (
@@ -180,7 +128,11 @@ export function SolidPreview({
                 onPointerEnter={() => hover(linked)}
                 onPointerLeave={() => hover(undefined)}
                 onClick={() => {
-                  setCamera({ yaw: view.yaw, pitch: view.pitch, zoom: 1 });
+                  setCamera(
+                    view.name === '轴测'
+                      ? axonometricCamera(scene)
+                      : { yaw: view.yaw, pitch: view.pitch, zoom: 1 },
+                  );
                   setPreset(view.name);
                   select(linked);
                 }}
@@ -197,10 +149,26 @@ export function SolidPreview({
         tabIndex={0}
         aria-label={spatial ? '画法几何三维画布' : '三维实体画布'}
         data-triangle-count={solid?.triangles.length}
-        data-highlighted-faces={solid ? highlighted.size : undefined}
+        data-highlighted-faces={
+          solid &&
+          [...highlighted].reduce((n, id) => n + solid.surfaces[id].triangleIndices.length, 0)
+        }
+        data-highlighted-surfaces={solid && [...highlighted].join(',')}
+        data-auxiliary-planes={auxiliary ? scene.auxiliaryPlanes.map((p) => p.name).join(',') : ''}
+        data-auxiliary-feet={
+          auxiliary && projections
+            ? scene.auxiliaryPlanes.flatMap((p) => p.feet.map((f) => f.label)).join(',')
+            : ''
+        }
         data-spatial-points={spatial?.points.length}
         data-spatial-faces={spatial?.faces.length}
-        data-projection-rays={spatial && (projections ? spatial.projectionRays.length : 0)}
+        data-projection-rays={
+          spatial &&
+          (projections
+            ? spatial.projectionRays.length +
+              (auxiliary ? scene.auxiliaryPlanes.reduce((n, p) => n + p.feet.length, 0) : 0)
+            : 0)
+        }
         data-highlighted-features={highlightedSpatial}
         data-orbit={`${camera.yaw.toFixed(3)},${camera.pitch.toFixed(3)},${camera.zoom.toFixed(3)}`}
         onPointerDown={(event) => {
@@ -273,7 +241,7 @@ export function SolidPreview({
       />
       <div className="geo-solid-footer">
         <div className="geo-teaching-controls geo-solid-options" role="group" aria-label="三维显示">
-          {spatial ? (
+          {(spatial || scene.auxiliaryPlanes.length > 0) && (
             <button
               type="button"
               aria-pressed={projections}
@@ -281,7 +249,8 @@ export function SolidPreview({
             >
               投影射线
             </button>
-          ) : (
+          )}
+          {solid && (
             <>
               <button
                 type="button"
@@ -299,6 +268,11 @@ export function SolidPreview({
               </button>
             </>
           )}
+          {scene.auxiliaryPlanes.length > 0 && (
+            <button type="button" aria-pressed={auxiliary} onClick={() => setAuxiliary(!auxiliary)}>
+              辅助投影面
+            </button>
+          )}
           <button type="button" aria-pressed={link} onClick={() => setLink(!link)}>
             二维-三维联动
           </button>
@@ -306,7 +280,9 @@ export function SolidPreview({
         <details className="geo-solid-details">
           <summary>
             {spatial ? '画法几何' : '正交实体'} ·{' '}
-            {scene.bounds.size.map((size) => Number(size.toFixed(2))).join(' × ')} mm
+            {spatial?.points.length === 1
+              ? '1 个空间点'
+              : scene.bounds.size.map((size) => Number(size.toFixed(2))).join(' × ') + ' mm'}
             {scene.warnings.length ? ` · ${scene.warnings.length} 项需核对` : ''}
           </summary>
           <p>{scene.confidenceNote}</p>

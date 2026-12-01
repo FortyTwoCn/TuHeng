@@ -13,7 +13,11 @@ import { profileCandidates } from './solid-profile-cells';
 import { verifyMeshProjections } from './solid-reprojection';
 import { meshSolidPanels, type SolidTriangle } from './solid-mesh';
 import { solidPanels } from './solid-panels';
-import { solidAxes, type SolidBounds, type SolidPoint } from './spatial-math';
+import { solidSurfaces, type SolidSurface, type SurfaceEdge } from './solid-surfaces';
+import { solidAuxiliaryPlanes } from './solid-auxiliary';
+import type { AuxiliaryPlane } from './auxiliary-planes';
+import { projectionFrames } from '../projection-frames';
+import { bounds3, type SolidBounds, type SolidPoint } from './spatial-math';
 import { reconstructSpatial3D, type ReconstructedSpatial3D } from './spatial-reconstruction';
 
 export type ReconstructedSolid3D = {
@@ -24,6 +28,12 @@ export type ReconstructedSolid3D = {
   edges: [SolidPoint, SolidPoint][];
   bounds: SolidBounds;
   volumeMm3: number;
+  surfaces: SolidSurface[];
+  triangleSurfaceIds: number[];
+  surfaceEdges: SurfaceEdge[];
+  entityToSurfaceIds: Record<string, number[]>;
+  auxiliaryPlanes: AuxiliaryPlane[];
+  displayBounds: SolidBounds;
   faceSources: { viewId: string; entityId: string }[];
   sourceViewMapping: {
     direction: ProjectionDirection;
@@ -77,7 +87,7 @@ export function reconstructDrawing3D(doc: GeometryDocument): DrawingReconstructi
       return {
         ok: true,
         audit,
-        scene: reconstructOrthographic(aligned, audit.toleranceMm, [...warnings]),
+        scene: reconstructOrthographic(doc, aligned, audit.toleranceMm, [...warnings]),
       };
     } catch (error) {
       if (aligned === usable) throw error;
@@ -86,7 +96,7 @@ export function reconstructDrawing3D(doc: GeometryDocument): DrawingReconstructi
         return {
           ok: true,
           audit,
-          scene: reconstructOrthographic(usable, audit.toleranceMm, warnings),
+          scene: reconstructOrthographic(doc, usable, audit.toleranceMm, warnings),
         };
       } catch {
         throw error;
@@ -120,6 +130,7 @@ export function reconstructDrawing3D(doc: GeometryDocument): DrawingReconstructi
 }
 
 function reconstructOrthographic(
+  doc: GeometryDocument,
   usable: AuditedDrawingView[],
   tolerance: number,
   warnings: string[],
@@ -190,22 +201,27 @@ function reconstructOrthographic(
     if (!panels.length) throw Error('投影正交交集为空或缺少可封闭的实体边界。');
     mesh = meshSolidPanels(panels);
   }
-  const solidMesh = mesh;
+  const frames = projectionFrames(doc);
+  const topology = solidSurfaces(doc, mesh, usable, frames, tolerance);
+  const planes = solidAuxiliaryPlanes(
+    doc,
+    frames,
+    mesh.vertices,
+    topology.surfaceEdges,
+    usable,
+    tolerance,
+  );
   const sourceViewMapping = usable.map((item) => {
     const direction = item.direction!;
     const axes = projectionPlaneAxes[direction];
-    const normalAxis =
-      direction === 'V' ? solidAxes.y : direction === 'H' ? solidAxes.z : solidAxes.x;
     return {
       direction,
       viewId: item.view.id,
       axes,
       entityIds: [...item.boundary, ...item.hidden, ...item.centers].map(({ entity }) => entity.id),
-      triangleIndices: solidMesh.faceSources.flatMap((source, i) =>
-        source.viewId === item.view.id || Math.abs(solidMesh.normals[i][normalAxis]) >= 0.7
-          ? [i]
-          : [],
-      ),
+      triangleIndices: topology.surfaces
+        .filter((s) => s.linkedByView[item.view.id])
+        .flatMap((s) => s.triangleIndices),
     };
   });
   const directions = sourceViewMapping.map(({ direction }) => direction).join('/');
@@ -216,6 +232,11 @@ function reconstructOrthographic(
       : '按三张正交投影封闭轮廓的公共体积推演。所得实体表示各投影共同约束的范围。';
   return {
     ...mesh,
+    ...topology,
+    auxiliaryPlanes: planes,
+    displayBounds: planes.length
+      ? bounds3([mesh.bounds.min, mesh.bounds.max, ...planes.flatMap((p) => p.corners)])
+      : mesh.bounds,
     kind: 'SOLID',
     sourceViewMapping,
     reconstructionMethod: verification

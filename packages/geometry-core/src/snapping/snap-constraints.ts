@@ -43,13 +43,16 @@ export const acceptsRay = (constraint: Constraint | DirectionConstraint, p: Vec2
 export function rayFrom(point: Vec2, snap: SnapCandidate): DirectionConstraint | undefined {
   if (coincides(snap.position, point)) return;
   const direction = unit(sub(snap.position, point));
-  const label = snap.guide
-    ? { parallel: '平行', perpendicular: '垂直', tangent: '相切' }[snap.guide.kind]
-    : Math.abs(direction.y) < SNAP_DIRECTION_EPSILON
-      ? '水平'
-      : Math.abs(direction.x) < SNAP_DIRECTION_EPSILON
-        ? '竖直'
-        : '轴向';
+  const label =
+    snap.label && snap.kind === 'AXIS_DIRECTION'
+      ? snap.label
+      : snap.guide
+        ? { parallel: '平行', perpendicular: '垂直', tangent: '相切' }[snap.guide.kind]
+        : Math.abs(direction.y) < SNAP_DIRECTION_EPSILON
+          ? '水平'
+          : Math.abs(direction.x) < SNAP_DIRECTION_EPSILON
+            ? '竖直'
+            : '轴向';
   return {
     track: { point, direction },
     ray: snap,
@@ -139,7 +142,9 @@ export function solveSnapConstraints(
       anchor: ray?.track.point,
       entityIds: target?.entity
         ? [target.entity.id]
-        : (alignment?.entityIds ?? directionSources ?? []),
+        : alignment && b && 'alignment' in b
+          ? [...new Set([...alignment.entityIds, ...b.alignment.entityIds])]
+          : (alignment?.entityIds ?? directionSources ?? []),
       reference: target?.ref,
       positionOnly: !target && !alignment,
       tracks: b ? [b.track, a.track] : [a.track],
