@@ -6,7 +6,8 @@ import {
   type LayerRole,
   type Vec2,
 } from '@tuheng/contracts';
-import { angleVector, dxfShapeBoundsPoints, type DxfShape } from './dxf-shapes';
+import { angleVector, type DxfShape } from './dxf-shapes';
+import { boxCenter, projectionLayout, shapeBox } from './dxf-layout';
 import { drawingViewAt, sheetDeltaToLocal, sheetToLocal, viewTransform } from '../sheet';
 import { angle, cross, distance, length, scale, sub } from '../vectors';
 
@@ -22,20 +23,7 @@ export interface DxfBatch {
   frameHint?: string;
 }
 
-function boundsCenter(shapes: readonly DxfShape[]): Vec2 {
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -Infinity,
-    maxY = -Infinity;
-  for (const shape of shapes)
-    for (const p of dxfShapeBoundsPoints(shape)) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    }
-  return { x: minX + (maxX - minX) / 2, y: minY + (maxY - minY) / 2 };
-}
+const boundsCenter = (shapes: readonly DxfShape[]) => boxCenter(shapeBox(shapes));
 
 export function materializeDxf(
   doc: GeometryDocument,
@@ -44,10 +32,21 @@ export function materializeDxf(
   centerDrawing: boolean,
   capacity: number,
   report: (type: string, message: string) => void,
+  hasAxis: boolean,
 ) {
-  const center = centerDrawing
-    ? boundsCenter(batches.flatMap((batch) => batch.shapes))
-    : { x: 0, y: 0 };
+  const frameHints = batches.some((batch) => batch.frameHint);
+  const allInOneFrame =
+    !frameHints &&
+    hasAxis &&
+    new Set(batches.map((b) => drawingViewAt(doc, scale(boundsCenter(b.shapes), unitScale))))
+      .size === 1;
+  const layout =
+    !frameHints && (!hasAxis || allInOneFrame)
+      ? projectionLayout(doc, batches, unitScale)
+      : undefined;
+  const center =
+    layout?.origin ??
+    (centerDrawing ? boundsCenter(batches.flatMap((batch) => batch.shapes)) : { x: 0, y: 0 });
   const sheet = (p: Vec2) => scale(sub(p, center), unitScale);
   const layers = new Map(doc.layers.map((layer) => [layer.role, layer.id]));
   const availableFrames = new Map(
@@ -69,7 +68,8 @@ export function materializeDxf(
   ];
   for (const batch of ordered) {
     const hint = !centerDrawing ? availableFrames.get(batch.frameHint ?? '') : undefined;
-    const viewId = hint ?? drawingViewAt(doc, sheet(boundsCenter(batch.shapes)));
+    const viewId =
+      hint ?? layout?.frames.get(batch) ?? drawingViewAt(doc, sheet(boundsCenter(batch.shapes)));
     const { xAxis, yAxis } = viewTransform(doc, viewId);
     const mirror = cross(xAxis, yAxis) < 0 ? -1 : 1;
     const { layerRole, ...style } = batch.style;

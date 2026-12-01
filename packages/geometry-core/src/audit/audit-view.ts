@@ -1,13 +1,11 @@
 /* 单视图先按线型收集边界，再检查闭合、重叠和虚线范围。标记统一回到视图局部坐标。 */
 import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import {
-  CONTOUR_JOIN_MM,
   CONTOUR_SEGMENT_LIMIT,
   contourLineRole,
   containsContourPoint,
   extractDrawingContours,
   isContourEntity,
-  sampleContour,
   type ContourPath,
   type DrawingContour,
 } from './drawing-contours';
@@ -18,6 +16,8 @@ import {
   type ProjectionDirection,
 } from '../projection-coordinates';
 import type { AuditCategory, DrawingAuditCheck, DrawingAuditMarker } from './audit-report';
+
+import { sampleContourPaths } from './contour-sampling';
 
 type Bounds2 = { min: Vec2; max: Vec2 };
 export type AuditedDrawingView = {
@@ -69,8 +69,17 @@ export function inspectView(
   const invalidPatterns: string[] = [];
   const nonFinite = [];
   let sampleCount = 0;
-  for (const entity of doc.entities) {
-    if (entity.viewId !== view.id || entity.scope === 'SHEET' || !isContourEntity(entity)) continue;
+  const entities = doc.entities.filter(
+    (e) => e.viewId === view.id && e.scope !== 'SHEET' && isContourEntity(e),
+  );
+  const ink = entities.filter((e) => ['VISIBLE', 'HIDDEN'].includes(contourLineRole(e)));
+  const centerlines = entities.filter((e) => contourLineRole(e) === 'CENTER');
+  const paths = [
+    ...sampleContourPaths(doc, ink, tolerance),
+    ...sampleContourPaths(doc, centerlines, tolerance),
+  ];
+  for (const sampled of paths) {
+    const { entity } = sampled;
     const semanticRole = contourLineRole(entity);
     const pattern = entity.appearance?.pattern;
     if (
@@ -89,10 +98,14 @@ export function inspectView(
             entity.anchor,
             { x: entity.anchor.x + entity.direction.x, y: entity.anchor.y + entity.direction.y },
           ]
-        : sampleContour(doc, entity);
+        : sampled.points;
     sampleCount += points.length;
     if (sampleCount > CONTOUR_SEGMENT_LIMIT * 2) throw Error('图元采样点过多，已达到审核计算上限');
-    const path = { entity, points: points.map(position) };
+    const path = {
+      entity,
+      points: points.map(position),
+      keyPoints: sampled.keyPoints.map(position),
+    };
     if (semanticRole === 'CENTER') result.centers.push(path);
     else if (semanticRole === 'HIDDEN') result.hidden.push(path);
     else result.boundary.push(path);
@@ -164,7 +177,7 @@ export function inspectView(
     !contours.length || problems.some((problem) => !isInternalEnd(problem)) ? 'ERROR' : 'PASS',
     '闭合轮廓',
     contours.length
-      ? `识别 ${contours.filter((contour) => !contour.hole).length} 个外环、${contours.filter((contour) => contour.hole).length} 个内环。端点合并阈值 ${CONTOUR_JOIN_MM} mm。`
+      ? `识别 ${contours.filter((contour) => !contour.hole).length} 个外环、${contours.filter((contour) => contour.hole).length} 个内环。端点合并阈值 ${tolerance} mm。`
       : '找不到可用的闭合区域，请检查边界和端点。',
     result.boundary.map(({ entity }) => entity.id),
   );

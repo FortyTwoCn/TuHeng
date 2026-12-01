@@ -44,12 +44,31 @@ export function inspectDrawing(doc: GeometryDocument): {
         return { view, direction, contours: [], boundary: [], hidden: [], centers: [] };
       }
     });
+  const active = views.filter((v) => v.boundary.length);
+  const linear =
+    (!views.some((v) => v.hidden.length) || views.every((v) => !v.contours.length)) &&
+    views.every((v) =>
+      [...v.boundary, ...v.hidden].every(
+        (p) => p.entity.kind === 'segment' || p.entity.kind === 'polyline',
+      ),
+    ) &&
+    !checks.some(
+      (c) => c.category === 'OVERLAP' || c.id.endsWith('-complexity') || c.id.endsWith('-infinite'),
+    );
+  // Require a uniquely supported three-edge cycle before interpreting closed
+  // triangular projections as a plane. Ambiguous silhouettes stay in solid mode.
+  const triangles =
+    linear &&
+    active.length >= 2 &&
+    active.every(
+      (v) =>
+        (v.contours.length === 1 && v.contours[0].edges.length === 3) || v.boundary.length === 1,
+    );
   const spatial = analyzeSpatialProjections(
     doc,
     views.map(({ view }) => view),
-    views.some(
-      ({ contours, boundary, hasOpenEnds }) => hasOpenEnds || (!contours.length && boundary.length),
-    ),
+    linear && views.filter((v) => v.contours.length && !v.hasOpenEnds).length < 2,
+    triangles,
   );
   if (spatial) {
     return {

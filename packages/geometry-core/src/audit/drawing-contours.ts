@@ -1,11 +1,11 @@
 /* 正投影轮廓先拆分相交边，再沿半边追踪闭环。实线、虚线和辅助线各保留原始线型。 */
-import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
-import { spanPoints } from '../cad/cad-faces';
+import type { GeometryEntity, Vec2 } from '@tuheng/contracts';
+import { CONTOUR_SEGMENT_LIMIT, type ContourPath } from './contour-sampling';
+export { CONTOUR_SEGMENT_LIMIT } from './contour-sampling';
+export type { ContourPath } from './contour-sampling';
 import { cross, distance, dot, sub } from '../vectors';
-import { boundaryShape } from '../primitives/parametric-geometry';
 
 export const CONTOUR_JOIN_MM = 0.00002;
-export const CONTOUR_SEGMENT_LIMIT = 6000;
 const epsilon = 1e-9;
 
 export type ContourEdge = { from: Vec2; to: Vec2; entityId: string };
@@ -16,7 +16,6 @@ export type ContourProblem = {
   detail: string;
   openEnds?: true;
 };
-export type ContourPath = { entity: GeometryEntity; points: Vec2[] };
 
 export function isContourEntity(entity: GeometryEntity) {
   return ['segment', 'line', 'circle', 'arc', 'ellipse', 'curve', 'polyline'].includes(entity.kind);
@@ -28,38 +27,6 @@ export function contourLineRole(entity: GeometryEntity) {
   if (entity.lineStyle === 'CONSTRUCTION' || pattern === 'GUIDE' || pattern === 'PHANTOM')
     return 'GUIDE';
   return entity.lineStyle.endsWith('_HIDDEN') ? 'HIDDEN' : 'VISIBLE';
-}
-
-export function sampleContour(doc: GeometryDocument, entity: GeometryEntity): Vec2[] {
-  if (entity.kind === 'polyline') return entity.points;
-  if (entity.kind === 'line') return [];
-  const shape = boundaryShape(doc, entity);
-  if (!shape) return [];
-  if (shape.kind === 'line') return spanPoints(shape, 0, 1);
-  // Include conic extrema and spline joins so projections preserve their actual extents.
-  const [start, end] = entity.kind === 'curve' ? (entity.parameterRange ?? [0, 1]) : [0, 1];
-  const cuts = [start, end];
-  if (shape.conic) {
-    const { a, b, angle, sweep, start: initial } = shape.conic;
-    const radians = (angle * Math.PI) / 180;
-    const extrema = [
-      Math.atan2(-b * Math.sin(radians), a * Math.cos(radians)),
-      Math.atan2(b * Math.cos(radians), a * Math.sin(radians)),
-    ];
-    for (const theta of extrema)
-      for (let i = -4; i <= 4; i++)
-        cuts.push(((theta * 180) / Math.PI + 180 * i - initial) / sweep);
-    const count = Math.ceil(Math.abs(sweep) / 11.25);
-    for (let i = 1; i < count; i++) cuts.push(i / count);
-  } else {
-    for (const piece of shape.pieces)
-      cuts.push(piece.parameter(piece.lo), piece.parameter(piece.hi));
-  }
-  const knots = cuts
-    .filter((t) => t >= start && t <= end)
-    .sort((a, b) => a - b)
-    .filter((t, i, list) => !i || t - list[i - 1] > epsilon);
-  return knots.slice(1).flatMap((t, i) => spanPoints(shape, knots[i], t).slice(i ? 1 : 0));
 }
 
 export function containsContourPoint(edges: readonly ContourEdge[], { x, y }: Vec2) {
@@ -309,7 +276,7 @@ export function extractDrawingContours(paths: readonly ContourPath[], tolerance:
       entityIds: [...new Set(ends.map(({ entityId }) => entityId))],
       points: ends.slice(0, 24).map(({ position }) => position),
       detail:
-        gap <= tolerance
+        gap <= Math.max(1, tolerance * 2)
           ? `发现 ${ends.length} 个悬空端点，最小断口 ${gap.toFixed(4)} mm`
           : `发现 ${ends.length} 个悬空端点，请将轮廓端点闭合`,
     });

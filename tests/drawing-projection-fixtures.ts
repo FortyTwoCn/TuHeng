@@ -78,6 +78,21 @@ export function boxDrawing(type: 'THREE_VIEW' | 'VHW_PROJECTION' | 'VH_PROJECTIO
   return GeometryDocument.parse(doc);
 }
 
+export function unjoinedBox(gap = 1) {
+  const doc = boxDrawing();
+  const start = doc.entities.find((e) => e.kind === 'point' && e.id === 'front-p0');
+  const last = doc.entities.find((e) => e.kind === 'segment' && e.id === 'front-4');
+  if (start?.kind !== 'point' || last?.kind !== 'segment') throw Error('矩形夹具缺少端点');
+  const loose = {
+    ...start,
+    id: 'loose-corner',
+    position: { ...start.position, y: start.position.y + gap },
+  };
+  doc.entities.push(loose);
+  last.endPoint = loose.id;
+  return { doc, last, loose, start };
+}
+
 export function offsetStepDrawing() {
   const doc = createDocument('THREE_VIEW');
   outline(doc, 0, 'front', [

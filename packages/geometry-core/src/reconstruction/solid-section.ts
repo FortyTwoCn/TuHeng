@@ -79,9 +79,11 @@ export function cylindricalCuts(plans: Plan[], tolerance: number): Bore[] {
       if (path.entity.kind !== 'circle' && path.entity.kind !== 'ellipse') continue;
       // Tangencies have meaning for an interior loop, not the outer wall of a cylinder.
       if (
-        view.contours.some(
+        !view.contours.some(
           (contour) =>
-            !contour.hole && contour.edges.some(({ entityId }) => entityId === path.entity.id),
+            !contour.hole &&
+            !contour.edges.some(({ entityId }) => entityId === path.entity.id) &&
+            containsContourPoint(contour.edges, path.points[0]),
         )
       )
         continue;
@@ -109,16 +111,26 @@ export function cylindricalCuts(plans: Plan[], tolerance: number): Bore[] {
       if (!spans.length) continue;
       const boundary = pathEdges([path]);
       for (const [lo, hi] of spans[0]) {
-        if (
-          spans
-            .slice(1)
-            .every((other) =>
-              other.some(
-                ([a, b]) => Math.abs(a - lo) <= tolerance && Math.abs(b - hi) <= tolerance,
-              ),
-            )
-        )
-          bores.push({ boundary, depth: [lo, hi], direction });
+        // Tangents from two directions can terminate at different depths on a
+        // curved exit wall. A common mouth and overlapping wall spans locate the cut.
+        const matches = spans
+          .slice(1)
+          .map((other) =>
+            other.find(
+              ([a, b]) =>
+                Math.min(b, hi) > Math.max(a, lo) &&
+                (Math.abs(a - lo) <= tolerance || Math.abs(b - hi) <= tolerance),
+            ),
+          );
+        if (matches.every((range) => range !== undefined))
+          bores.push({
+            boundary,
+            depth: [
+              Math.min(lo, ...matches.map((r) => r![0])),
+              Math.max(hi, ...matches.map((r) => r![1])),
+            ],
+            direction,
+          });
       }
     }
   }

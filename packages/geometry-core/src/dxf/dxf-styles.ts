@@ -141,7 +141,7 @@ export function readDxfStyles(tables: DxfTags) {
     tags: DxfTags,
     metadata: DxfTags,
     layerName: string,
-    role: 'teacher' | 'student',
+    role: 'teacher' | 'student' | 'drawing',
     polylineWidth: number,
     block?: { tags: DxfTags; layer: string },
   ) => {
@@ -153,16 +153,32 @@ export function readDxfStyles(tables: DxfTags) {
       declaredType === 'BYBLOCK' &&
       (inheritedType(dxfName(block.tags, 6)) ?? dxfName(blockLayer, 6));
     const name = inheritedType(declaredType) || blockType || dxfName(layer, 6) || 'CONTINUOUS';
-    const pattern = patternFor(name);
+    const semanticPattern: Pattern | undefined = /点划|中心/.test(layerName)
+      ? 'CENTER'
+      : /虚线/.test(layerName)
+        ? 'DASHED'
+        : /实线/.test(layerName)
+          ? 'SOLID'
+          : undefined;
+    const pattern =
+      (inheritedType(declaredType) && patternFor(name)) || semanticPattern || patternFor(name);
     const construction = /CONSTRUCTION|REFERENCE|GUIDE|AUXILIARY|辅助|参考/.test(layerName);
     const layerRole =
-      role === 'teacher' ? 'PROBLEM_STEM' : construction ? 'CONSTRUCTION' : 'STUDENT_ANSWER';
+      role !== 'student' && /原题|题干/.test(layerName)
+        ? 'PROBLEM_STEM'
+        : /答案|作答/.test(layerName)
+          ? 'STUDENT_ANSWER'
+          : role === 'teacher'
+            ? 'PROBLEM_STEM'
+            : construction
+              ? 'CONSTRUCTION'
+              : 'STUDENT_ANSWER';
     const lineStyle: GeometryEntity['lineStyle'] =
-      role === 'teacher'
+      layerRole === 'PROBLEM_STEM'
         ? pattern === 'DASHED'
           ? 'PROBLEM_HIDDEN'
           : 'PROBLEM_VISIBLE'
-        : construction
+        : layerRole === 'CONSTRUCTION'
           ? 'CONSTRUCTION'
           : pattern === 'DASHED'
             ? 'ANSWER_HIDDEN'
@@ -181,8 +197,9 @@ export function readDxfStyles(tables: DxfTags) {
         ? storedWidth
         : weight > 0
           ? weight / 100
-          : polylineWidth;
-    const widthMm = sourceWidth > 0 ? Math.min(5, Math.max(0.05, sourceWidth)) : undefined;
+          : polylineWidth || (/细实线/.test(layerName) ? 0.25 : undefined);
+    const widthMm =
+      sourceWidth && sourceWidth > 0 ? Math.min(5, Math.max(0.05, sourceWidth)) : undefined;
     const inheritedColor =
       block && dxfNumber(tags, 62, 256) === 0
         ? (asColor(block.tags) ?? asColor(blockLayer))

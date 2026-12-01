@@ -13,10 +13,12 @@ import {
   sharedFacetArea,
   viewAxes3,
   type Cell,
+  type ConvexCell,
+  type Facet,
   type CutPlane,
   type PlaneSource,
 } from './solid-cell-geometry';
-import { axes3, unit3, type SolidPoint } from './spatial-math';
+import { axes3, unit3, type AxisIndex, type SolidPoint } from './spatial-math';
 import { makePlan, cylindricalCuts, type Plan, type Interval, type Bore } from './solid-section';
 
 const boxLimit = 16000;
@@ -45,13 +47,21 @@ function sourceIsCurved(path?: ContourPath) {
   return path && ['arc', 'circle', 'ellipse', 'curve'].includes(path.entity.kind);
 }
 
-function partitionPlanes(plans: Plan[]) {
+type ProfileDepths = { axis: AxisIndex; values: number[] };
+function partitionPlanes(plans: Plan[], bores: Bore[], profileDepths?: ProfileDepths) {
   const registry = planeRegistry();
   const { min, max } = clipBounds(plans);
   const knots = axes3.map((axis) => [min[axis], max[axis]]);
+  if (profileDepths) knots[profileDepths.axis].push(...profileDepths.values);
+  for (const bore of bores) knots[viewAxes3[bore.direction][2]].push(...bore.depth);
   const sloping: { plane: CutPlane; u: number; v: number; uSpan: Interval; vSpan: Interval }[] = [];
   for (const plan of plans) {
     const [u, v] = viewAxes3[plan.direction];
+    for (const path of [...plan.view.boundary, ...plan.view.hidden])
+      for (const p of path.keyPoints) {
+        knots[u].push(p.x);
+        knots[v].push(p.y);
+      }
     for (const { from, to, entityIds } of plan.subdivision.edges) {
       const du = to.x - from.x,
         dv = to.y - from.y;
@@ -71,10 +81,7 @@ function partitionPlanes(plans: Plan[]) {
         curved: !!sourceIsCurved(plan.source(entityId)),
       }));
       const plane = registry(n, n[u] * point[u] + n[v] * point[v], sources);
-      knots[u].push(from.x, to.x);
-      if (plane.axis !== undefined) {
-        knots[v].push(from.y, to.y);
-      } else {
+      if (plane.axis === undefined) {
         sloping.push({
           plane,
           u,
@@ -96,7 +103,7 @@ function partitionPlanes(plans: Plan[]) {
       return registry(normal, offset);
     }),
   );
-  return { grid, gridPlanes, sloping };
+  return { grid, gridPlanes, sloping, registry };
 }
 
 function slabIndex(knots: number[], coordinate: number) {
@@ -111,10 +118,15 @@ function slabIndex(knots: number[], coordinate: number) {
   return lo;
 }
 
-export function partitionSolid(views: AuditedDrawingView[], tolerance: number) {
+export function partitionSolid(
+  views: AuditedDrawingView[],
+  tolerance: number,
+  knownBores?: Bore[],
+  profileDepths?: ProfileDepths,
+) {
   const plans = views.map(makePlan);
-  const bores = cylindricalCuts(plans, tolerance);
-  const { grid, gridPlanes, sloping } = partitionPlanes(plans);
+  const bores = knownBores ?? cylindricalCuts(plans, tolerance);
+  const { grid, gridPlanes, sloping, registry } = partitionPlanes(plans, bores, profileDepths);
   const size = grid.map((values) => values.length - 1);
   if (size.some((n) => n < 1)) throw Error('投影正交交集为空或退化为零体积。');
   if (size.reduce((a, b) => a * b, 1) > boxLimit) throw Error(CELL_COMPUTATION_LIMIT);
@@ -150,19 +162,44 @@ export function partitionSolid(views: AuditedDrawingView[], tolerance: number) {
           planes[box[i] + 1],
         ]);
         let pieces = [boxCell(faces)];
-        const relevant = new Set(
-          axes3.flatMap((axis) =>
-            cutsBySlab[axis][box[axis]].flatMap(({ plane, v, vSpan }) =>
+        for (const axis of axes3) {
+          const cuts = cutsBySlab[axis][box[axis]].filter(
+            ({ v, vSpan }) =>
               vSpan[0] < grid[v][box[v] + 1] - CELL_EPSILON &&
-              vSpan[1] > grid[v][box[v]] + CELL_EPSILON
-                ? [plane]
-                : [],
-            ),
-          ),
-        );
-        for (const plane of relevant) {
-          pieces = pieces.flatMap((cell) => cutCell(cell, plane));
-          if (pieces.length > 96) throw Error(CELL_COMPUTATION_LIMIT);
+              vSpan[1] > grid[v][box[v]] + CELL_EPSILON,
+          );
+          if (!cuts.length) continue;
+          const lo = grid[axis][box[axis]],
+            hi = grid[axis][box[axis] + 1];
+          const stops = uniqueSorted(
+            cuts
+              .flatMap((c) => c.uSpan)
+              .filter((s) => s > lo + CELL_EPSILON && s < hi - CELL_EPSILON),
+          );
+          const normal: SolidPoint = [0, 0, 0];
+          normal[axis] = 1;
+          // Each chord sweeps only over its own parameter interval in this box.
+          // Splitting all tangent planes over the whole box creates spurious wedges.
+          function clip(local: ConvexCell[], begin: number, end: number): ConvexCell[] {
+            if (!local.length) return [];
+            if (begin === end) {
+              const mid = ((stops[begin - 1] ?? lo) + (stops[end] ?? hi)) / 2;
+              for (const { plane, uSpan } of cuts)
+                if (mid > uSpan[0] && mid < uSpan[1])
+                  local = local.flatMap((cell) => cutCell(cell, plane));
+              return local;
+            }
+            const i = (begin + end) >>> 1,
+              plane = registry(normal, stops[i]);
+            const left: ConvexCell[] = [],
+              right: ConvexCell[] = [];
+            for (const cell of local)
+              for (const p of cutCell(cell, plane))
+                (p.sample[axis] < stops[i] ? left : right).push(p);
+            return [...clip(left, begin, i), ...clip(right, i + 1, end)];
+          }
+          pieces = clip(pieces, 0, stops.length);
+          if (pieces.length > cellLimit) throw Error(CELL_COMPUTATION_LIMIT);
         }
         const retained = pieces.flatMap(({ sample, facets }): Cell[] => {
           if (
@@ -181,6 +218,17 @@ export function partitionSolid(views: AuditedDrawingView[], tolerance: number) {
         if (retained.length) boxes[index(box)] = retained;
       }
   if (!cells.length) throw Error('投影正交交集为空或退化为零体积。');
+  const neighbors = (cell: Cell, facet: Facet) => {
+    const { axis } = facet.plane;
+    if (
+      axis === undefined ||
+      gridPlanes[axis][cell.box[axis] + (facet.side > 0 ? 1 : 0)] !== facet.plane
+    )
+      return at(cell.box);
+    const box = [...cell.box] as SolidPoint;
+    box[axis] += facet.side;
+    return at(box);
+  };
   // Joins across support planes introduced solely for numerical subdivision have one
   // occupancy state: drawn feature planes are the possible material interfaces.
   const parents = cells.map(({ id }) => id);
@@ -196,14 +244,12 @@ export function partitionSolid(views: AuditedDrawingView[], tolerance: number) {
     for (const facet of cell.facets) {
       const { axis, sources } = facet.plane;
       if (axis === undefined || facet.side < 0 || sources.length) continue;
-      const box = [...cell.box] as SolidPoint;
-      box[axis]++;
-      for (const adjacent of at(box)) {
+      for (const adjacent of neighbors(cell, facet)) {
         const other = root(adjacent.id),
           own = root(cell.id);
         if (
           own !== other &&
-          adjacent.facets.some((face) => face.plane === facet.plane) &&
+          adjacent.facets.some((face) => face.side === -facet.side && face.plane === facet.plane) &&
           sharedFacetArea(facet, adjacent) > CELL_EPSILON
         )
           parents[other] = own;
@@ -257,6 +303,8 @@ export function partitionSolid(views: AuditedDrawingView[], tolerance: number) {
     cells,
     plans,
     at,
+    neighbors,
+    boxes: size.reduce((a, b) => a * b, 1),
     ray,
     touching,
     bores,

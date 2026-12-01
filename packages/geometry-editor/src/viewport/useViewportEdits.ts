@@ -89,7 +89,7 @@ export function useViewportEdits(
     const raw = sheetToLocal(base, entity.viewId, p);
     const result = solveDraftingSnap(base, entity.viewId, raw, scale, {
       ...draftingSnapControls(props, threshold, paused),
-      exclude: pointId ? movingIds(base, [entity.id, pointId]) : [entity.id],
+      exclude: pointId ? [...movingIds(base, [pointId]), entity.id] : [entity.id],
       origins,
       ortho: props.ortho,
       trackingBases: props.tracking ? tracked : undefined,

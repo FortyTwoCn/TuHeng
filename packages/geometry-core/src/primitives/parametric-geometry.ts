@@ -33,6 +33,19 @@ export interface Conic {
   start: number;
   sweep: number;
 }
+export function conicExtrema(c: Conic) {
+  const r = c.angle * RADIANS_PER_DEGREE;
+  const parameters: number[] = [];
+  for (const theta of [
+    Math.atan2(-c.b * Math.sin(r), c.a * Math.cos(r)),
+    Math.atan2(c.b * Math.cos(r), c.a * Math.sin(r)),
+  ])
+    for (let i = -4; i <= 4; i++) {
+      const t = (theta / RADIANS_PER_DEGREE + i * 180 - c.start) / c.sweep;
+      if (t > 0 && t < 1) parameters.push(t);
+    }
+  return parameters;
+}
 export type BoundaryShape =
   | { kind: 'line'; line: LineGeometry }
   | { kind: 'parametric'; pieces: CurvePiece[]; conic?: Conic; closed: boolean };

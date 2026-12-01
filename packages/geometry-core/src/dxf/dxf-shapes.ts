@@ -8,7 +8,8 @@ import {
   UnsupportedDxfEntity,
   type DxfTags,
 } from './dxf-format';
-import { add, angle, distance, scale, sub } from '../vectors';
+import { add, angle, cross, distance, scale, sub } from '../vectors';
+import { conicExtrema, conicPoint } from '../primitives/parametric-geometry';
 
 export type DxfShape =
   | { kind: 'point'; position: Vec2; name?: string; labelVisible?: boolean }
@@ -33,6 +34,7 @@ export function ccwSweep(start: number, end: number, turn = 360) {
 }
 
 function positiveRadius(radius: number) {
+  if (radius === 0) throw new UnsupportedDxfEntity('已忽略零半径退化圆或圆弧');
   if (radius <= 0) throw Error('DXF 曲线半径必须大于零');
   return radius;
 }
@@ -78,7 +80,9 @@ export function dxfEllipseFromParameters(
   reversed = false,
 ): DxfShape {
   const sweep = ccwSweep(start, end, 2 * Math.PI) * dxfDegrees;
-  if (ratio <= 0 || ratio > 1 || !Math.hypot(major.x, major.y)) throw Error('DXF 椭圆轴无效');
+  if (ratio === 0 || !Math.hypot(major.x, major.y))
+    throw new UnsupportedDxfEntity('已忽略零半径退化椭圆');
+  if (ratio < 0 || ratio > 1) throw Error('DXF 椭圆轴无效');
   if (sweep <= 0.001) throw new UnsupportedDxfEntity('椭圆扫角过小');
   return {
     kind: 'ellipse',
@@ -138,12 +142,47 @@ export function dxfShapeBoundsPoints(shape: DxfShape): Vec2[] {
     case 'circle':
     case 'arc':
     case 'ellipse': {
-      const radius =
-        shape.kind === 'ellipse' ? Math.hypot(shape.major.x, shape.major.y) : shape.radius;
-      return [
-        add(shape.center, { x: -radius, y: -radius }),
-        add(shape.center, { x: radius, y: radius }),
-      ];
+      const a = shape.kind === 'ellipse' ? Math.hypot(shape.major.x, shape.major.y) : shape.radius;
+      const conic = {
+        center: shape.center,
+        a,
+        b: shape.kind === 'ellipse' ? a * shape.ratio : a,
+        angle: shape.kind === 'ellipse' ? angle(shape.major) : 0,
+        start: shape.kind === 'circle' ? 0 : shape.startAngle,
+        sweep: shape.kind === 'circle' ? 360 : shape.sweep,
+      };
+      return [0, ...conicExtrema(conic), 1].map((t) => conicPoint(conic, t));
     }
   }
+}
+
+/** Degeneracy is measured after block transforms, in physical millimetres. */
+export function validDxfShape(shape: DxfShape, unitScale: number): DxfShape | undefined {
+  const minimum = 1e-4 / unitScale;
+  if (shape.kind === 'segment' && distance(shape.start, shape.end) < minimum) return;
+  if ((shape.kind === 'circle' || shape.kind === 'arc') && shape.radius < minimum) return;
+  if (shape.kind === 'arc' && (shape.radius * Math.abs(shape.sweep)) / dxfDegrees < minimum) return;
+  if (shape.kind === 'ellipse' && Math.hypot(shape.major.x, shape.major.y) * shape.ratio < minimum)
+    return;
+  if (shape.kind === 'curve' && !shape.points.some((p) => distance(p, shape.points[0]) >= minimum))
+    return;
+  if (shape.kind === 'polyline') {
+    const points: Vec2[] = [];
+    for (const p of shape.points)
+      if (!points.length || distance(points.at(-1)!, p) >= minimum) points.push(p);
+    if (shape.closed && points.length && distance(points[0], points.at(-1)!) < minimum)
+      points.pop();
+    if (points.length < (shape.closed ? 3 : 2)) return;
+    if (shape.closed) {
+      const chord = sub(points[1], points[0]);
+      if (
+        points.every(
+          (p) => Math.abs(cross(chord, sub(p, points[0]))) < minimum * Math.hypot(chord.x, chord.y),
+        )
+      )
+        return;
+    }
+    return { ...shape, points };
+  }
+  return shape;
 }

@@ -71,7 +71,11 @@ export function finishDraftingGesture(
         setPickedGrip(undefined);
         setState('idle');
         const next =
-          g.candidate?.composite && g.snapSource
+          g.candidate &&
+          g.snapSource &&
+          (g.candidate.composite ||
+            g.candidate.kind === 'COINCIDENT' ||
+            g.candidate.kind === 'ENDPOINT')
             ? confirmSnap(g.base, g.next, g.candidate, g.snapSource, role)
             : g.next;
         accept(next);

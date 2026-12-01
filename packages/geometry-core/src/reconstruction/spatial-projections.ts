@@ -3,28 +3,28 @@ import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { cross, distance, sub } from '../vectors';
 import {
   directionOf,
-  toProjectionPlane,
+  orthographic,
   type DrawingView,
   type ProjectionDirection,
 } from '../projection-coordinates';
 import { localToSheet } from '../sheet';
-import type { SolidPoint } from './spatial-math';
 
-export type SpatialRole = 'PROBLEM' | 'ANSWER' | 'CONSTRUCTION';
-export type ProjectionSource = { viewId: string; entityId: string };
-export type SpatialProjection = ProjectionSource & {
-  direction: ProjectionDirection;
-  position: Vec2;
-  projected: Vec2;
-};
-export type SpatialPoint = {
-  id: string;
-  name: string;
-  position: SolidPoint;
-  role: SpatialRole;
-  projections: SpatialProjection[];
-};
-type ProjectedPoint = SpatialProjection & { name?: string; primed: boolean; role: SpatialRole };
+import {
+  pointName,
+  projectionWire,
+  type ProjectedPoint,
+  type SpatialProjection,
+  type SpatialPoint,
+} from './spatial-wire';
+import { matchProjectionNodes, spatialSegments } from './spatial-matching';
+export {
+  type SpatialPoint,
+  spatialRole,
+  type SpatialRole,
+  type ProjectionSource,
+  type SpatialProjection,
+} from './spatial-wire';
+
 type Issue = {
   axis?: 'x' | 'y' | 'z';
   detail: string;
@@ -32,30 +32,11 @@ type Issue = {
 };
 export type SpatialProjectionAnalysis = {
   points: SpatialPoint[];
+  segments: ReturnType<typeof spatialSegments>['segments'];
   issues: Issue[];
   unmatched: SpatialProjection[];
   views: { direction: ProjectionDirection; view: DrawingView }[];
 };
-type PointEntity = Extract<GeometryEntity, { kind: 'point' }>;
-
-export function spatialRole(doc: GeometryDocument, entity: GeometryEntity): SpatialRole {
-  const role = doc.layers.find(({ id }) => id === entity.layerId)?.role;
-  if (role === 'CONSTRUCTION' || entity.lineStyle === 'CONSTRUCTION') return 'CONSTRUCTION';
-  return role === 'PROBLEM_STEM' ? 'PROBLEM' : 'ANSWER';
-}
-
-function pointName(point: PointEntity, direction: ProjectionDirection) {
-  for (const text of [point.name, ...('aliases' in point ? (point.aliases ?? []) : [])]) {
-    const normalized = text.trim().normalize('NFKC').replace(/[’′]/g, "'");
-    const match = /^([a-z][a-z0-9]*|\d+)('{0,2})$/i.exec(normalized);
-    if (!match) continue;
-    const marks = match[2].length;
-    if (marks && (direction === 'H' || marks !== (direction === 'V' ? 1 : 2))) continue;
-    return { name: match[1].toUpperCase(), primed: !!marks };
-  }
-  return { primed: false };
-}
-
 function projectionGuides(
   doc: GeometryDocument,
   entities: ReadonlyMap<string, GeometryEntity>,
@@ -116,40 +97,25 @@ export function analyzeSpatialProjections(
   doc: GeometryDocument,
   baseViews: DrawingView[],
   openDrawing: boolean,
+  triangleDrawing = false,
 ): SpatialProjectionAnalysis | undefined {
-  if (doc.editorType !== 'VH_PROJECTION' && doc.editorType !== 'VHW_PROJECTION') return;
+  if (!orthographic(doc)) return;
   const views = baseViews.flatMap((view) => {
     const direction = directionOf(view);
     return direction ? [{ direction, view }] : [];
   });
-  const byId = new Map(views.map((entry) => [entry.view.id, entry]));
-  const entities = new Map(doc.entities.map((entity) => [entity.id, entity]));
-  const endpoints = new Set(
-    doc.entities.flatMap((entity) =>
-      entity.kind === 'segment' &&
-      entity.lineStyle !== 'CONSTRUCTION' &&
-      entity.appearance?.pattern !== 'CENTER'
-        ? [entity.startPoint, entity.endPoint]
-        : [],
-    ),
-  );
-  const projected: ProjectedPoint[] = [];
-  for (const entity of doc.entities) {
-    if (entity.kind !== 'point' || entity.scope === 'SHEET') continue;
-    const entry = byId.get(entity.viewId);
-    if (!entry) continue;
-    const name = pointName(entity, entry.direction);
-    if (!name.name && !endpoints.has(entity.id)) continue;
-    projected.push({
-      ...name,
-      direction: entry.direction,
-      viewId: entry.view.id,
-      entityId: entity.id,
-      position: entity.position,
-      projected: toProjectionPlane(entry.view, entry.direction, entity.position),
-      role: spatialRole(doc, entity),
-    });
+  if (!openDrawing && !triangleDrawing && !doc.projectionGroups.some((g) => g.kind === 'POINT')) {
+    const directions = new Map(views.map(({ direction, view }) => [view.id, direction]));
+    if (
+      !doc.entities.some((e) => {
+        const direction = directions.get(e.viewId);
+        return direction && e.kind === 'point' && pointName(e, direction).primed;
+      })
+    )
+      return;
   }
+  const entities = new Map(doc.entities.map((e) => [e.id, e]));
+  const { nodes: projected, wires, keys } = projectionWire(doc, views);
   const named = new Map<string, ProjectedPoint[]>();
   for (const point of projected) {
     if (!point.name) continue;
@@ -160,7 +126,7 @@ export function analyzeSpatialProjections(
   const groupPairs = new Set<string>();
   for (const group of doc.projectionGroups) {
     if (group.kind !== 'POINT') continue;
-    const byView = group.entityIds.map((id) => projected.find(({ entityId }) => id === entityId));
+    const byView = group.entityIds.map((id) => projected.find((p) => p.nodeId === keys.get(id)));
     const front = byView.find((point) => point?.direction === 'V');
     const top = byView.find((point) => point?.direction === 'H');
     if (front && top) groupPairs.add(JSON.stringify([front.entityId, top.entityId]));
@@ -171,7 +137,13 @@ export function analyzeSpatialProjections(
       group.some(({ direction }) => direction === 'H'),
   );
   const hasExplicitNames = namedPairs.some((group) => group.some(({ primed }) => primed));
-  if (!hasExplicitNames && !groupPairs.size && !openDrawing) return;
+  const explicit = hasExplicitNames || groupPairs.size > 0;
+  if (
+    !explicit &&
+    (!(openDrawing || triangleDrawing) ||
+      !['V', 'H'].every((d) => projected.some((p) => p.direction === d)))
+  )
+    return;
   const tolerance = doc.settings.tolerance;
   const issues: Issue[] = [];
   const points: SpatialPoint[] = [];
@@ -179,36 +151,36 @@ export function analyzeSpatialProjections(
   const close = (a: number, b: number) => Math.abs(a - b) <= tolerance;
   const left = projected.filter(({ direction }) => direction === 'W');
   const push = (a: ProjectedPoint, b: ProjectedPoint, name = '', w?: ProjectedPoint) => {
-    used.add(a.entityId);
-    used.add(b.entityId);
-    if (w) used.add(w.entityId);
+    used.add(a.nodeId);
+    used.add(b.nodeId);
+    if (w) used.add(w.nodeId);
     const x = a.projected.x,
       y = b.projected.y,
       z = a.projected.y;
     if (!close(x, b.projected.x))
       issues.push({
         axis: 'x',
-        detail: `${name} 的 V/H 投影 X 坐标相差 ${Math.abs(x - b.projected.x).toFixed(3)} mm。`,
+        detail: `${name} 的 V 面与 H 面端点未长对正，X 偏差 ${Math.abs(x - b.projected.x).toFixed(3)} mm。`,
         points: [a, b],
       });
     if (w && !close(z, w.projected.y))
       issues.push({
         axis: 'z',
-        detail: `${name} 的 V/W 投影 Z 坐标相差 ${Math.abs(z - w.projected.y).toFixed(3)} mm。`,
+        detail: `${name} 的 V 面与 W 面端点未高平齐，Z 偏差 ${Math.abs(z - w.projected.y).toFixed(3)} mm。`,
         points: [a, w],
       });
     if (w && !close(y, w.projected.x))
       issues.push({
         axis: 'y',
-        detail: `${name} 的 H/W 投影 Y 坐标相差 ${Math.abs(y - w.projected.x).toFixed(3)} mm。`,
+        detail: `${name} 的 H 面与 W 面端点未宽相等，Y 偏差 ${Math.abs(y - w.projected.x).toFixed(3)} mm。`,
         points: [b, w],
       });
     const side = w
       ? [w]
       : left.filter((p) => !p.name && close(p.projected.x, y) && close(p.projected.y, z));
-    if (side.length === 1) used.add(side[0].entityId);
+    if (side.length === 1) used.add(side[0].nodeId);
     points.push({
-      id: a.entityId,
+      id: JSON.stringify([a.nodeId, b.nodeId]),
       name,
       position: [x, y, z],
       role:
@@ -235,41 +207,106 @@ export function analyzeSpatialProjections(
   }
 
   const guideRank = projectionGuides(doc, entities, groupPairs);
-  const front = projected.filter((p) => p.direction === 'V' && !used.has(p.entityId));
-  const top = projected.filter((p) => p.direction === 'H' && !used.has(p.entityId));
-  const candidates = front.flatMap((a) =>
-    top.flatMap((b) => {
-      if (a.name && b.name && a.name !== b.name) return [];
-      if (
-        !close(a.projected.x, b.projected.x) &&
-        !groupPairs.has(JSON.stringify([a.entityId, b.entityId]))
-      )
-        return [];
-      const rank = guideRank(a, b);
-      return [{ a, b, rank }];
-    }),
-  );
-  const best = (key: 'a' | 'b') => {
-    const results = new Map<string, { rank: number; count: number }>();
-    for (const item of candidates) {
-      const id = item[key].entityId,
-        current = results.get(id);
-      if (!current || item.rank > current.rank) results.set(id, { rank: item.rank, count: 1 });
-      else if (item.rank === current.rank) current.count++;
+  const front = projected.filter((p) => p.direction === 'V' && !used.has(p.nodeId));
+  const top = projected.filter((p) => p.direction === 'H' && !used.has(p.nodeId));
+  const availableSide = left.filter((p) => !used.has(p.nodeId));
+  for (const { a, b, w } of matchProjectionNodes(
+    front,
+    top,
+    availableSide,
+    wires,
+    tolerance,
+    guideRank,
+    (a, b) => groupPairs.has(JSON.stringify([a.entityId, b.entityId])),
+  ))
+    push(a, b, a.name ?? b.name, w);
+  const unmatched = projected.filter((p) => !used.has(p.nodeId));
+  if (!explicit) {
+    const nearest = (p: ProjectedPoint, others: ProjectedPoint[]) =>
+      others.reduce((a, b) =>
+        Math.abs(p.projected.x - a.projected.x) <= Math.abs(p.projected.x - b.projected.x) ? a : b,
+      );
+    for (const p of unmatched.filter((p) => p.direction !== 'W')) {
+      const other = nearest(
+        p,
+        projected.filter((q) => q.direction === (p.direction === 'V' ? 'H' : 'V')),
+      );
+      const gap = Math.abs(other.projected.x - p.projected.x);
+      if (gap > tolerance)
+        issues.push({
+          axis: 'x',
+          detail: `V 面与 H 面端点未长对正，X 偏差 ${gap.toFixed(3)} mm。`,
+          points: [p, other],
+        });
+      else
+        issues.push({
+          detail: '端点投影对应不唯一，请补充侧面投影、投影连线或同名点。',
+          points: [p, other],
+        });
     }
-    return results;
-  };
-  const ranksV = best('a'),
-    ranksH = best('b');
-  for (const { a, b, rank } of candidates) {
-    const v = ranksV.get(a.entityId)!,
-      h = ranksH.get(b.entityId)!;
-    if (v.count !== 1 || h.count !== 1 || rank !== v.rank || rank !== h.rank) continue;
-    const name = a.name ?? b.name;
-    const w = name && named.get(name)?.find((point) => point.direction === 'W');
-    push(a, b, name, w || undefined);
+    for (const w of unmatched.filter((p) => p.direction === 'W')) {
+      if (!points.length) break;
+      const nearest = points.reduce((a, b) =>
+        Math.hypot(a.position[1] - w.projected.x, a.position[2] - w.projected.y) <=
+        Math.hypot(b.position[1] - w.projected.x, b.position[2] - w.projected.y)
+          ? a
+          : b,
+      );
+      for (const [axis, delta, title, source] of [
+        [
+          'z',
+          Math.abs(nearest.position[2] - w.projected.y),
+          'V 面与 W 面端点未高平齐',
+          nearest.projections[0],
+        ],
+        [
+          'y',
+          Math.abs(nearest.position[1] - w.projected.x),
+          'H 面与 W 面端点未宽相等',
+          nearest.projections[1],
+        ],
+      ] as const)
+        if (delta > tolerance)
+          issues.push({
+            axis,
+            detail: `${title}，偏差 ${delta.toFixed(3)} mm。`,
+            points: [source, w],
+          });
+    }
   }
-  if (!points.length && !hasExplicitNames && !groupPairs.size) return;
-  const unmatched = projected.filter(({ entityId }) => !used.has(entityId));
-  return { points, issues, unmatched, views };
+  const names = new Set(projected.flatMap((p) => (p.name ? [p.name] : [])));
+  let index = 0;
+  for (const point of points)
+    if (!point.name) {
+      do {
+        let n = ++index,
+          name = '';
+        while (n) {
+          n--;
+          name = String.fromCharCode(65 + (n % 26)) + name;
+          n = Math.floor(n / 26);
+        }
+        point.name = name;
+      } while (names.has(point.name));
+      names.add(point.name);
+    }
+  const { segments, covered } = spatialSegments(points, wires, tolerance);
+  if (
+    !explicit &&
+    triangleDrawing &&
+    !openDrawing &&
+    (points.length !== 3 || unmatched.length || issues.length || segments.length !== 3)
+  )
+    return;
+  if (!explicit && !issues.length) {
+    const missing = wires.filter((e) => e.role !== 'CONSTRUCTION' && !covered.has(e));
+    if (missing.length) {
+      const ends = new Set(missing.flatMap((e) => e.ends));
+      issues.push({
+        detail: '同一空间线段的端点在各投影面未形成对应连线，请核对高亮端点。',
+        points: projected.filter((p) => ends.has(p.nodeId)),
+      });
+    }
+  }
+  return { points, issues, unmatched, views, segments };
 }

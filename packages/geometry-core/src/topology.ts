@@ -15,6 +15,15 @@ export function mergePoints(
   if (source?.kind !== 'point' || target?.kind !== 'point' || source.viewId !== target.viewId)
     throw new Error('只能合并同一投影框架的点');
   if (!editable(doc, source, role)) throw new Error('题干点只读');
+  if (
+    doc.entities.some(
+      (e) =>
+        e.kind === 'segment' &&
+        ((e.startPoint === sourceId && e.endPoint === targetId) ||
+          (e.endPoint === sourceId && e.startPoint === targetId)),
+    )
+  )
+    throw new Error('合点会使线段退化为零长度，请保留两个不同的端点');
   if (doc.entities.some((e) => pointReferences(e).includes(sourceId) && !editable(doc, e, role)))
     throw new Error('题干引用不能改变');
   return transact(

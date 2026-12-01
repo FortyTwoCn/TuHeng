@@ -4,6 +4,7 @@ import {
   formatGeometryError,
   importDxfToDocument,
   type DxfImportReport,
+  type DxfImportOptions,
 } from '@tuheng/geometry-core';
 import { readDxfFile } from './drawing-file-readers';
 
@@ -19,7 +20,7 @@ export function dxfImportSummary(result: ImportReceipt) {
 
 type ImportContext = {
   doc: GeometryDocument;
-  role: 'teacher' | 'student';
+  role: NonNullable<DxfImportOptions['role']>;
   apply: (result: DxfImportReport) => void;
 };
 

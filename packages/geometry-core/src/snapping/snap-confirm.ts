@@ -13,6 +13,23 @@ export function confirmSnap(
   sourceId?: string,
   role: 'teacher' | 'student' = 'teacher',
 ) {
+  // A spline end can expose a real editable point. Trimmed ends and arc ends
+  // may only have a geometric position, with no addressable endpoint in the document.
+  if (candidate.kind === 'ENDPOINT' && sourceId) {
+    const entity = after.entities.find((e) => e.id === candidate.entityIds[0]);
+    const ids =
+      entity?.kind === 'point'
+        ? [entity.id]
+        : entity?.kind === 'segment'
+          ? [entity.startPoint, entity.endPoint]
+          : entity?.kind === 'curve'
+            ? [entity.pointIds[0], entity.pointIds.at(-1)!]
+            : [];
+    const target = after.entities.find(
+      (e) => ids.includes(e.id) && e.kind === 'point' && coincides(e.position, candidate.position),
+    );
+    if (target) return mergePoints(after, sourceId, target.id, role);
+  }
   if (candidate.positionOnly) return after;
   const { references, reference, kind } = candidate;
   if (references && sourceId)

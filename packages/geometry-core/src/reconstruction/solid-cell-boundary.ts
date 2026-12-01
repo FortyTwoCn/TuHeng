@@ -43,13 +43,14 @@ export function cellBoundaryPanels(partition: SolidPartition, occupancy: Int8Arr
   for (const cell of partition.cells) {
     if (occupancy[cell.id] !== 1) continue;
     for (const facet of cell.facets) {
-      const { axis } = facet.plane;
-      const adjoining = [...cell.box] as SolidPoint;
-      if (axis !== undefined) adjoining[axis] += facet.side;
       let pieces = [facet.points];
-      for (const neighbor of partition.at(adjoining)) {
+      for (const neighbor of partition.neighbors(cell, facet)) {
         if (!pieces.length) break;
-        if (occupancy[neighbor.id] !== 1 || signedDistance(neighbor.sample, facet) <= CELL_EPSILON)
+        if (
+          occupancy[neighbor.id] !== 1 ||
+          signedDistance(neighbor.sample, facet) <= CELL_EPSILON ||
+          !neighbor.facets.some((other) => other.plane === facet.plane && other.side !== facet.side)
+        )
           continue;
         pieces = pieces.flatMap((points) => subtractCell(points, neighbor, facet.plane));
       }

@@ -150,7 +150,11 @@ export function normalizeSolidViews(views: AuditedDrawingView[], tolerance: numb
     changed = true;
     const map = ({ x, y }: Vec2): Vec2 => ({ x: mapX?.(x) ?? x, y: mapY?.(y) ?? y });
     const paths = (items: AuditedDrawingView['boundary']) =>
-      items.map((item) => ({ ...item, points: item.points.map(map) }));
+      items.map((item) => ({
+        ...item,
+        points: item.points.map(map),
+        keyPoints: item.keyPoints.map(map),
+      }));
     return {
       ...view,
       boundary: paths(view.boundary),

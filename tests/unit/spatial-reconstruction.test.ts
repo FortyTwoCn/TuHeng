@@ -43,7 +43,7 @@ describe('画法几何三维还原', () => {
     });
     const expectedFoot = [22.820209740491, 18.396729470316, 43.66592605759];
     positions['1'].forEach((coordinate, i) => expect(coordinate).toBeCloseTo(expectedFoot[i], 8));
-    positions[''].forEach((coordinate, i) =>
+    positions.F.forEach((coordinate, i) =>
       expect(coordinate).toBeCloseTo([0.62, 27, 40.66][i], 10),
     );
     expect(scene.points).toHaveLength(8);

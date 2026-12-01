@@ -66,7 +66,7 @@ describe('工程图格式审核', () => {
         [20, 0],
         [20, 12],
         [0, 12],
-        [0, 0.02],
+        [0, 0.06],
       ],
       false,
     );
@@ -100,7 +100,7 @@ describe('工程图格式审核', () => {
     expect(audit.checks).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          detail: expect.stringContaining('0.0200 mm'),
+          detail: expect.stringContaining('0.0600 mm'),
           markers: expect.any(Array),
         }),
         expect.objectContaining({ category: 'OVERLAP', severity: 'ERROR' }),

@@ -22,13 +22,14 @@ import {
   type DxfTags,
 } from './dxf-format';
 import { readDxfStyles } from './dxf-styles';
+import { validDxfShape } from './dxf-shapes';
 import { createDocument } from '../projections';
 import { upgradeGeometryDocument } from '../sheet';
 
 export interface DxfImportOptions {
   document?: GeometryDocument;
   editorType?: EditorType;
-  role?: 'teacher' | 'student';
+  role?: 'teacher' | 'student' | 'drawing';
   mode?: 'merge' | 'replace';
   placement?: 'preserve' | 'center';
 }
@@ -51,7 +52,12 @@ export interface DxfImportReport {
 /** 先解析完整文件，再构造新文档。所有图元写到调用方有权编辑的图层。 */
 export function importDxfToDocument(text: string, options: DxfImportOptions = {}): DxfImportReport {
   const source = options.document ?? createDocument(options.editorType ?? 'VHW_PROJECTION');
-  const role = options.role ?? 'student';
+  const requestedRole = options.role ?? (options.document ? 'student' : 'drawing');
+  const stem = source.layers.find((layer) => layer.role === 'PROBLEM_STEM');
+  const role =
+    requestedRole === 'drawing' && source.entities.some((entity) => entity.layerId === stem?.id)
+      ? 'student'
+      : requestedRole;
   const sections = parseDxfSections(text);
   const unitScale = dxfUnitScale(sections.get('HEADER') ?? []);
   const styleFor = readDxfStyles(sections.get('TABLES') ?? []);
@@ -107,11 +113,13 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
         return;
       }
       const native = readDxfShapes(record, metadata);
-      const shapes = parent ? native.map(parent.transform) : native;
+      const transformed = parent ? native.map(parent.transform) : native;
+      const shapes = transformed.flatMap((s) => validDxfShape(s, unitScale) ?? []);
       if (!shapes.length) {
-        ignore(type, '无可导入的几何');
+        ignore(type, '已忽略零长度或退化图元（最小长度 0.0001 mm）');
         return;
       }
+      if (shapes.length < transformed.length) warn(type, '已滤除退化子边');
       shapeCount += shapes.length;
       if (shapeCount > GEOMETRY_DOCUMENT_MAX_ENTITIES) throw Error('转换图元数量超过图纸上限 2000');
       const width =
@@ -138,7 +146,7 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
     const current = upgradeGeometryDocument(source);
     const base =
       options.mode === 'replace'
-        ? clearEditable(current, role, { preserveSurvivors: true })
+        ? clearEditable(current, role === 'teacher' ? role : 'student', { preserveSurvivors: true })
         : current;
     const { added, imported } = materializeDxf(
       base,
@@ -147,6 +155,7 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
       options.placement === 'center',
       GEOMETRY_DOCUMENT_MAX_ENTITIES - base.entities.length,
       warn,
+      skippedAxisCount > 0,
     );
     for (const batch of batches) if (!imported.has(batch)) ignore(batch.type, '无可导入的几何');
     if (added.length) {

@@ -150,6 +150,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
     const { cad, runCommand, deleteSelection, copySelection } = commands;
     const files = useEditorFiles({
       drawing,
+      standaloneDrawing: standalone && !problemDocument && role === 'student',
       chrome,
       role,
       readOnly,

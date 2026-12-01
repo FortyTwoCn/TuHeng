@@ -9,6 +9,8 @@ import { normalizeSolidViews } from './solid-alignment';
 import { cellBoundaryPanels } from './solid-cell-boundary';
 import { partitionSolid } from './solid-cell-partition';
 import { solveCellVisibility } from './solid-cell-visibility';
+import { profileCandidates } from './solid-profile-cells';
+import { verifyMeshProjections } from './solid-reprojection';
 import { meshSolidPanels, type SolidTriangle } from './solid-mesh';
 import { solidPanels } from './solid-panels';
 import { solidAxes, type SolidBounds, type SolidPoint } from './spatial-math';
@@ -33,6 +35,7 @@ export type ReconstructedSolid3D = {
   reconstructionMethod: 'ORTHOGONAL_CONTOUR_INTERSECTION' | 'PROJECTION_CELL_DECOMPOSITION';
   verification?: {
     cells: number;
+    coarseBoxes: number;
     explainedEntities: number;
     sampledEdges: number;
     cylindricalCuts: number;
@@ -136,21 +139,47 @@ function reconstructOrthographic(
   let verification: ReconstructedSolid3D['verification'];
   if (complex) {
     try {
-      const partition = partitionSolid(usable, tolerance);
-      const solved = solveCellVisibility(partition);
-      if (solved.status !== 'SOLVED')
-        throw Error(
-          solved.status === 'LIMIT'
-            ? '实线与虚线的一致性搜索已达到计算上限。'
-            : '部分实线或虚线无法由同一个闭合实体解释，请核对边界与遮挡。',
-        );
-      mesh = meshSolidPanels(cellBoundaryPanels(partition, solved.cells));
-      verification = {
-        cells: partition.cells.length,
-        explainedEntities: solved.measured,
-        sampledEdges: solved.samples,
-        cylindricalCuts: partition.bores.length,
-      };
+      const curvedViews = usable.filter((v) =>
+        v.boundary.some((p) => ['arc', 'circle', 'ellipse', 'curve'].includes(p.entity.kind)),
+      );
+      if (curvedViews.length >= 2 && usable.length === 3) {
+        for (const build of profileCandidates(usable, tolerance)) {
+          try {
+            const candidate = build();
+            const verified = verifyMeshProjections(candidate.mesh, usable, tolerance);
+            if (!verified) continue;
+            mesh = candidate.mesh;
+            verification = {
+              cells: candidate.cells,
+              coarseBoxes: candidate.boxes,
+              explainedEntities: verified.measured,
+              sampledEdges: verified.samples,
+              cylindricalCuts: candidate.cylindricalCuts,
+            };
+            break;
+          } catch {
+            // Another sweep direction or the visibility solver can resolve this profile.
+          }
+        }
+      }
+      if (!mesh) {
+        const partition = partitionSolid(usable, tolerance);
+        const solved = solveCellVisibility(partition);
+        if (solved.status !== 'SOLVED')
+          throw Error(
+            solved.status === 'LIMIT'
+              ? '实线与虚线的一致性搜索已达到计算上限。'
+              : '部分实线或虚线无法由同一个闭合实体解释，请核对边界与遮挡。',
+          );
+        mesh = meshSolidPanels(cellBoundaryPanels(partition, solved.cells));
+        verification = {
+          cells: partition.cells.length,
+          coarseBoxes: partition.boxes,
+          explainedEntities: solved.measured,
+          sampledEdges: solved.samples,
+          cylindricalCuts: partition.bores.length,
+        };
+      }
     } catch (error) {
       if (hasHidden && !ambiguous) throw error;
       warnings.push('内部线无法全部求解，当前预览采用闭合轮廓的正交交集。');

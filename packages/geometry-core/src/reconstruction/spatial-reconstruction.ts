@@ -1,6 +1,5 @@
 /* V/H 投影提供互补的空间坐标，匹配后重建有限点线面并保留二维来源。 */
 import type { GeometryDocument } from '@tuheng/contracts';
-import { contourLineRole } from '../audit/drawing-contours';
 import { distance } from '../vectors';
 import { projectionPlaneAxes, type ProjectionDirection } from '../projection-coordinates';
 import {
@@ -11,7 +10,6 @@ import {
 } from './spatial-faces';
 import { bounds3, type SolidBounds, type SolidPoint } from './spatial-math';
 import {
-  spatialRole,
   type ProjectionSource,
   type SpatialPoint,
   type SpatialProjection,
@@ -49,82 +47,13 @@ export type ReconstructedSpatial3D = {
 const lift = (direction: ProjectionDirection, u: number, v: number): SolidPoint =>
   direction === 'V' ? [u, 0, v] : direction === 'H' ? [u, v, 0] : [0, u, v];
 
-function spatialSegments(doc: GeometryDocument, analysis: SpatialProjectionAnalysis) {
-  const candidates = new Map<string, SpatialPoint[]>();
-  const directions = new Map(analysis.views.map(({ view, direction }) => [view.id, direction]));
-  for (const point of analysis.points)
-    for (const { entityId } of point.projections) {
-      const matching = candidates.get(entityId) ?? [];
-      matching.push(point);
-      candidates.set(entityId, matching);
-    }
-  const byPair = new Map<
-    string,
-    {
-      ends: [SpatialPoint, SpatialPoint];
-      lines: Map<ProjectionDirection, { source: ProjectionSource; role: SpatialSegment['role'] }>;
-    }
-  >();
-  for (const entity of doc.entities) {
-    if (entity.kind !== 'segment' || contourLineRole(entity) === 'CENTER') continue;
-    const direction = directions.get(entity.viewId);
-    if (!direction) continue;
-    for (const first of candidates.get(entity.startPoint) ?? [])
-      for (const last of candidates.get(entity.endPoint) ?? []) {
-        if (first === last) continue;
-        const ends: [SpatialPoint, SpatialPoint] =
-          first.id < last.id ? [first, last] : [last, first];
-        const key = JSON.stringify(ends.map(({ id }) => id));
-        const pair = byPair.get(key) ?? { ends, lines: new Map() };
-        pair.lines.set(direction, {
-          source: { viewId: entity.viewId, entityId: entity.id },
-          role: spatialRole(doc, entity),
-        });
-        byPair.set(key, pair);
-      }
-  }
-  return [...byPair.values()].flatMap(({ ends, lines }): SpatialSegment[] => {
-    const sources: ProjectionSource[] = [];
-    const roles: SpatialSegment['role'][] = [];
-    for (const direction of ['V', 'H', 'W'] as const) {
-      const line = lines.get(direction);
-      if (line) {
-        sources.push(line.source);
-        roles.push(line.role);
-        continue;
-      }
-      const [a, b] = ends.map(({ projections }) =>
-        projections.find((p) => p.direction === direction),
-      );
-      if (a && b && distance(a.projected, b.projected) <= 1e-8) {
-        sources.push(a);
-        if (a.entityId !== b.entityId) sources.push(b);
-      } else if (direction !== 'W') return [];
-    }
-    const role = roles.includes('CONSTRUCTION')
-      ? 'CONSTRUCTION'
-      : roles.includes('ANSWER')
-        ? 'ANSWER'
-        : 'PROBLEM';
-    return [
-      {
-        ends: [ends[0].id, ends[1].id],
-        points: [ends[0].position, ends[1].position],
-        role,
-        sources,
-      },
-    ];
-  });
-}
-
 export function reconstructSpatial3D(
   doc: GeometryDocument,
   analysis: SpatialProjectionAnalysis,
   warnings: string[],
 ): ReconstructedSpatial3D {
-  const { points } = analysis;
+  const { points, segments } = analysis;
   const positions = new Map(points.map(({ id, position }) => [id, position]));
-  const segments = spatialSegments(doc, analysis);
   const { faces, markers, limited } = reconstructSpatialFaces(
     segments,
     positions,

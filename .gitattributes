@@ -3,3 +3,6 @@ packages/database/prisma/migrations/**/migration.sql text eol=lf
 
 # Animation examples are compared byte-for-byte with serialized output.
 docs/geometry-examples/**/*.animation.json text eol=lf
+
+# Exercise the original CAD file byte for byte, including its group-code line endings.
+tests/fixtures/cad/*.dxf -text -diff

@@ -20,6 +20,12 @@ export type CadGrip = {
   position: Vec2;
   label: string;
 };
+function gripPoint(entity: GeometryEntity, key: CadGrip['key']) {
+  if (entity.kind === 'segment' && (key === 'start' || key === 'end'))
+    return key === 'start' ? entity.startPoint : entity.endPoint;
+  if (entity.kind === 'dimension' && (key === 'measureA' || key === 'measureB'))
+    return entity.referenceIds[key === 'measureA' ? 0 : 1];
+}
 
 export function pointDraftingOrigins(
   doc: GeometryDocument,
@@ -41,14 +47,16 @@ export function gripDraftingTarget(
 ) {
   const entity = doc.entities.find((e) => e.id === grip.entityId);
   if (!entity) return;
-  if (entity.kind === 'dimension' && (grip.key === 'measureA' || grip.key === 'measureB')) {
-    const index = grip.key === 'measureA' ? 0 : 1;
-    const pointId = entity.referenceIds[index];
+  const pointId = gripPoint(entity, grip.key);
+  if (pointId) {
     const origins = pointDraftingOrigins(doc, pointId, hiddenLayers);
     return {
       entity,
       pointId,
-      origins: origins.length ? origins : [point(doc, entity.referenceIds[1 - index])],
+      origins:
+        origins.length || entity.kind !== 'dimension'
+          ? origins
+          : [point(doc, entity.referenceIds[grip.key === 'measureA' ? 1 : 0])],
     };
   }
   const origin =
@@ -77,6 +85,14 @@ export function cadGrips(
     position,
     label,
   });
+  if (e.kind === 'segment') {
+    return (['start', 'end'] as const).flatMap((key) => {
+      const node = doc.entities.find((p) => p.id === gripPoint(e, key));
+      return node?.kind === 'point' && editable(doc, node, role)
+        ? [grip(key, node.position, key === 'start' ? '移动线段起点' : '移动线段终点')]
+        : [];
+    });
+  }
   if (e.kind === 'circle' || e.kind === 'arc' || e.kind === 'ellipse') {
     const c = point(doc, e.center);
     if (e.kind === 'circle') return [grip('radius', radial(c, e.radius, 0), '调整半径')];
@@ -138,8 +154,8 @@ export function previewCadGrip(
   )
     throw Error('请先解除此对象的绑定');
   const e = { ...original };
-  if (e.kind === 'dimension' && (grip.key === 'measureA' || grip.key === 'measureB')) {
-    const id = e.referenceIds[grip.key === 'measureA' ? 0 : 1];
+  const id = gripPoint(e, grip.key);
+  if (id) {
     const node = base.entities.find((v) => v.id === id);
     if (
       node?.kind !== 'point' ||
@@ -147,7 +163,7 @@ export function previewCadGrip(
       base.referenceRelations?.some((r) => r.targetId === id && r.mode === 'BINDING') ||
       base.constraints.some((r) => r.entityIds[0] === id && r.mode === 'BINDING')
     )
-      throw Error('测量点只读或受绑定控制');
+      throw Error('端点只读或受绑定控制');
     return {
       ...base,
       entities: base.entities.map((v) =>
