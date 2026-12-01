@@ -19,10 +19,21 @@ export async function prepareLogin(page: Page, who = 'student', callback?: strin
   });
 }
 export async function verifyIdentity(scope: Page | Locator, password: string) {
+  const status = scope.getByText(/敏感操作已授权至/).first();
+  if (await status.isVisible()) return;
   await scope.getByRole('button', { name: '验证身份', exact: true }).first().click();
   const dialog = scope.getByRole('dialog', { name: '验证身份', exact: true });
   await dialog.getByLabel('当前密码', { exact: true }).fill(password);
   await dialog.getByRole('button', { name: '验证并继续', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(scope.getByText(/敏感操作已验证至/).first()).toBeVisible();
+  await expect(scope.getByText(/敏感操作已授权至/).first()).toBeVisible();
+}
+
+export async function selectOrganizationOption(
+  scope: Page | Locator,
+  label: string,
+  value: string,
+) {
+  await scope.getByRole('combobox', { name: label, exact: true }).fill(value);
+  await scope.getByRole('option').filter({ hasText: value }).first().click();
 }

@@ -630,6 +630,9 @@ model CredentialDeliveryBatch {
   schoolId  String?
   expiresAt DateTime
   createdAt DateTime                 @default(now())
+  source         String            @default("ACCOUNT_CREATED")
+  rosterImportId String?           @unique
+  rosterImport   RosterImportBatch? @relation(fields: [rosterImportId], references: [id], onDelete: SetNull)
   items     CredentialDeliveryItem[]
 }
 
@@ -640,18 +643,20 @@ model CredentialDeliveryItem {
   credentialVersion Int
   secretId          String
   expiresAt         DateTime
+  deliveredAt       DateTime?
   batch             CredentialDeliveryBatch @relation(fields: [batchId], references: [id])
 
   @@unique([batchId, accountId])
 }
 
 model CredentialDownload {
-  id         String    @id
-  batchId    String
-  actorId    String
-  kind       String
-  expiresAt  DateTime
-  consumedAt DateTime?
+  id                 String    @id
+  batchId            String
+  actorId            String
+  kind               String
+  reauthenticationId String?
+  expiresAt          DateTime
+  consumedAt         DateTime?
 }
 
 model RosterImportBatch {
@@ -667,6 +672,8 @@ model RosterImportBatch {
   result        Json?
   errorCode     String?
   createdAt     DateTime @default(now())
+
+  delivery      CredentialDeliveryBatch?
 
   @@unique([creatorId, schoolId, fingerprint])
 }

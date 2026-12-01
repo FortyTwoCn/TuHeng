@@ -1,4 +1,5 @@
 'use client';
+import {useConfirmation} from '@tuheng/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -25,6 +26,7 @@ export function AvatarEditor({
   version: string | null;
   revision: number;
 }) {
+  const confirmAction=useConfirmation();
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File>();
@@ -113,8 +115,8 @@ export function AvatarEditor({
               type="button"
               className="button ghost"
               disabled={busy}
-              onClick={() => {
-                if (window.confirm('移除当前头像并恢复默认头像？')) void save(true);
+              onClick={async () => {
+                if (await confirmAction('移除当前头像并恢复默认头像？')) void save(true);
               }}
             >
               <Trash2 size={16} aria-hidden="true" /> 移除头像

@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -21,6 +22,7 @@ export function ErrorBookList({
   entries: ErrorRow[];
   knowledge: { id: string; title: string }[];
 }) {
+  const confirmAction = useConfirmation();
   const [source, setSource] = useState(''),
     [chapter, setChapter] = useState(''),
     [knowledgeId, setKnowledge] = useState(''),
@@ -36,7 +38,7 @@ export function ErrorBookList({
   );
   const chapters = [...new Set(filtered.map((e) => e.chapter))];
   async function archive(ids: string[]) {
-    if (!window.confirm(`移出${ids.length}道错题？原始作答与成绩会继续保留。`)) return;
+    if (!(await confirmAction(`移出${ids.length}道错题？原始作答与成绩会继续保留。`))) return;
     setBusy(true);
     try {
       await action('errors-archive', { ids });

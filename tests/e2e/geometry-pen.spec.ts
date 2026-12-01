@@ -69,7 +69,6 @@ test.beforeEach(async ({ page }) => {
 test('new oblique axes point left/down and sparse real mouse stroke fits automatically', async ({
   page,
 }) => {
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByLabel('图纸类型').selectOption('OBLIQUE_DIMETRIC');
   await expect(page.getByLabel('斜二等轴图编辑器', { exact: true })).toBeVisible();
   const doc = await json(page);

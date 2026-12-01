@@ -1,8 +1,10 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { action } from './Actions';
 export function BatchPublish({ decisions }: { decisions: { id: string; label: string }[] }) {
+  const confirmAction = useConfirmation();
   const [ids, setIds] = useState<string[]>([]),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export function BatchPublish({ decisions }: { decisions: { id: string; label: st
         className="button primary"
         disabled={!ids.length || busy}
         onClick={async () => {
-          if (!window.confirm(`发布所选${ids.length}份教师确认成绩？`)) return;
+          if (!(await confirmAction(`发布所选${ids.length}份教师确认成绩？`))) return;
           setBusy(true);
           try {
             await action('grades-publish-batch', { ids });

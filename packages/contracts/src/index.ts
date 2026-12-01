@@ -5,7 +5,12 @@ import { z } from 'zod';
 export * from './geometry';
 export * from './construction-animation';
 export { geometryDocumentJsonSchema } from './geometry-json-schema';
-import { GeometryDocument, GeometryEvidence, GeometryAnnotation, isSubmissionGeometry } from './geometry';
+import {
+  GeometryDocument,
+  GeometryEvidence,
+  GeometryAnnotation,
+  isSubmissionGeometry,
+} from './geometry';
 export const Points = z.number().int().min(0).max(100000);
 export const Role = z.enum([
   'STUDENT',
@@ -304,7 +309,7 @@ export const formatPoints = (p: number | null | undefined) =>
 
 export * from './ai';
 
-export { OrganizationCommand } from './teaching-organization';
+export * from './teaching-organization';
 export * from './term-lifecycle';
 export * from './assets';
 export * from './notifications';

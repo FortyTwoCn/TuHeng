@@ -16,16 +16,18 @@ export function FormDrawer({
   busy = false,
   primary = false,
   className,
+  initiallyOpen = false,
 }: {
   title: string;
   trigger: string;
   busy?: boolean;
   primary?: boolean;
   className?: string;
+  initiallyOpen?: boolean;
   children: (saved: () => void) => ReactNode;
 }) {
   const feedback = useContext(FormFeedback);
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(initiallyOpen),
     [dirty, setDirty] = useState(false),
     [confirm, setConfirm] = useState(false);
   const owner = useRef<HTMLDivElement>(null),
@@ -84,12 +86,8 @@ export function FormDrawer({
             }
           }}
         >
+          {feedback.notice}
           {children(close)}
-          {feedback.error && (
-            <p role="alert" className="field-error">
-              {feedback.error}
-            </p>
-          )}
         </div>
       </Dialog>
       <Dialog open={confirm} title="未保存的修改" busy={busy} onClose={() => setConfirm(false)}>

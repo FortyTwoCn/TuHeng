@@ -1,8 +1,7 @@
 'use client';
-import { useContext, useState } from 'react';
+import { useConfirmation } from '@tuheng/ui';
 import { Building2, ShieldCheck, UserRoundPlus, KeyRound, Power, LockKeyhole } from 'lucide-react';
 import { Badge } from '@tuheng/ui';
-import { FormFeedback } from '../identity/FormDrawer';
 import type { OrganizationCommand, School } from '../identity/organization-types';
 import './school-details.css';
 
@@ -17,13 +16,8 @@ export function SchoolDetails({
   command: OrganizationCommand;
   saved: () => void;
 }) {
-  const feedback = useContext(FormFeedback);
-  const [noticeFor, setNoticeFor] = useState<string>();
+  const confirmAction = useConfirmation();
   const enabled = s.administrators.filter((a) => a.active).length;
-  async function accountAction(id: string, operation: string, data: Record<string, unknown>) {
-    setNoticeFor(id);
-    await command(operation, data);
-  }
   return (
     <div className="school-details" aria-busy={busy}>
       <section className="school-detail-section" aria-label="学校基本信息">
@@ -131,9 +125,13 @@ export function SchoolDetails({
                         ? '启用账号后可重置密码'
                         : undefined
                   }
-                  onClick={() => {
-                    if (window.confirm('为“' + a.name + '”重置临时密码？旧凭据和现有会话将失效。'))
-                      void accountAction(a.id, 'reset-password', { id: a.id, schoolId: s.id });
+                  onClick={async () => {
+                    if (
+                      await confirmAction(
+                        '为“' + a.name + '”重置临时密码？旧凭据和现有会话将失效。',
+                      )
+                    )
+                      void command('reset-password', { id: a.id, schoolId: s.id });
                   }}
                 >
                   <KeyRound size={16} aria-hidden="true" />
@@ -147,13 +145,13 @@ export function SchoolDetails({
                     a.active && !a.canDeactivate ? `school-admin-protected-${a.id}` : undefined
                   }
                   title={a.active && !a.canDeactivate ? '必须至少保留一个启用的管理员' : undefined}
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      window.confirm(
+                      await confirmAction(
                         (a.active ? '停用' : '启用') + '“' + a.name + '”的学校管理账号？',
                       )
                     )
-                      void accountAction(a.id, 'update-account', {
+                      void command('update-account', {
                         id: a.id,
                         schoolId: s.id,
                         active: !a.active,
@@ -169,9 +167,6 @@ export function SchoolDetails({
                   <LockKeyhole size={14} aria-hidden="true" />
                   最后一位启用的管理员，新增或启用其他管理员后才可停用。
                 </p>
-              )}
-              {noticeFor === a.id && feedback.notice && (
-                <div className="school-detail-notice">{feedback.notice}</div>
               )}
             </article>
           ))}
@@ -229,9 +224,9 @@ export function SchoolDetails({
             className={'button ' + (s.active ? 'danger' : 'primary')}
             type="button"
             disabled={busy || (!s.active && !s.canActivate)}
-            onClick={() => {
+            onClick={async () => {
               if (
-                window.confirm(
+                await confirmAction(
                   '此操作影响“' +
                     s.name +
                     '”的 ' +
@@ -239,7 +234,7 @@ export function SchoolDetails({
                     ' 个账号及后台任务；数据保留。确认继续？',
                 )
               )
-                void accountAction('school', 'set-school-active', { id: s.id, active: !s.active });
+                void command('set-school-active', { id: s.id, active: !s.active });
             }}
           >
             <Power size={16} aria-hidden="true" />
@@ -251,9 +246,6 @@ export function SchoolDetails({
             <LockKeyhole size={14} aria-hidden="true" />
             请先创建或启用一位管理员，再启用学校。
           </p>
-        )}
-        {noticeFor === 'school' && feedback.notice && (
-          <div className="school-detail-notice">{feedback.notice}</div>
         )}
       </section>
     </div>

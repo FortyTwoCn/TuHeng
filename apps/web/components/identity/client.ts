@@ -1,4 +1,5 @@
 'use client';
+import { clearRealmProofs } from './reauth-cache';
 import type { AuthRealm } from '@tuheng/contracts';
 const messages: Record<string, string> = {
   SMTP_NOT_CONFIGURED: '邮件服务尚未配置，请联系管理员。',
@@ -40,6 +41,11 @@ const messages: Record<string, string> = {
   CATALOG_ARCHIVED: '课程或开课已归档，请先恢复上级记录。',
   INVALID_TERM_RANGE: '请选择开启时间与截止时间，截止时间必须晚于开启时间。',
   CLASS_ARCHIVED: '该班级已归档。',
+  LAST_CLASS_TEACHER: '必须至少保留一位授课教师，请先交接或增加联合授课。',
+  MEMBERSHIP_CHANGED: '原班成员关系已变化，请刷新后重试。',
+  CARD_BATCH_TOO_LARGE: '本批超过五人，请下载 Excel。',
+  NO_AVAILABLE_INITIAL_CREDENTIALS: '本批已无可交付的初始凭据。',
+  SCOPE_MISMATCH: '所选记录不在当前管理范围内，或账号已停用。',
   GRANT_CHANGED: '授课关系已变化，请刷新后重新选择。',
   HANDOFF_SAME_TEACHER: '请选择不同的接任教师。',
   CATALOG_FORBIDDEN: '管理课程和开课需要学校管理权限。',
@@ -84,6 +90,17 @@ export async function identityRequest(
     ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
   const body = await response.json();
+  const requestRealm =
+    realm ??
+    (data && typeof data === 'object' && 'realm' in data && data.realm === 'STUDENT'
+      ? 'STUDENT'
+      : 'STAFF');
+  if (
+    body.error === 'RECENT_AUTH_REQUIRED' ||
+    (response.ok &&
+      ['/api/identity/change-password', '/api/identity/recover-password'].includes(path))
+  )
+    clearRealmProofs(requestRealm);
   if (!response.ok)
     throw new IdentityRequestError(
       body.error ?? 'REQUEST_FAILED',
@@ -111,8 +128,10 @@ export async function realmSignIn(realm: AuthRealm, values: Record<string, strin
     new URL(data.url, window.location.origin).searchParams.has('error')
   )
     throw new Error('账号或凭据不正确，或账号暂不可用。');
+  clearRealmProofs(realm);
 }
 export async function realmSignOut(realm: AuthRealm) {
+  clearRealmProofs(realm);
   const base = `/api/auth/${realm.toLowerCase()}`;
   const { csrfToken } = await (await fetch(base + '/csrf')).json();
   await fetch(base + '/signout', {

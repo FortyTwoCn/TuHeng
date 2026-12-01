@@ -1,8 +1,9 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { Badge } from '@tuheng/ui';
 import { SchoolDetails } from '../organization/SchoolDetails';
 import { FormDrawer } from './FormDrawer';
-import { OrganizationSelect } from './OrganizationSelect';
+import { PersonClasses } from '../organization/PersonClasses';
 import type { OrganizationCommand, Person, School } from './organization-types';
 const fields = (form: HTMLFormElement) => Object.fromEntries(new FormData(form));
 
@@ -11,7 +12,6 @@ function Identifier({ value }: { value?: string | null }) {
 }
 export function PersonRow({
   person: p,
-  schoolId,
   student,
   busy,
   command,
@@ -22,6 +22,7 @@ export function PersonRow({
   busy: boolean;
   command: OrganizationCommand;
 }) {
+  const confirmAction = useConfirmation();
   const memberships = student ? p.enrollments : p.grants;
   return (
     <article className="organization-row">
@@ -55,8 +56,9 @@ export function PersonRow({
                 className="identity-dialog-form"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (await command('update-account', { id: p.id, ...fields(e.currentTarget) }))
-                    saved();
+                  const data = fields(e.currentTarget);
+                  if (data.studentNumber === p.studentNumber) delete data.studentNumber;
+                  if (await command('update-account', { id: p.id, ...data })) saved();
                 }}
               >
                 <label>
@@ -92,9 +94,9 @@ export function PersonRow({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
+                        await confirmAction(
                           '为“' + p.name + '”生成新的临时密码，并撤销旧凭据和所有会话？',
                         )
                       )
@@ -106,9 +108,9 @@ export function PersonRow({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
+                        await confirmAction(
                           (p.active ? '停用' : '启用') +
                             '“' +
                             p.name +
@@ -122,50 +124,7 @@ export function PersonRow({
                   </button>
                 </div>
               </section>
-              <section className="detail-section">
-                <h3>班级关系</h3>
-                <p>{memberships?.map((e) => e.teachingClass.name).join('、') || '暂无班级'}</p>
-                {student && (
-                  <FormDrawer title={'调整班级：' + p.name} trigger="调整班级">
-                    {(done) => (
-                      <form
-                        className="identity-dialog-form"
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const data = fields(e.currentTarget);
-                          if (
-                            await command('membership', {
-                              classId: data.classId,
-                              studentId: p.id,
-                              joined: data.action === 'JOIN',
-                            })
-                          )
-                            done();
-                        }}
-                      >
-                        <OrganizationSelect
-                          schoolId={schoolId}
-                          kind="classes"
-                          label="班级"
-                          name="classId"
-                          required
-                        />
-                        <label>
-                          成员操作
-                          <select name="action">
-                            <option value="JOIN">加入（保留其他班级）</option>
-                            <option value="LEAVE">退出此班级</option>
-                          </select>
-                        </label>
-                        <button className="button primary" disabled={busy}>
-                          调整成员关系
-                        </button>
-                      </form>
-                    )}
-                  </FormDrawer>
-                )}
-                {!student && <p className="muted">在班级列表中新增班级或交接负责教师。</p>}
-              </section>
+              <PersonClasses person={p} />
             </>
           )}
         </FormDrawer>
@@ -178,12 +137,10 @@ export function SchoolRow({
   school: s,
   busy,
   command,
-  choose,
 }: {
   school: School;
   busy: boolean;
   command: OrganizationCommand;
-  choose: () => void;
 }) {
   return (
     <article className="organization-row">
@@ -209,15 +166,18 @@ export function SchoolRow({
         </span>
       </div>
       <div className="row-actions">
-        <button
-          type="button"
-          className="button secondary"
-          disabled={!s.active}
-          title={!s.active ? '请先启用学校' : undefined}
-          onClick={choose}
-        >
-          管理该学校
-        </button>
+        {s.active ? (
+          <a
+            className="button secondary"
+            href={'/admin/users?schoolId=' + encodeURIComponent(s.id)}
+          >
+            管理该学校
+          </a>
+        ) : (
+          <button type="button" className="button secondary" disabled title="请先启用学校">
+            管理该学校
+          </button>
+        )}
         <FormDrawer
           title="学校详情"
           trigger="查看详情"

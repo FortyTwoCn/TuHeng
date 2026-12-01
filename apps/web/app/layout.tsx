@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { ConfirmationProvider } from '@tuheng/ui';
 import { SiteFooter } from '../components/SiteFooter';
 import './globals.css';
 import '../components/cad-hosts.css';
@@ -16,7 +17,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN">
       <body>
-        <div className="site-content">{children}</div>
+        <ConfirmationProvider>
+          <div className="site-content">{children}</div>
+        </ConfirmationProvider>
         <Suspense fallback={null}>
           <SiteFooter />
         </Suspense>

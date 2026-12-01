@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { Actor } from '@tuheng/domain';
 import { prisma } from '@tuheng/database';
+import { ReauthenticationScope } from './identity/Reauthentication';
 import { Logout } from './Actions';
 import { BrandLogo } from './BrandLogo';
 import { MobileNavigation } from './MobileNavigation';
@@ -32,7 +33,7 @@ const menus = {
   teacher: [
     ['dashboard', '教学工作台', LayoutDashboard],
     ['classes', '我的教学班', Users],
-    ['imports', '名单导入与交付', BookOpen],
+    ['imports', '名单与凭据', BookOpen],
     ['questions', '题库管理', Layers],
     ['assignments', '作业管理', ClipboardList],
     ['reviews', '批改复核', ScanLine],
@@ -42,20 +43,18 @@ const menus = {
   school: [
     ['dashboard', '学校概览', LayoutDashboard],
     ['users', '人员管理', Users],
-    ['organization', '课程与开课学期', Layers],
-    ['classes', '教学班及成员', Layers],
+    ['organization', '教学组织', Layers],
     ['questions', '题库', Layers],
     ['assignments', '校级作业', ClipboardList],
-    ['imports', '导入与交付', BookOpen],
+    ['imports', '名单与凭据', BookOpen],
     ['announcements', '公告管理', Megaphone],
   ],
   admin: [
     ['dashboard', '管理概览', LayoutDashboard],
     ['schools', '学校管理', BookOpen],
     ['users', '用户管理', Users],
-    ['organization', '课程与教学组织', Layers],
-    ['classes', '教学班及成员', Users],
-    ['imports', '名单导入与交付', BookOpen],
+    ['organization', '教学组织', Layers],
+    ['imports', '名单与凭据', BookOpen],
     ['questions', '题库', Layers],
     ['assignments', '学校作业', ClipboardList],
     ['announcements', '公告管理', Megaphone],
@@ -80,6 +79,12 @@ export async function Shell({
   children: React.ReactNode;
 }) {
   const menu = menus[area];
+  const active =
+    current === 'delivery'
+      ? 'imports'
+      : current === 'classes' && (area === 'admin' || area === 'school')
+        ? 'organization'
+        : current;
   const realm = a.realm ?? (area === 'student' ? 'STUDENT' : 'STAFF');
   const account = await prisma.user.findUnique({
     where: { id: a.id },
@@ -89,7 +94,7 @@ export async function Shell({
   const notificationsHref = `/${area}/notifications`;
   const sectionLabel =
     { profile: '用户中心', notifications: '通知中心', announcements: '公告' }[current] ??
-    menu.find((m) => m[0] === current)?.[1] ??
+    menu.find((m) => m[0] === active)?.[1] ??
     '工作空间';
   const link = (path: string) =>
     '/' +
@@ -128,10 +133,15 @@ export async function Shell({
         </p>
         <nav aria-label="主导航">
           {menu.map(([path, label, Icon]) => (
-            <Link href={link(path)} className={current === path ? 'active' : ''} key={path}>
+            <Link
+              href={link(path)}
+              aria-current={active === path ? 'page' : undefined}
+              className={active === path ? 'active' : ''}
+              key={path}
+            >
               <Icon size={19} />
               <span>{label}</span>
-              {current === path && <i />}
+              {active === path && <i />}
             </Link>
           ))}
         </nav>
@@ -178,11 +188,20 @@ export async function Shell({
             </Link>
           </div>
         </header>
-        <main className="workspace">{children}</main>
+        <main className="workspace">
+          <ReauthenticationScope key={realm + a.id} actorId={a.id}>
+            {children}
+          </ReauthenticationScope>
+        </main>
       </div>
       <nav className="mobile-nav" aria-label="移动端主导航">
         {menu.slice(0, 4).map(([path, label, Icon]) => (
-          <Link className={current === path ? 'active' : ''} href={link(path)} key={path}>
+          <Link
+            aria-current={active === path ? 'page' : undefined}
+            className={active === path ? 'active' : ''}
+            href={link(path)}
+            key={path}
+          >
             <Icon size={21} />
             <span>{label}</span>
           </Link>
@@ -192,7 +211,7 @@ export async function Shell({
             ...menu.slice(4).map(([path, label]) => ({
               href: link(path),
               label,
-              active: current === path,
+              active: active === path,
             })),
             { href: profileHref, label: '用户中心', active: current === 'profile' },
             { href: notificationsHref, label: '通知中心', active: current === 'notifications' },

@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { identityRequest, IdentityRequestError } from './client';
-import type { SchoolCredentialCard } from '../../../../packages/infrastructure/src/credential-delivery';
+import { identityRequest } from './client';
+import { credentialCardLimit } from '@tuheng/contracts';
+import { useCredentialReceipt } from './CredentialReceipt';
 import { Reauthentication, type ReauthenticationHandle } from './Reauthentication';
 import { RefreshCw, Download } from 'lucide-react';
 export function CredentialDelivery({
@@ -20,6 +21,10 @@ export function CredentialDelivery({
         expiresAt: string;
         createdAt: string;
         expired: boolean;
+        title: string;
+        subtitle: string;
+        creator: string;
+        available: number;
         kinds: {
           kind: 'TEACHER' | 'STUDENT' | 'SCHOOL_ADMIN';
           total: number;
@@ -28,29 +33,18 @@ export function CredentialDelivery({
         }[];
       }[]
     >([]),
-    [message, setMessage] = useState(''),
-    [busy, setBusy] = useState(false);
-  const [card, setCard] = useState<SchoolCredentialCard>();
+    [message, setMessage] = useState('');
+  const { receive, busy, error, dialog } = useCredentialReceipt(auth);
+  const [focus, setFocus] = useState(batchId);
   const [page, setPage] = useState(0),
     [total, setTotal] = useState(0),
     [loading, setLoading] = useState(true),
     [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (!card) return;
-    const timer = setTimeout(() => setCard(undefined), 120000);
-    const hide = () => {
-      if (document.hidden) setCard(undefined);
-    };
-    document.addEventListener('visibilitychange', hide);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', hide);
-    };
-  }, [card]);
-  useEffect(() => {
     const controller = new AbortController();
     identityRequest(
-      '/api/organization/deliveries?' + new URLSearchParams({ schoolId, page: String(page) }),
+      '/api/organization/deliveries?' +
+        new URLSearchParams({ schoolId, page: String(page), ...(focus ? { batchId: focus } : {}) }),
       undefined,
       'STAFF',
       controller.signal,
@@ -68,61 +62,7 @@ export function CredentialDelivery({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [schoolId, batchId, page, revision]);
-  async function download(id: string, kind: 'TEACHER' | 'STUDENT' | 'SCHOOL_ADMIN') {
-    if (busy) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      const proof = await auth.current?.request();
-      if (!proof) return;
-      const ticket = await identityRequest(
-        '/api/credentials',
-        { operation: 'prepare', batchId: id, kind, proof },
-        'STAFF',
-      );
-      if (kind === 'SCHOOL_ADMIN') {
-        setCard(
-          await identityRequest(
-            '/api/credentials',
-            { token: ticket.token, format: 'card' },
-            'STAFF',
-          ),
-        );
-        return;
-      }
-      const response = await fetch('/api/credentials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-tuheng-realm': 'STAFF' },
-        body: JSON.stringify({ token: ticket.token }),
-      });
-      if (!response.ok) {
-        const body = await response.json();
-        throw new Error(
-          body.error === 'NO_AVAILABLE_INITIAL_CREDENTIALS'
-            ? '本类账号没有仍可交付的初始凭据（可能已改密、过期或未创建）。'
-            : body.error,
-        );
-      }
-      const url = URL.createObjectURL(await response.blob()),
-        a = document.createElement('a');
-      a.href = url;
-      a.download = kind === 'STUDENT' ? '学生初始凭据.xlsx' : '教师初始凭据.xlsx';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMessage('已下载。文件含敏感初始凭据，请安全交付；服务端过期无法撤回本地副本。');
-    } catch (e) {
-      if (e instanceof IdentityRequestError && e.code === 'RECENT_AUTH_REQUIRED') {
-        auth.current?.invalidate();
-        void auth.current?.request();
-      }
-      setMessage((e as Error).message);
-    } finally {
-      setBusy(false);
-      setLoading(true);
-      setRevision((v) => v + 1);
-    }
-  }
+  }, [schoolId, focus, page, revision]);
   return (
     <section className="identity-panel delivery-console">
       <header className="org-section-heading">
@@ -146,42 +86,34 @@ export function CredentialDelivery({
       </p>
       <Reauthentication ref={auth} />
       <p role="status">{message}</p>
-      {card && (
-        <section className="identity-panel" aria-label="学校管理账号一次性交付卡">
-          <h3>{card.school} · 管理账号交付</h3>
-          <p>{card.name} · 首次必须改密并绑定邮箱。</p>
-          <label>
-            登录 ID
-            <input value={card.loginId} readOnly />
-          </label>
-          <label>
-            临时密码
-            <input value={card.password} readOnly autoComplete="off" />
-          </label>
-          <p>
-            密码到期：{new Date(card.expiresAt).toLocaleString()}
-            。本卡两分钟后或离开页面时隐藏，请安全交付。
-          </p>
-          <button onClick={() => setCard(undefined)}>关闭并清除卡片</button>
-        </section>
+      {error && <p role="alert">{error}</p>}
+      {dialog}
+      {focus && (
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => {
+            setFocus(undefined);
+            setLoading(true);
+          }}
+        >
+          查看全部批次
+        </button>
       )}
       {loading && <p role="status">正在读取交付状态…</p>}
       {!loading && !batches.length && <p>暂无凭据交付批次。</p>}
       {batches.map((b) => (
         <article key={b.id} className="delivery-batch">
           <header className="delivery-batch-heading">
-            <h3>
-              {new Date(b.createdAt).toLocaleString('zh-CN', {
-                timeZone: 'Asia/Shanghai',
-                hour12: false,
-              })}{' '}
-              创建
-            </h3>
+            <h3>{b.title}</h3>
             <span className={'org-status' + (b.expired ? ' is-archived' : '')}>
               {b.expired ? '交付已过期' : '交付窗口开放'}
             </span>
           </header>
+          <p>{b.subtitle}</p>
           <p>
+            创建人 {b.creator} · {new Date(b.createdAt).toLocaleString('zh-CN')}
+            <br />
             导出截止：
             {new Date(b.expiresAt).toLocaleString('zh-CN', {
               timeZone: 'Asia/Shanghai',
@@ -200,21 +132,27 @@ export function CredentialDelivery({
                     </strong>
                     {' · '}可交付 {k.available} · 失效 {k.unavailable}
                   </p>
+                  {b.available <= credentialCardLimit && k.available > 0 && (
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={busy || b.expired}
+                      onClick={() => void receive(b.id, k.kind, 'cards')}
+                    >
+                      查看/复制凭据卡
+                    </button>
+                  )}
                   <button
+                    type="button"
                     className="button secondary"
                     disabled={busy || !k.available || b.expired}
-                    onClick={() => download(b.id, k.kind)}
+                    onClick={() => void receive(b.id, k.kind, 'xlsx')}
                   >
-                    <Download size={15} aria-hidden="true" />
-                    {k.kind === 'TEACHER'
-                      ? '下载教师初始凭据'
-                      : k.kind === 'STUDENT'
-                        ? '下载学生初始凭据'
-                        : '学校管理账号交付'}
+                    <Download size={15} />
+                    下载 Excel
                   </button>
                 </div>
               ))}
-            {!b.kinds.some((k) => k.total > 0) && <p>此批次没有当前权限内可交付的账号。</p>}
           </div>
         </article>
       ))}

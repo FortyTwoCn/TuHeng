@@ -16,6 +16,7 @@ export async function resetIdentityFixtureThrottle(who = 'admin') {
       id: {
         in: [
           securityDigest(`reauth:${who}`),
+          securityDigest(`login:${realm}::${who}`),
           securityDigest(`login:${realm}::${who}@tuheng.local`),
         ],
       },

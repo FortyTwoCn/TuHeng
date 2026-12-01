@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { prisma } from '@tuheng/database';
 import { computeTermStatus } from '@tuheng/domain';
 import { termStatusLabels } from '../../apps/web/components/organization/TermPresentation';
-import { prepareLogin, verifyIdentity } from './identity-login';
+import { selectOrganizationOption, prepareLogin, verifyIdentity } from './identity-login';
 test('school catalog, teacher class deep link, school question versions and reviewer publication', async ({
   browser,
 }) => {
@@ -47,7 +47,7 @@ test('school catalog, teacher class deep link, school question versions and revi
     const admin = await login(schoolPage, 'SCHOOL_ADMIN', '学校管理员'),
       teacher = await login(teacherPage, 'TEACHER', '陈老师');
     await expect(schoolPage.getByRole('heading', { name: '学校概览', exact: true })).toBeVisible();
-    await schoolPage.getByRole('link', { name: '课程与开课学期', exact: true }).first().click();
+    await schoolPage.getByRole('link', { name: '教学组织', exact: true }).first().click();
     await schoolPage.getByRole('button', { name: '新增课程', exact: true }).click();
     const drawer = schoolPage.getByRole('dialog');
     await drawer.getByLabel('课程名称').fill('工程制图');
@@ -83,12 +83,11 @@ test('school catalog, teacher class deep link, school question versions and revi
     await schoolPage.screenshot({ path: evidence + '/school-catalog.png' });
     await schoolPage.getByRole('link', { name: /^2026秋 .*查看教学班/ }).click();
     await expect(schoolPage).toHaveURL((url) => /\/offerings\/[\w-]+$/.test(url.pathname));
-    const offeringId = new URL(schoolPage.url()).pathname.split('/').at(-1)!;
     await teacherPage.goto('/teacher/classes');
     await teacherPage.getByRole('button', { name: '新增教学班' }).click();
     const td = teacherPage.getByRole('dialog');
     await td.getByLabel('班级名称').fill('制图一班');
-    await td.getByRole('combobox', { name: '课程 / 学期', exact: true }).selectOption(offeringId);
+    await selectOrganizationOption(td, '课程 / 学期', '2026秋');
     await td.getByRole('button', { name: '保存', exact: true }).click();
     await teacherPage.getByRole('link', { name: /制图一班/ }).click();
     await expect(teacherPage).toHaveURL((url) => /\/teacher\/classes\/[\w-]+$/.test(url.pathname));
@@ -97,6 +96,7 @@ test('school catalog, teacher class deep link, school question versions and revi
     await expect(teacherPage.getByRole('heading', { name: '制图一班', exact: true })).toBeVisible();
     await expect(teacherPage.getByText('进行中', { exact: true })).toBeVisible();
     await teacherPage.getByRole('button', { name: '加入学生' }).click();
+    await td.getByRole('button', { name: '新建 / 粘贴' }).click();
     await td.getByLabel('学号', { exact: true }).fill('000715');
     await td.getByLabel('学生姓名').fill('李同学');
     await td.getByRole('button', { name: '保存', exact: true }).click();
@@ -113,12 +113,12 @@ test('school catalog, teacher class deep link, school question versions and revi
       expect(
         await teacherPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       ).toBe(true);
-      await expect(teacherPage.getByRole('button', { name: '调整授课教师' })).toHaveCount(0);
+      await expect(teacherPage.getByRole('button', { name: '+ 新增联合授课' })).toHaveCount(0);
       if (width === 390 || width === 1366)
         await teacherPage.screenshot({ path: evidence + '/teacher-class-' + width + '.png' });
     }
     await schoolPage.goto(classPath.replace('/teacher/', '/school/'));
-    await expect(schoolPage.getByRole('button', { name: '调整授课教师' })).toBeVisible();
+    await expect(schoolPage.getByRole('button', { name: '+ 新增联合授课' })).toBeVisible();
     await schoolPage.goto('/school/dashboard');
     await schoolPage.screenshot({ path: evidence + '/school-overview.png' });
     await schoolPage.goto('/school/questions/new');
@@ -321,10 +321,11 @@ test.describe('school details on touch-capable screens', () => {
     const secondCard = dialog.locator(`[data-school-administrator="${second.id}"]`);
     await expect(first.getByRole('button', { name: '停用管理账号', exact: true })).toBeEnabled();
     for (const op of ['重置临时密码', '停用管理账号', '启用管理账号']) {
-      page.once('dialog', async (alert) => {
-        await alert.accept();
-      });
       await first.getByRole('button', { name: op, exact: true }).click();
+      await page
+        .getByRole('dialog', { name: '确认操作' })
+        .getByRole('button', { name: '确认继续' })
+        .click();
       if (op === '重置临时密码') {
         await expect
           .poll(

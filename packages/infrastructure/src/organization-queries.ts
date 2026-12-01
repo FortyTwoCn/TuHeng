@@ -20,6 +20,7 @@ export type Search = {
   kind?: string;
   open?: string;
   lifecycleStatus?: string;
+  unassigned?: string;
 };
 function offeringTimeFilter(status: string | undefined, now: Date) {
   switch (TermLifecycleStatus.safeParse(status).data) {
@@ -150,7 +151,6 @@ export async function people(actor: Actor, schoolId: string, search: Search) {
   const where = {
     schoolId,
     kind,
-    ...(search.open === '1' ? { active: true } : {}),
     ...(actor.kind === 'TEACHER' && kind === 'TEACHER' ? { id: actor.id } : {}),
     ...((actor.kind === 'TEACHER' && kind === 'STUDENT') || search.classId
       ? { enrollments: { some: { classId: search.classId, teachingClass: scopedClass } } }
@@ -181,11 +181,43 @@ export async function people(actor: Actor, schoolId: string, search: Search) {
         lastLoginAt: true,
         enrollments: {
           where: { teachingClass: scopedClass },
-          select: { classId: true, teachingClass: { select: { name: true } } },
+          select: {
+            classId: true,
+            teachingClass: {
+              select: {
+                name: true,
+                archived: true,
+                offering: {
+                  select: {
+                    archived: true,
+                    term: true,
+                    course: { select: { title: true, archived: true } },
+                  },
+                },
+                _count: { select: { grants: true } },
+              },
+            },
+          },
         },
         grants: {
           where: { teachingClass: scopedClass },
-          select: { classId: true, teachingClass: { select: { name: true } } },
+          select: {
+            classId: true,
+            teachingClass: {
+              select: {
+                name: true,
+                archived: true,
+                offering: {
+                  select: {
+                    archived: true,
+                    term: true,
+                    course: { select: { title: true, archived: true } },
+                  },
+                },
+                _count: { select: { grants: true } },
+              },
+            },
+          },
         },
       },
     }),
@@ -208,7 +240,7 @@ export async function courseList(actor: Actor, schoolId: string, search: Search)
   const { page, args, contains } = paging(search),
     where = {
       schoolId,
-      ...(actor.kind === 'TEACHER' ? { archived: false } : {}),
+      ...(actor.kind === 'TEACHER' || search.open === '1' ? { archived: false } : {}),
       OR: [{ title: contains }, { code: contains }, { offerings: { some: { term: contains } } }],
     };
   const [items, total] = await Promise.all([
@@ -252,7 +284,11 @@ export async function offeringList(actor: Actor, schoolId: string, search: Searc
     prisma.courseOffering.count({ where }),
   ]);
   return {
-    items: items.map((o) => ({ ...o, ...termLifecycle(o, now), name: o.course.title + ' · ' + o.term })),
+    items: items.map((o) => ({
+      ...o,
+      ...termLifecycle(o, now),
+      name: o.course.title + ' · ' + o.term,
+    })),
     total,
     page,
   };
@@ -342,4 +378,42 @@ export async function studentClassDetail(actor: Actor, schoolId: string, id: str
   });
   ensure(row, 'CLASS_NOT_FOUND', 404);
   return classWithTerm(row);
+}
+
+export async function classCandidates(actor: Actor, schoolId: string, search: Search) {
+  ensure(search.classId, 'CLASS_REQUIRED');
+  const cls = await requireManagedClass(actor, search.classId);
+  ensure(cls.schoolId === schoolId, 'SCOPE_MISMATCH', 403);
+  const { page, args, contains } = paging(search);
+  const where = {
+    schoolId,
+    kind: 'STUDENT',
+    active: true,
+    OR: [{ name: contains }, { studentNumber: contains }],
+    enrollments: {
+      none: search.unassigned === '1' ? {} : { classId: cls.id },
+      ...(actor.kind === 'TEACHER'
+        ? {
+            some: {
+              teachingClass: {
+                schoolId,
+                archived: false,
+                grants: { some: { userId: actor.id } },
+                offering: { archived: false, course: { schoolId, archived: false } },
+              },
+            },
+          }
+        : {}),
+    },
+  };
+  const [items, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      ...args,
+      orderBy: [{ studentNumber: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, studentNumber: true },
+    }),
+    prisma.user.count({ where }),
+  ]);
+  return { items, total, page };
 }

@@ -1,4 +1,4 @@
-import type { AccountKind, AuthRealm } from '@tuheng/contracts';
+import type { AccountKind, AuthRealm, StudentRow } from '@tuheng/contracts';
 import type { Actor } from './entities';
 import { ensure } from './policy';
 
@@ -70,4 +70,50 @@ export function initialCredentialIsAvailable(
 }
 export function requireSMTPManager(actor: Actor) {
   ensure(actor.kind === 'SITE_ADMIN' && !actor.onboarding, 'FORBIDDEN', 403);
+}
+
+export function organizationRequiresProof(operation: string, fields: Record<string, unknown>) {
+  if (operation === 'update-account')
+    return !fields.name || fields.active !== undefined || fields.studentNumber !== undefined;
+  if (operation === 'update-class')
+    return (
+      !fields.name ||
+      ['teacherId', 'fromTeacherId', 'removeTeacherId', 'archived'].some(
+        (field) => fields[field] !== undefined,
+      )
+    );
+  return [
+    'create-school',
+    'create-school-admin',
+    'rename-school',
+    'set-school-active',
+    'reset-password',
+  ].includes(operation);
+}
+
+export function requireRemainingClassTeacher(remaining: number) {
+  ensure(remaining > 0, 'LAST_CLASS_TEACHER', 409);
+}
+
+/** Resolve a school roster before any account, credential or membership is written. */
+export function planStudentAdmissions(
+  rows: StudentRow[],
+  accounts: {
+    id: string;
+    studentNumber: string | null;
+    name: string;
+    active: boolean;
+    kind: string;
+  }[],
+) {
+  const byNumber = new Map(accounts.map((account) => [account.studentNumber, account]));
+  return rows.map((row) => {
+    const account = byNumber.get(row.studentNumber);
+    ensure(
+      !account || (account.kind === 'STUDENT' && account.active && account.name === row.name),
+      'STUDENT_IDENTITY_CONFLICT',
+      409,
+    );
+    return { row, accountId: account?.id };
+  });
 }

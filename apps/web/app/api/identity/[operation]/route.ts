@@ -15,7 +15,10 @@ import {
   bindVerifiedEmail,
   recoverPassword,
 } from '../../../../../../packages/infrastructure/src/identity-auth';
-import { reauthenticate } from '../../../../../../packages/infrastructure/src/identity-security';
+import {
+  lockRecentAuthentication,
+  reauthenticate,
+} from '../../../../../../packages/infrastructure/src/identity-security';
 export async function POST(request: Request, context: { params: Promise<{ operation: string }> }) {
   try {
     checkOrigin(request);
@@ -59,6 +62,10 @@ export async function POST(request: Request, context: { params: Promise<{ operat
       return Response.json({ data: { ok: true } });
     }
     const a = await actor(realm, true);
+    if (operation === 'lock') {
+      await lockRecentAuthentication(a, z.string().max(100).parse(input.proof));
+      return Response.json({ data: true }, { headers: { 'Cache-Control': 'no-store' } });
+    }
     if (operation === 'reauthenticate')
       return Response.json(
         { data: await reauthenticate(a, z.string().parse(input.password)) },

@@ -11,6 +11,7 @@ import {
   PersonActions,
   SchoolActions,
 } from '../../components/organization/OrganizationCommands';
+import { OrganizationShortcuts } from './shortcuts';
 import { Pagination, SearchForm, href, type Params } from './navigation';
 import {
   OrganizationPanel,
@@ -91,9 +92,7 @@ export async function People({
         {!list.total && <OrganizationEmpty>暂无匹配账号。</OrganizationEmpty>}
         <Pagination path={path} search={{ ...search, kind }} {...list} />
       </OrganizationPanel>
-      <OrganizationHint>
-        这里维护学校级账号资料。班级成员的加入、移出和授课安排请前往教学班详情。
-      </OrganizationHint>
+      <OrganizationHint>在人员详情中维护班级成员和授课关系。</OrganizationHint>
     </>
   );
 }
@@ -118,6 +117,7 @@ export async function SchoolDashboard({ a, schoolId }: { a: Actor; schoolId: str
           </Link>
         ))}
       </div>
+      <OrganizationShortcuts a={a} schoolId={schoolId} />
     </>
   );
 }

@@ -5,6 +5,7 @@ import { prisma, database } from '@tuheng/database';
 import { requireRole, type Actor } from '@tuheng/domain';
 import { storageHealth } from '@tuheng/infrastructure';
 import { Panel, PageTitle, Badge } from '@tuheng/ui';
+import { OrganizationShortcuts } from './organization/shortcuts';
 import { Stat, date } from './shared';
 export async function AdminDashboard({ a }: { a: Actor }) {
   requireRole(a, 'ADMIN', 'PLATFORM_OPERATOR');
@@ -27,6 +28,7 @@ export async function AdminDashboard({ a }: { a: Actor }) {
         <Stat title="批改任务" value={jobs} unit="个" foot="数据库权威任务记录" />
         <Stat title="需处理任务" value={failed} unit="个" foot="失败或配置阻塞" />
       </div>
+      <OrganizationShortcuts a={a} />
       <div className="two-col">
         <Panel title="教学组织与账号">
           <Link className="list-item" href="/admin/users">

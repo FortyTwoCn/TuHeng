@@ -75,8 +75,12 @@ export function decryptSecret(record: EncryptedSecret): string {
 export async function storeSecret(value: string, purpose: string, expiresAt?: Date) {
   return prisma.secretRecord.create({ data: { ...encryptSecret(value, purpose), expiresAt } });
 }
-export async function readSecret(id: string, purpose: string) {
-  const row = await prisma.secretRecord.findUnique({ where: { id } });
+export async function readSecret(
+  id: string,
+  purpose: string,
+  db: Pick<typeof prisma, 'secretRecord'> = prisma,
+) {
+  const row = await db.secretRecord.findUnique({ where: { id } });
   ensure(
     row &&
       row.purpose === purpose &&

@@ -182,9 +182,12 @@ test('four editors load, draw, undo, export, and keep mobile views and raw pen s
 }) => {
   await login(page, 'student');
   await page.goto('/geometry');
-  page.on('dialog', (d) => d.accept());
   for (const type of ['VHW_PROJECTION', 'THREE_VIEW', 'ISOMETRIC', 'OBLIQUE_DIMETRIC']) {
-    if (type !== 'VHW_PROJECTION') await page.getByLabel('图纸类型').selectOption(type);
+    if (type !== 'VHW_PROJECTION') {
+      await page.getByLabel('图纸类型').selectOption(type);
+      await page.getByRole('dialog', { name: '确认操作' })
+        .getByRole('button', { name: '确认继续' }).click();
+    }
     await draw(page, '点');
     await expect(page.locator('.geo-active [data-kind=point]')).toHaveCount(1);
     if (type === 'THREE_VIEW')
@@ -286,8 +289,6 @@ test('teacher geometry question is versioned and student submits a pure vector s
   const teacher = await browser.newPage(),
     student = await browser.newPage();
   const title = `[E2E几何] ${Date.now()}`;
-  teacher.on('dialog', (d) => d.accept());
-  student.on('dialog', (d) => d.accept());
   await login(teacher);
   await teacher.goto('/teacher/questions/new');
   await teacher.getByLabel('题目名称').fill(title);
@@ -442,6 +443,10 @@ test('teacher geometry question is versioned and student submits a pure vector s
   await expect(student.getByRole('heading', { name: firstStep })).toBeVisible();
   await choose(student, '作图');
   await student.getByRole('button', { name: '正式提交并排队批改' }).click();
+  await student
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(student).toHaveURL(/\/student\/results\//);
   await expect(student.locator('[data-kind=segment][data-style=ANSWER_HIDDEN]')).toHaveCount(1);
   await showNarration(student);

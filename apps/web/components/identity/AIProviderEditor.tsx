@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { Field, Num, Check, Protocol, number, string, yes, type Center } from './AIFields';
 import { SecretInput } from './SecretInput';
 import { AIProviderConfig } from '@tuheng/contracts';
@@ -17,6 +18,7 @@ export function AIProviderEditor({
   providerId: string;
   setProviderId: (id: string) => void;
 }) {
+  const confirmAction = useConfirmation();
   const provider = data.providers.find((p) => p.id === providerId);
   const pc = AIProviderConfig.parse(
     provider?.versions[0]?.config ?? {
@@ -44,11 +46,11 @@ export function AIProviderEditor({
           if (
             provider &&
             (yes(f, 'enabled') !== provider.enabled || yes(f, 'archived') !== provider.archived) &&
-            !window.confirm(
+            !(await confirmAction(
               '保存将改变“' +
                 provider.name +
                 '”的启停或归档状态，影响引用它的模型及新任务。确认保存？',
-            )
+            ))
           )
             return;
           const result = await command({
@@ -179,10 +181,10 @@ export function AIProviderEditor({
               </span>
               <button
                 disabled={busy || dirty}
-                onClick={() =>
-                  window.confirm(
+                onClick={async () =>
+                  (await confirmAction(
                     '恢复此配置将创建新的供应商版本，已有调用保留原快照。确认恢复？',
-                  ) &&
+                  )) &&
                   command({
                     operation: 'rollback',
                     kind: 'provider',
@@ -197,10 +199,10 @@ export function AIProviderEditor({
               {v.secretId && v.key?.configured && (
                 <button
                   disabled={busy || dirty}
-                  onClick={() =>
-                    window.confirm(
+                  onClick={async () =>
+                    (await confirmAction(
                       '立即撤销此密钥将阻塞所有仍引用它的新请求和历史重试，且无法恢复。确认撤销？',
-                    ) &&
+                    )) &&
                     command({
                       operation: 'revoke-key',
                       providerId: provider.id,

@@ -167,8 +167,11 @@ test('自测两面投影锁住题干，作答导入显示忽略明细，快照�
   await expect(
     canvas(page).locator('[data-kind="segment"][data-style="ANSWER_VISIBLE"]'),
   ).toHaveCount(1);
-  page.once('dialog', (confirmation) => confirmation.accept());
   await page.getByRole('button', { name: '正式提交并排队批改', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(page).toHaveURL(/\/student\/results\//);
   await expect(canvas(page).locator('[data-projection-face]')).toHaveText(['V', 'H']);
   await page.getByRole('button', { name: '文件', exact: true }).click();

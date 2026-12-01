@@ -6,6 +6,28 @@ const text = z.string().trim().min(1).max(100),
 const instant = z.iso
   .datetime({ offset: true, error: 'INVALID_TERM_RANGE' })
   .transform((value) => new Date(value));
+export const studentRow = z.object({ studentNumber: text, name: text });
+export type StudentRow = z.infer<typeof studentRow>;
+export const classBatchLimit = 50;
+export const studentRows = z
+  .array(studentRow)
+  .min(1)
+  .max(classBatchLimit)
+  .refine(
+    (rows) => new Set(rows.map((r) => r.studentNumber)).size === rows.length,
+    'DUPLICATE_STUDENT_NUMBER',
+  );
+export const credentialCardLimit = 5;
+export type DeliveryKind = 'SCHOOL_ADMIN' | 'TEACHER' | 'STUDENT';
+export type CredentialCard = {
+  school: string;
+  name: string;
+  loginId: string;
+  kind: DeliveryKind;
+  classes: string[];
+  password: string;
+  expiresAt: string;
+};
 const termDates = { startsAt: instant, endsAt: instant };
 const offeringUpdate = z
   .object({
@@ -92,7 +114,7 @@ const organizationCommand = z.discriminatedUnion('operation', [
     operation: z.literal('update-account'),
     schoolId: id.optional(),
     id,
-    proof: z.string(),
+    proof: z.string().optional(),
     name: text.optional(),
     studentNumber: text.optional(),
     active: z.boolean().optional(),
@@ -111,14 +133,34 @@ const organizationCommand = z.discriminatedUnion('operation', [
     joined: z.boolean(),
   }),
   z.object({
+    operation: z.literal('batch-class-membership'),
+    schoolId: id,
+    classId: id,
+    studentIds: z.array(id).min(1).max(classBatchLimit),
+  }),
+  z.object({
+    operation: z.literal('paste-class-members'),
+    schoolId: id,
+    classId: id,
+    rows: studentRows,
+  }),
+  z.object({
+    operation: z.literal('transfer-student'),
+    schoolId: id,
+    studentId: id,
+    classId: id,
+    targetClassId: id,
+  }),
+  z.object({
     operation: z.literal('update-class'),
+    removeTeacherId: id.optional(),
     schoolId: id.optional(),
     fromTeacherId: id.optional(),
     name: text.optional(),
     classId: id,
     teacherId: id.optional(),
     archived: z.boolean().optional(),
-    proof: z.string(),
+    proof: z.string().optional(),
   }),
 ]);
 

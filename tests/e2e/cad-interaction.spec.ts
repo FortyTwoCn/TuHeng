@@ -269,8 +269,9 @@ for (const [width, height] of [
       expect((await read(page)).entities.length).toBeGreaterThan(before);
       await e.getByRole('button', { name: '撤销', exact: true }).tap();
       if (!(await card.isVisible())) await tapEdge();
-      page.once('dialog', (d) => d.accept());
       await card.getByRole('button', { name: '删除', exact: true }).tap();
+      const confirm = page.getByRole('dialog', { name: '确认操作' });
+      if (await confirm.isVisible()) await confirm.getByRole('button', { name: '确认继续' }).tap();
       expect((await read(page)).entities.length).toBeLessThan(before);
     });
   });

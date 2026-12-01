@@ -1,20 +1,16 @@
 'use client';
-import { useEffect, useState } from 'react';
-import type { TermLifecycleStatus } from '@tuheng/contracts';
-import { identityRequest } from './client';
-import { TermPeriod, TermStatusBadge, termStatusLabels } from '../organization/TermPresentation';
-
-export type OrganizationOption = {
-  id: string;
-  name: string;
-  loginId?: string;
-  archived?: boolean;
-  startsAt?: string;
-  endsAt?: string;
-  lifecycleStatus?: TermLifecycleStatus;
-};
-
-/** Scoped choices keep the selected ID even when a different search page is visible. */
+import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
+import { TermPeriod, TermStatusBadge } from '../organization/TermPresentation';
+import {
+  useOrganizationOptions,
+  type OrganizationOption,
+  type OptionKind,
+} from './useOrganizationOptions';
+export type { OrganizationOption } from './useOrganizationOptions';
+function optionText(o: OrganizationOption) {
+  return [o.name, o.loginId ?? o.code].filter(Boolean).join(' · ');
+}
 export function OrganizationSelect({
   schoolId,
   kind,
@@ -25,142 +21,197 @@ export function OrganizationSelect({
   onSelect,
   disabled = false,
   empty = '请选择',
+  exclude = [],
 }: {
   schoolId: string;
-  kind: 'classes' | 'teachers' | 'offerings';
-  initial?: OrganizationOption;
-  onSelect?: (id: string) => void;
-  disabled?: boolean;
+  kind: Exclude<OptionKind, 'class-candidates'>;
   label: string;
   name: string;
   required?: boolean;
+  initial?: OrganizationOption;
+  onSelect?: (id: string) => void;
+  disabled?: boolean;
   empty?: string;
+  exclude?: string[];
 }) {
-  const [query, setQuery] = useState(''),
+  const id = useId(),
+    input = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false),
+    [query, setQuery] = useState(''),
     [page, setPage] = useState(0),
-    [total, setTotal] = useState(0);
-  const [items, setItems] = useState<OrganizationOption[]>([]);
-  const [selected, setSelected] = useState(initial),
-    [error, setError] = useState(''),
-    [loading, setLoading] = useState(true);
+    [selected, setSelected] = useState(initial),
+    [active, setActive] = useState(-1);
+  const { items, loading, more, error } = useOrganizationOptions({
+    schoolId,
+    kind,
+    query,
+    page,
+    open,
+  });
+  const options = items.filter((i) => !exclude.includes(i.id) && !i.archived);
+  const activeId = open && options[active] ? id + '-' + active : undefined;
   useEffect(() => {
-    const abort = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams({
-          schoolId,
-          open: '1',
-          q: query,
-          page: String(page),
-          ...(kind === 'teachers' ? { kind: 'TEACHER' } : {}),
-        });
-        const data = await identityRequest(
-          '/api/organization/' + (kind === 'teachers' ? 'accounts' : kind) + '?' + params,
-          undefined,
-          'STAFF',
-          abort.signal,
-        );
-        if (!abort.signal.aborted) {
-          const choices: (OrganizationOption & {
-            offering?: { term: string; course: { title: string } };
-          })[] = data.items;
-          setItems(
-            choices.map((item) =>
-              item.offering
-                ? {
-                    ...item,
-                    name: [item.name, item.offering.course.title, item.offering.term].join(' · '),
-                  }
-                : item,
-            ),
-          );
-          setTotal(data.total);
-          setError('');
-        }
-      } catch (e) {
-        if (!abort.signal.aborted) setError((e as Error).message);
-      } finally {
-        if (!abort.signal.aborted) setLoading(false);
-      }
-    }, 150);
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
-    };
-  }, [schoolId, kind, query, page]);
+    input.current?.setCustomValidity(required && !selected ? '请从候选列表选择一项。' : '');
+  }, [required, selected]);
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
+  function close() {
+    setOpen(false);
+    setQuery('');
+    setPage(0);
+    setActive(-1);
+  }
+  function choose(item: OrganizationOption) {
+    setSelected(item);
+    onSelect?.(item.id);
+    close();
+  }
+  function clear() {
+    setSelected(undefined);
+    setQuery('');
+    setPage(0);
+    setActive(-1);
+    onSelect?.('');
+  }
   return (
-    <div className="organization-choice">
-      <label>
-        搜索{label}
+    <div
+      className="organization-choice"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) close();
+      }}
+    >
+      <label htmlFor={id}>{label}</label>
+      <input type="hidden" name={name} value={selected?.id ?? ''} disabled={disabled} />
+      <div className="org-combo-input">
         <input
-          type="search"
-          placeholder={'按名称查找' + label}
+          ref={input}
+          id={id}
+          role="combobox"
+          autoComplete="off"
+          aria-required={required}
           disabled={disabled}
-          value={query}
+          aria-controls={id + '-options'}
+          aria-expanded={open}
+          aria-autocomplete="list"
+          aria-activedescendant={activeId}
+          value={open ? query : selected ? optionText(selected) : query}
+          placeholder={selected ? optionText(selected) : empty}
+          onFocus={() => {
+            setOpen(true);
+            setActive(-1);
+          }}
+          onClick={() => setOpen(true)}
           onChange={(e) => {
+            if (selected) clear();
             setQuery(e.target.value);
+            setOpen(true);
             setPage(0);
+            setActive(-1);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              setOpen(true);
+              setActive((i) =>
+                e.key === 'ArrowDown' ? Math.min(i + 1, options.length - 1) : Math.max(0, i - 1),
+              );
+            }
+            if (e.key === 'Enter' && open) {
+              e.preventDefault();
+              if (options[active]) choose(options[active]);
+            }
+            if (e.key === 'Escape' && open) {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+            }
           }}
         />
-      </label>
-      <label>
-        {label}
-        <select
-          name={name}
-          value={selected?.id ?? ''}
-          required={required}
+        {selected && !disabled && (
+          <button
+            type="button"
+            aria-label={'清空' + label}
+            onClick={() => {
+              clear();
+              input.current?.focus();
+            }}
+          >
+            <X size={16} />
+          </button>
+        )}
+        <button
+          type="button"
           disabled={disabled}
-          onChange={(e) => {
-            setSelected(items.find((i) => i.id === e.target.value));
-            onSelect?.(e.target.value);
+          aria-label={'展开' + label}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (open) close();
+            else {
+              input.current?.focus();
+              setOpen(true);
+            }
           }}
         >
-          <option value="">{empty}</option>
-          {selected && !items.some((i) => i.id === selected.id) && (
-            <option value={selected.id}>{selected.name}</option>
+          <ChevronDown size={17} />
+        </button>
+      </div>
+      {open && (
+        <div className="org-combo-menu">
+          <ul role="listbox" id={id + '-options'} aria-label={label} aria-busy={loading}>
+            {options.map((o, index) => (
+              <li
+                id={id + '-' + index}
+                role="option"
+                aria-selected={selected?.id === o.id}
+                key={o.id}
+                data-active={index === active}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(o)}
+              >
+                <span>{optionText(o)}</span>
+                {o.lifecycleStatus && <TermStatusBadge status={o.lifecycleStatus} />}
+                {o.startsAt && o.endsAt && <TermPeriod startsAt={o.startsAt} endsAt={o.endsAt} />}
+              </li>
+            ))}
+          </ul>
+          {(loading || error || !options.length) && (
+            <small role="status">{loading ? '正在查询…' : error || '没有匹配选项'}</small>
           )}
-          {items.map((item) => (
-            <option key={item.id} value={item.id} disabled={item.archived}>
-              {item.name}
-              {item.loginId ? ' · ' + item.loginId : ''}
-              {item.lifecycleStatus ? ' · ' + termStatusLabels[item.lifecycleStatus] : ''}
-              {item.archived ? '（已归档）' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      {selected?.startsAt && selected.endsAt && selected.lifecycleStatus && (
+          {(page > 0 || more) && (
+            <div className="choice-pagination">
+              <button
+                type="button"
+                disabled={!page || loading}
+                onClick={() => {
+                  setPage(page - 1);
+                  setActive(-1);
+                  input.current?.focus();
+                }}
+              >
+                上一页选项
+              </button>
+              <button
+                type="button"
+                disabled={!more || loading}
+                onClick={() => {
+                  setPage(page + 1);
+                  setActive(-1);
+                  input.current?.focus();
+                }}
+              >
+                下一页选项
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {!open && selected?.lifecycleStatus && selected.startsAt && selected.endsAt && (
         <div className="org-term-summary">
           <TermStatusBadge status={selected.lifecycleStatus} />
           <TermPeriod startsAt={selected.startsAt} endsAt={selected.endsAt} />
         </div>
-      )}
-      <div className="choice-pagination">
-        {(page > 0 || total > 20) && (
-          <button
-            type="button"
-            disabled={disabled || !page || loading}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            上一页选项
-          </button>
-        )}
-        <small>{loading ? '正在查询…' : total + ' 个匹配结果'}</small>
-        {(page > 0 || total > 20) && (
-          <button
-            type="button"
-            disabled={disabled || (page + 1) * 20 >= total || loading}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            下一页选项
-          </button>
-        )}
-      </div>
-      {error && (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
       )}
     </div>
   );

@@ -24,6 +24,7 @@ import {
   RecordHeading,
 } from '../../components/organization/OrganizationPresentation';
 import { Users, GraduationCap, ChevronRight } from 'lucide-react';
+import { ClassStudents } from '../../components/organization/ClassStudents';
 import { ClassRows } from './class-list';
 type Props = { a: Actor; schoolId: string; area: string; search: Params; segments: string[] };
 function Field({ label, name, value }: { label: string; name: string; value?: string }) {
@@ -62,13 +63,16 @@ function NewClass({
   a,
   schoolId,
   offeringId,
+  initiallyOpen = false,
 }: {
   a: Actor;
   schoolId: string;
   offeringId?: string;
+  initiallyOpen?: boolean;
 }) {
   return (
     <CommandForm
+      initiallyOpen={initiallyOpen}
       label="新增教学班"
       operation="create-class"
       primary
@@ -110,10 +114,32 @@ export async function Catalog({ a, schoolId, area, search, segments }: Props) {
           title="课程与开课学期"
           description="选择课程查看历次开课及所属教学班。"
           action={
-            <CommandForm label="新增课程" operation="create-course" primary>
-              <Field label="课程名称" name="title" />
-              <Field label="本校课程编号" name="code" />
-            </CommandForm>
+            <div className="row-actions">
+              <CommandForm
+                label="新增课程"
+                operation="create-course"
+                primary
+                initiallyOpen={search.action === 'course'}
+              >
+                <Field label="课程名称" name="title" />
+                <Field label="本校课程编号" name="code" />
+              </CommandForm>
+              <CommandForm
+                label="新增开课"
+                operation="create-offering"
+                initiallyOpen={search.action === 'offering'}
+              >
+                <OrganizationSelect
+                  schoolId={schoolId}
+                  name="courseId"
+                  label="课程"
+                  kind="courses"
+                  required
+                />
+                <Field label="学期" name="term" />
+                <TermFields />
+              </CommandForm>
+            </div>
           }
         />
         <OrganizationStages stage="courses" />
@@ -280,7 +306,7 @@ export async function Classes({ a, schoolId, area, search, segments }: Props) {
         <PageTitle
           title={a.kind === 'TEACHER' ? '我的教学班' : '教学班及成员'}
           description="查看课程、学期、班级成员和授课关系。"
-          action={<NewClass a={a} schoolId={schoolId} />}
+          action={<NewClass a={a} schoolId={schoolId} initiallyOpen={search.action === 'class'} />}
         />
         {await ClassRows({ a, schoolId, area, search, path })}
       </>
@@ -314,12 +340,69 @@ export async function Classes({ a, schoolId, area, search, segments }: Props) {
       />
       <TermSummary {...c} />
       <section className="org-class-management" aria-label="班级管理">
-        <div className="org-teachers">
-          <GraduationCap size={21} aria-hidden="true" />
-          <div>
-            <small>授课教师</small>
-            <strong>{c.grants.map((g) => g.user.name).join('、') || '暂无授课教师'}</strong>
-          </div>
+        <div className="org-teacher-list">
+          <h3>
+            <GraduationCap size={20} /> 授课教师
+          </h3>
+          {c.grants.map((g) => (
+            <div key={g.id} className="org-relation">
+              <strong>
+                {g.user.name} · {g.user.loginId}
+              </strong>
+              {manager && open && (
+                <div className="row-actions">
+                  <CommandForm
+                    label="交接给新教师"
+                    operation="update-class"
+                    data={{ classId, fromTeacherId: g.userId }}
+                  >
+                    <OrganizationSelect
+                      name="teacherId"
+                      label="接任教师"
+                      schoolId={schoolId}
+                      kind="teachers"
+                      required
+                      exclude={c.grants.map((teacher) => teacher.userId)}
+                    />
+                    <p>
+                      交出教师 {g.user.name}。已发布快照作业 {c.snapshots} 份，旧版无快照作业{' '}
+                      {c.legacy} 份的权限随授课关系变化。
+                    </p>
+                  </CommandForm>
+                  {c.grants.length >= 2 ? (
+                    <CommandForm
+                      label="移除"
+                      operation="update-class"
+                      data={{ classId, removeTeacherId: g.userId }}
+                      confirm={
+                        '解除' +
+                        g.user.name +
+                        '在' +
+                        c.name +
+                        '的授课关系，保留其他教师和已发布复核名单。'
+                      }
+                    />
+                  ) : (
+                    <button className="button secondary" disabled title="至少保留一位授课教师">
+                      移除
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+          {manager && open && (
+            <CommandForm label="+ 新增联合授课" operation="update-class" data={{ classId }}>
+              <OrganizationSelect
+                name="teacherId"
+                label="联合授课教师"
+                schoolId={schoolId}
+                kind="teachers"
+                required
+                exclude={c.grants.map((g) => g.userId)}
+              />
+            </CommandForm>
+          )}
         </div>
         <div className="row-actions">
           {open && (
@@ -327,41 +410,7 @@ export async function Classes({ a, schoolId, area, search, segments }: Props) {
               <CommandForm label="班级改名" operation="update-class" data={{ classId }}>
                 <Field label="班级名称" name="name" value={c.name} />
               </CommandForm>
-              {manager && (
-                <CommandForm label="调整授课教师" operation="update-class" data={{ classId }}>
-                  <label>
-                    交出授权的教师
-                    <select name="fromTeacherId" defaultValue="">
-                      <option value="">保留现有教师，增加联合授课</option>
-                      {c.grants.map((g) => (
-                        <option value={g.userId} key={g.id}>
-                          {g.user.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <OrganizationSelect
-                    name="teacherId"
-                    label="接任教师"
-                    schoolId={schoolId}
-                    kind="teachers"
-                    required
-                  />
-                  <p>
-                    已发布快照作业 {c.snapshots} 份，保留原复核教师。旧版无快照作业 {c.legacy}{' '}
-                    份，复核权限随当前授课关系变化。
-                  </p>
-                </CommandForm>
-              )}
-              <CommandForm
-                label="加入学生"
-                operation="upsert-student"
-                primary
-                data={{ classIds: [classId] }}
-              >
-                <Field label="学号" name="studentNumber" />
-                <Field label="学生姓名" name="name" />
-              </CommandForm>
+              <ClassStudents classId={classId} />
               <Link
                 className="button secondary"
                 href={href('/' + area + '/imports', { schoolId, offeringId: c.offeringId })}

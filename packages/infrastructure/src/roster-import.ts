@@ -468,7 +468,9 @@ export async function executeRosterImport(batchId: string) {
             return true;
           }
           if (!progress.credentialBatchId)
-            progress.credentialBatchId = (await createDeliveryBatch(tx, actor, batch.schoolId)).id;
+            progress.credentialBatchId = (
+              await createDeliveryBatch(tx, actor, batch.schoolId, 'ROSTER_IMPORT', batch.id)
+            ).id;
           const step = progress.plan[progress.completed];
           if (!step.skip) {
             let teacherId = step.teacherId ?? progress.teachers[step.group];

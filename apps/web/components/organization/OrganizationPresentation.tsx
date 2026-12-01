@@ -197,9 +197,9 @@ export function SchoolChoice({
     </>
   );
   return school.active ? (
-    <Link className="org-school-card" href={href}>
+    <a className="org-school-card" href={href}>
       {content}
-    </Link>
+    </a>
   ) : (
     <article className="org-school-card" data-disabled="true" aria-label={school.name}>
       {content}

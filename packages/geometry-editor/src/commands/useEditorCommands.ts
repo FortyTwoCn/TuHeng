@@ -1,3 +1,4 @@
+import { useConfirmation } from '@tuheng/ui';
 import type { Dispatch } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
 import {
@@ -49,6 +50,7 @@ export function useEditorCommands({
   report,
   chrome,
 }: WorkspaceCommandOptions) {
+  const confirm = useConfirmation();
   const { tool, panel } = session;
   const { drawingDefaults, settings, setSettings, focusCanvas } = chrome;
   const perform = (op: () => GeometryDocument) => {
@@ -58,16 +60,16 @@ export function useEditorCommands({
       report(formatGeometryError(e));
     }
   };
-  const deleteSelection = () =>
-    perform(() => {
+  const deleteSelection = async () => {
+    try {
       if (
         selected.some((id) => !targetCapabilities(doc, targetFromKey(id), role, locked).deletable)
       )
         throw Error('选择含只读或有依赖对象，不能删除');
       const ids = selected.filter((id) => targetFromKey(id).kind === 'entity');
       const affected = deletionSet(doc, ids, role).size - ids.length;
-      if (affected > 0 && !window.confirm('同时删除依赖所选节点的 ' + affected + ' 个对象？'))
-        return doc;
+      if (affected > 0 && !(await confirm('同时删除依赖所选节点的 ' + affected + ' 个对象？')))
+        return;
       let d = doc;
       for (const id of selected) {
         const r = targetFromKey(id);
@@ -79,8 +81,11 @@ export function useEditorCommands({
         role,
       );
       select([]);
-      return d;
-    });
+      commit(d);
+    } catch (e) {
+      report(formatGeometryError(e));
+    }
+  };
   const copySelection = () => perform(() => copyEntities(doc, selected, role));
   const cad = useCadCommand(
     activity,

@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { useState } from 'react';
 import type { AuthRealm } from '@tuheng/contracts';
 import { useRouter } from 'next/navigation';
@@ -44,6 +45,7 @@ export function ActionButton({
   href?: string;
   className?: string;
 }) {
+  const confirmAction = useConfirmation();
   const router = useRouter();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -53,7 +55,7 @@ export function ActionButton({
         className={className}
         disabled={busy}
         onClick={async () => {
-          if (confirm && !window.confirm(confirm)) return;
+          if (confirm && !(await confirmAction(confirm))) return;
           setBusy(true);
           setError('');
           try {

@@ -6,7 +6,8 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@tuheng/contracts": "*",
-    "@tuheng/geometry-core": "*"
+    "@tuheng/geometry-core": "*",
+    "@tuheng/ui": "*"
   },
   "peerDependencies": {
     "react": "^19.2.0",

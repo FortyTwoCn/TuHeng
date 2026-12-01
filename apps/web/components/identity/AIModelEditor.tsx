@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { Field, Num, Check, Protocol, number, string, yes, type Center } from './AIFields';
 import { useState } from 'react';
 import { AIModelConfig, AIProviderConfig } from '@tuheng/contracts';
@@ -18,6 +19,7 @@ export function AIModelEditor({
   modelId: string;
   setModelId: (id: string) => void;
 }) {
+  const confirmAction = useConfirmation();
   const model = data.models.find((m) => m.id === modelId);
   const mc = AIModelConfig.parse(
     model?.versions[0]?.config ?? { model: '填写实际模型 ID', outputModes: ['prompt_json'] },
@@ -45,11 +47,11 @@ export function AIModelEditor({
           if (
             model &&
             (yes(f, 'enabled') !== model.enabled || yes(f, 'archived') !== model.archived) &&
-            !window.confirm(
+            !(await confirmAction(
               '保存将改变“' +
                 model.name +
                 '”的启停或归档状态；已有规则不会自动改选其他模型。确认保存？',
-            )
+            ))
           )
             return;
           const result = await command({
@@ -246,8 +248,10 @@ export function AIModelEditor({
                 版本 {v.version}{' '}
                 <button
                   disabled={busy || dirty}
-                  onClick={() =>
-                    window.confirm('恢复将创建新的模型版本，旧调用和历史测试保留。确认恢复？') &&
+                  onClick={async () =>
+                    (await confirmAction(
+                      '恢复将创建新的模型版本，旧调用和历史测试保留。确认恢复？',
+                    )) &&
                     command({
                       operation: 'rollback',
                       kind: 'model',

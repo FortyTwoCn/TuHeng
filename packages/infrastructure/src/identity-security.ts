@@ -13,31 +13,48 @@ export async function reauthenticate(actor: Actor, password: string) {
   const account = await prisma.user.findUniqueOrThrow({ where: { id: actor.id } });
   ensure(account.active && (await compare(password, account.passwordHash)), 'REAUTH_FAILED', 403);
   const proof = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + 10 * 60000);
   await prisma.reauthentication.create({
     data: {
       id: securityDigest(proof),
       accountId: actor.id,
       realm: account.realm,
       tokenVersion: account.tokenVersion,
-      expiresAt: new Date(Date.now() + 10 * 60000),
+      expiresAt,
     },
   });
-  return { proof, expiresInSeconds: 600 };
+  return { proof, expiresAt: expiresAt.toISOString(), expiresInSeconds: 600 };
+}
+export async function lockRecentAuthentication(actor: Actor, proof: string) {
+  await prisma.reauthentication.deleteMany({
+    where: { id: securityDigest(proof), accountId: actor.id, realm: actor.realm },
+  });
 }
 export async function requireRecentAuthentication(actor: Actor, proof?: string) {
-  const row = proof
-    ? await prisma.reauthentication.findUnique({ where: { id: securityDigest(proof) } })
-    : null;
-  const account = await prisma.user.findUniqueOrThrow({ where: { id: actor.id } });
+  return requireCurrentReauthentication(actor, proof ? securityDigest(proof) : null, prisma);
+}
+export async function requireCurrentReauthentication(
+  actor: Actor,
+  id: string | null,
+  db: Prisma.TransactionClient,
+) {
+  const row = id ? await db.reauthentication.findUnique({ where: { id } }) : null;
+  const account = await db.user.findUniqueOrThrow({
+    where: { id: actor.id },
+    select: { active: true, realm: true, tokenVersion: true },
+  });
   ensure(
     row &&
+      account.active &&
       row.accountId === actor.id &&
       row.realm === account.realm &&
+      (!actor.realm || actor.realm === row.realm) &&
       row.tokenVersion === account.tokenVersion &&
       row.expiresAt > new Date(),
     'RECENT_AUTH_REQUIRED',
     403,
   );
+  return row;
 }
 export async function invalidateCredentials(tx: Prisma.TransactionClient, accountId: string) {
   const items = await tx.credentialDeliveryItem.findMany({

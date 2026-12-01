@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { useEffect, useRef, useState } from 'react';
 import { SMTPConfig } from '@tuheng/contracts';
 import { Reauthentication, type ReauthenticationHandle } from './Reauthentication';
@@ -29,6 +30,7 @@ const empty: SMTPConfig = {
 type Result = { id?: string; version?: number; status?: string };
 
 export function SMTPSettings() {
+  const confirmAction = useConfirmation();
   const auth = useRef<ReauthenticationHandle>(null),
     pending = useRef(false);
   const [versions, setVersions] = useState<Version[]>([]),
@@ -156,16 +158,16 @@ export function SMTPSettings() {
       setBusy(false);
     }
   }
-  function toggle() {
+  async function toggle() {
     if (!testing) return;
     const action = testing.enabled ? 'DISABLE' : 'ENABLE';
     if (
-      !window.confirm(
+      !(await confirmAction(
         (testing.enabled ? '停用' : '启用') +
           ' v' +
           testing.version +
           ' 将影响后续验证码和账号通知。已排队邮件按服务端既有版本策略发送。确认继续？',
-      )
+      ))
     )
       return;
     void act({ action, id: testing.id, expectedActiveId: active?.id ?? null });
@@ -423,9 +425,9 @@ export function SMTPSettings() {
                 <button
                   type="button"
                   disabled={busy || stale}
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      window.confirm(
+                      await confirmAction(
                         '撤销 v' +
                           testing.version +
                           ' 的凭据会影响所有复用此凭据的邮件版本，并停用此版本。确认继续？',

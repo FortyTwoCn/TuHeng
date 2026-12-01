@@ -57,8 +57,11 @@ export async function verifyOnboardedTeaching(teacher: Page, student: Page, stud
   ).toHaveLength(1);
   await student.reload();
   await expect(student.locator('[data-kind=segment][data-style=ANSWER_HIDDEN]')).toHaveCount(1);
-  student.once('dialog', (dialog) => dialog.accept());
   await student.getByRole('button', { name: '正式提交并排队批改' }).click();
+  await student
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(student).toHaveURL(/\/student\/results\//);
   const attemptId = student.url().split('/').at(-1)!;
   const run = await prisma.gradingRun.findFirstOrThrow({ where: { attemptId } });
@@ -79,8 +82,11 @@ export async function verifyOnboardedTeaching(teacher: Page, student: Page, stud
   await teacher.getByLabel('给学生的指导').fill('继续检查对应投影并规范图线。');
   await teacher.getByRole('button', { name: '保存教师确认结果' }).click();
   await expect(teacher.getByRole('button', { name: '发布正式成绩' })).toBeVisible();
-  teacher.once('dialog', (dialog) => dialog.accept());
   await teacher.getByRole('button', { name: '发布正式成绩' }).click();
+  await teacher
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(teacher.getByText('正式成绩已发布', { exact: true })).toBeVisible();
   await student.reload();
   await expect(student.getByRole('heading', { name: '教师正式成绩' })).toBeVisible();

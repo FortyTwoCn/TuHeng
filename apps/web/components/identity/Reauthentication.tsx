@@ -1,11 +1,35 @@
 'use client';
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { LockKeyhole, ShieldCheck } from 'lucide-react';
 import type { AuthRealm } from '@tuheng/contracts';
 import { identityRequest } from './client';
+import { reauthKey, readProof, storeProof, reauthChange, type RecentProof } from './reauth-cache';
 import { Dialog } from './Dialog';
 import { SecretInput } from './SecretInput';
 
+const ReauthenticationIdentity = createContext<string | null>(null);
+export function ReauthenticationScope({
+  actorId,
+  children,
+}: {
+  actorId: string;
+  children: ReactNode;
+}) {
+  return (
+    <ReauthenticationIdentity.Provider value={actorId}>
+      {children}
+    </ReauthenticationIdentity.Provider>
+  );
+}
 export type ReauthenticationHandle = {
   request: () => Promise<string | null>;
   invalidate: () => void;
@@ -23,12 +47,28 @@ export function Reauthentication({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const [expiresAt, setExpiresAt] = useState(0);
-  const authorization = useRef({ proof: '', until: 0 });
+  const notify = useRef(onProof);
+  const actorId = useContext(ReauthenticationIdentity);
+  const key = actorId ? reauthKey(realm, actorId) : null;
+  const authorization = useRef<RecentProof | null>(null);
+  useEffect(() => {
+    const update = (value: RecentProof | null) => {
+      authorization.current = value;
+      setExpiresAt(value?.expiresAt ?? 0);
+      notify.current?.(value?.proof ?? '');
+    };
+    const sync = (e: Event) => {
+      const change = (e as CustomEvent).detail;
+      if (change.key === key || change.realm === realm) update(change.value);
+    };
+    window.addEventListener(reauthChange, sync);
+    update(key ? readProof(key) : null);
+    return () => window.removeEventListener(reauthChange, sync);
+  }, [realm, key]);
   const pending = useRef<{
     promise: Promise<string | null>;
     resolve: (value: string | null) => void;
   } | null>(null);
-  const notify = useRef(onProof);
   useEffect(() => {
     notify.current = onProof;
   }, [onProof]);
@@ -42,14 +82,15 @@ export function Reauthentication({
     if (!expiresAt) return;
     const timer = setTimeout(
       () => {
-        authorization.current = { proof: '', until: 0 };
+        authorization.current = null;
+        if (key) storeProof(key, null);
         setExpiresAt(0);
         notify.current?.('');
       },
       Math.max(0, expiresAt - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [expiresAt]);
+  }, [expiresAt, key]);
   function close() {
     pending.current?.resolve(null);
     pending.current = null;
@@ -57,7 +98,7 @@ export function Reauthentication({
     setError('');
   }
   function request() {
-    if (authorization.current.proof && authorization.current.until > Date.now())
+    if (authorization.current && authorization.current.expiresAt > Date.now())
       return Promise.resolve(authorization.current.proof);
     if (pending.current) return pending.current.promise;
     let resolve!: (value: string | null) => void;
@@ -72,7 +113,8 @@ export function Reauthentication({
   useImperativeHandle(ref, () => ({
     request,
     invalidate: () => {
-      authorization.current = { proof: '', until: 0 };
+      authorization.current = null;
+      if (key) storeProof(key, null);
       setExpiresAt(0);
       notify.current?.('');
     },
@@ -83,11 +125,32 @@ export function Reauthentication({
         {expiresAt ? <ShieldCheck size={17} /> : <LockKeyhole size={17} />}
         <span role="status">
           {expiresAt
-            ? '敏感操作已验证至 ' +
-              new Date(expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            ? '敏感操作已授权至 ' +
+              new Date(expiresAt).toLocaleTimeString('zh-CN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+              })
             : '敏感操作已锁定'}
         </span>
-        {!expiresAt && (
+        {expiresAt ? (
+          <button
+            type="button"
+            onClick={() => {
+              const proof = authorization.current?.proof;
+              authorization.current = null;
+              setExpiresAt(0);
+              notify.current?.('');
+              if (key) storeProof(key, null);
+              if (proof)
+                void identityRequest('/api/identity/lock', { realm, proof }).catch((e) =>
+                  setError(e.message),
+                );
+            }}
+          >
+            立即锁定
+          </button>
+        ) : (
           <button type="button" onClick={() => void request()}>
             验证身份
           </button>
@@ -109,8 +172,9 @@ export function Reauthentication({
                 realm,
                 password: new FormData(form).get('password'),
               });
-              const until = Date.now() + result.expiresInSeconds * 1000;
-              authorization.current = { proof: result.proof, until };
+              const until = Date.parse(result.expiresAt);
+              authorization.current = { proof: result.proof, expiresAt: until };
+              if (key) storeProof(key, authorization.current);
               setExpiresAt(until);
               notify.current?.(result.proof);
               form.reset();

@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { OrganizationSelect, type OrganizationOption } from './OrganizationSelect';
 import { useEffect, useRef, useState } from 'react';
 import { identityRequest } from './client';
@@ -56,6 +57,7 @@ export function RosterImportWizard({
   teacher?: boolean;
   initialOffering?: OrganizationOption;
 }) {
+  const confirmAction = useConfirmation();
   const columnNames = teacher
     ? ['班级', '学号', '学生姓名']
     : ['教师名', '班级', '学号', '学生姓名'];
@@ -98,17 +100,21 @@ export function RosterImportWizard({
         link.href === location.href
       )
         return;
-      if (!window.confirm('离开将清除本页预检和未确认的映射。确认离开？')) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      event.preventDefault();
+      event.stopPropagation();
+      void confirmAction('离开将清除本页预检和未确认的映射。', '离开名单导入').then((ok) => {
+        if (ok) {
+          window.removeEventListener('beforeunload', warn);
+          window.location.assign(link.href);
+        }
+      });
     };
     document.addEventListener('click', follow, true);
     return () => {
       window.removeEventListener('beforeunload', warn);
       document.removeEventListener('click', follow, true);
     };
-  }, [preview?.analysis]);
+  }, [preview?.analysis, confirmAction]);
   function clearPreflight() {
     setPreview(undefined);
     setMapping(undefined);

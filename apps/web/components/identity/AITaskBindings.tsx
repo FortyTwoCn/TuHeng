@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { Field, Num, Check, OutputMode, number, string, yes, type Center } from './AIFields';
 import { identityMessage } from './client';
 import { AITaskParameters } from '@tuheng/contracts';
@@ -17,6 +18,7 @@ export function AITaskBindings({
   saved: () => void;
   command: (body: Record<string, unknown>) => Promise<{ id?: string } | null>;
 }) {
+  const confirmAction = useConfirmation();
   return (
     <>
       {Object.entries(data.tasks)
@@ -141,10 +143,10 @@ export function AITaskBindings({
                           <button
                             type="button"
                             disabled={busy || dirty}
-                            onClick={() =>
-                              window.confirm(
+                            onClick={async () =>
+                              (await confirmAction(
                                 '恢复将为此模块创建新的规则版本，已排队任务仍使用原快照。确认恢复？',
-                              ) &&
+                              )) &&
                               command({
                                 operation: 'rollback',
                                 kind: 'binding',

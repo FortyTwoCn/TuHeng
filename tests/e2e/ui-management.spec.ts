@@ -273,9 +273,7 @@ test('G06/G07: scoped personnel details protect unsaved edits and stay usable on
   });
   await detail.getByLabel('姓名', { exact: true }).fill(name + '-已更新');
   await detail.getByRole('button', { name: '保存资料', exact: true }).click();
-  const auth = page.getByRole('dialog', { name: '验证身份', exact: true });
-  await auth.getByLabel('当前密码', { exact: true }).fill(process.env.SEED_PASSWORD!);
-  await auth.getByRole('button', { name: '验证并继续', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '验证身份' })).toHaveCount(0);
   await expect(detail).not.toBeVisible();
   await expect(row).toContainText('-已更新');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
@@ -309,7 +307,7 @@ test('G06: switching schools clears incompatible filters and ignores the previou
   expect(created.ok()).toBe(true);
   const other = (await created.json()).data.school;
   await page.goto('/admin/users?schoolId=school-demo&q=' + encodeURIComponent('不存在的人员'));
-  await page.getByRole('link', { name: '切换学校' }).click();
+  await page.getByRole('link', { name: '全部学校列表' }).click();
   await page.getByLabel('学校名称或编号').fill(other.name);
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await page

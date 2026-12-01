@@ -1067,3 +1067,227 @@ a.org-school-card:hover {
     max-width: 100%;
   }
 }
+
+.organization-choice {
+  position: relative;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.org-combo-input {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  overflow: hidden;
+}
+.org-combo-input:focus-within {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.org-combo-input input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  padding: 10px 12px;
+  background: transparent;
+}
+.org-combo-input button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  padding: 8px;
+  min-height: 44px;
+  color: var(--muted);
+}
+.org-combo-menu {
+  position: relative;
+  z-index: 2;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 22px #10383014;
+}
+.org-combo-menu ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.org-combo-menu li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.org-combo-menu li:hover,
+.org-combo-menu li[data-active='true'],
+.org-combo-menu li[aria-selected='true'] {
+  background: #e6f5ef;
+  color: #165c49;
+}
+.org-combo-menu small {
+  display: block;
+  padding: 7px;
+}
+.org-scope {
+  flex-wrap: wrap;
+}
+.org-scope > .organization-choice {
+  flex: 0 1 230px;
+  margin-left: auto;
+}
+.org-scope > .organization-choice > label {
+  font-weight: 600;
+  font-size: 12px;
+}
+.org-scope .org-combo-menu {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+}
+.org-scope > a {
+  margin-left: 0;
+}
+.org-mode-tabs,
+.org-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.org-mode-tabs button {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  min-height: 44px;
+  padding: 6px 14px;
+}
+.org-mode-tabs button[aria-pressed='true'] {
+  background: #e4f3ee;
+  color: #155e4c;
+  border-color: var(--teal);
+}
+.org-relation {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.org-relation small {
+  color: var(--muted);
+}
+.org-teacher-list {
+  width: 100%;
+}
+.org-teacher-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.org-quick-select,
+.student-picker {
+  min-width: 0;
+}
+.org-candidates,
+.org-paste-preview {
+  max-height: 260px;
+  overflow: auto;
+}
+.student-picker .inline-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.student-picker input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+}
+.org-toast {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid #99c6b8;
+  background: #effaf5;
+  box-shadow: 0 6px 24px #10383024;
+  max-width: min(600px, calc(100vw - 32px));
+}
+.org-toast[role='alert'] {
+  background: #fff2ef;
+  border-color: #d5a099;
+}
+.org-toast > a {
+  color: #145a4a;
+  text-decoration: underline;
+}
+.org-toast > button:last-child {
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  font-size: 20px;
+}
+body:has(.ui-drawer[open]) .org-global-feedback {
+  display: none;
+}
+.ui-drawer .org-toast {
+  position: sticky;
+  top: 0;
+  max-width: 100%;
+}
+.credential-kind button {
+  margin: 4px 6px 0 0;
+}
+.credential-cards .identity-panel {
+  margin: 10px 0;
+  display: grid;
+  gap: 8px;
+}
+.credential-cards label {
+  display: grid;
+  gap: 4px;
+}
+@media (max-width: 600px) {
+  .org-scope > .organization-choice {
+    flex: 1 0 55%;
+  }
+  .org-scope > a {
+    margin-left: auto;
+  }
+  .org-toast {
+    top: 6px;
+    right: 8px;
+    max-width: calc(100vw - 16px);
+  }
+}
+
+.org-toast button,
+.org-toast > a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.org-toast > button:last-child {
+  min-width: 44px;
+  justify-content: center;
+}

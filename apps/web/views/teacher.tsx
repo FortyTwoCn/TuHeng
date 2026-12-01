@@ -138,7 +138,12 @@ export async function QuestionsView({
   const schoolId = a.schoolId ?? (a.kind === 'SITE_ADMIN' ? (selectedSchool ?? null) : null);
   const school = schoolId ? await database.get('school', schoolId) : null;
   if (schoolId) domain.ensure(school?.active, 'SCHOOL_DISABLED', 403);
-  const query = area === 'admin' && schoolId ? '?schoolId=' + encodeURIComponent(schoolId) : '';
+  const query =
+    area === 'admin'
+      ? schoolId
+        ? '?schoolId=' + encodeURIComponent(schoolId)
+        : '?scope=platform'
+      : '';
   const knowledge = await database.list('knowledgePoint');
   if (segments[1] === 'new')
     return (
@@ -157,7 +162,7 @@ export async function QuestionsView({
     domain.ensure(q, 'NOT_FOUND', 404);
     const parent = await database.get('question', q.questionId);
     domain.ensure(
-      parent && (!selectedSchool || parent.schoolId === selectedSchool),
+      parent && (a.kind !== 'SITE_ADMIN' || parent.schoolId === schoolId),
       'NOT_FOUND',
       404,
     );
@@ -211,12 +216,13 @@ export async function QuestionsView({
       />
       {area === 'admin' && (
         <div className="button-row">
-          <strong>{school?.name ?? '平台题库'}</strong>
-          <Link className="button secondary" href="/admin/questions?choose=1">
-            选择学校题库
-          </Link>
+          {!school && (
+            <Link prefetch={false} className="button secondary" href="/admin/questions?choose=1">
+              选择学校题库
+            </Link>
+          )}
           {school && (
-            <Link className="button secondary" href="/admin/questions">
+            <Link className="button secondary" href="/admin/questions?scope=platform">
               返回平台题库
             </Link>
           )}

@@ -13,7 +13,7 @@ export async function POST(request: Request, context: { params: Promise<{ operat
     const a = await actor('STAFF'),
       { operation } = await context.params;
     const parsed = OrganizationCommand.safeParse({
-      ...JSON.parse((await limitedBody(request, 20000)).toString()),
+      ...JSON.parse((await limitedBody(request, 64000)).toString()),
       operation,
     });
     if (!parsed.success) {
@@ -82,6 +82,15 @@ export async function POST(request: Request, context: { params: Promise<{ operat
       case 'set-school-active':
         data = await org.setSchoolActive(a, input.id, input.active, input.proof);
         break;
+      case 'batch-class-membership':
+        data = await org.batchClassMembership(a, input);
+        break;
+      case 'paste-class-members':
+        data = await org.pasteClassMembers(a, input);
+        break;
+      case 'transfer-student':
+        data = await org.transferStudent(a, input);
+        break;
       case 'membership':
         data = await org.changeClassMembership(a, input.classId, input.studentId, input.joined);
         break;
@@ -92,6 +101,7 @@ export async function POST(request: Request, context: { params: Promise<{ operat
           {
             teacherId: input.teacherId,
             fromTeacherId: input.fromTeacherId,
+            removeTeacherId: input.removeTeacherId,
             name: input.name,
             archived: input.archived,
           },
@@ -125,6 +135,8 @@ export async function GET(request: Request, context: { params: Promise<{ operati
         return result(await queries.offeringList(a, schoolId, search));
       case 'classes':
         return result(await queries.classList(a, schoolId, search));
+      case 'class-candidates':
+        return result(await queries.classCandidates(a, schoolId, search));
       case 'accounts':
         return result(await queries.people(a, schoolId, search));
       case 'deliveries':
@@ -134,6 +146,7 @@ export async function GET(request: Request, context: { params: Promise<{ operati
             a,
             schoolId,
             Math.max(0, Math.trunc(Number(search.page) || 0)),
+            search.batchId,
           ),
         );
       default:

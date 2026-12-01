@@ -1,99 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { prisma } from '@tuheng/database';
+import { ensure, requireIdentityManager, requireSchoolScope, type Actor } from '@tuheng/domain';
 import {
-  ensure,
-  initialCredentialIsAvailable,
-  requireIdentityManager,
-  requireSchoolScope,
-  type Actor,
-} from '@tuheng/domain';
-import { AccountKind } from '@tuheng/contracts';
-import { requireRecentAuthentication } from './identity-security';
+  AccountKind,
+  credentialCardLimit,
+  type CredentialCard,
+  type DeliveryKind,
+} from '@tuheng/contracts';
+import { deliveryItems } from './credential-queries';
+import { lockOrganization } from './teaching-catalog';
+export { listCredentialDeliveries } from './credential-queries';
+import { requireRecentAuthentication, requireCurrentReauthentication } from './identity-security';
 import { securityDigest } from './security-throttle';
 import { readSecret } from './secret-store';
 import { requireManagedAccount } from './organization';
-export async function listCredentialDeliveries(actor: Actor, schoolId: string, page = 0) {
-  requireSchoolScope(actor, schoolId);
-  requireIdentityManager(actor, schoolId, 'STUDENT');
-  const allowedKinds =
-    actor.kind === 'SITE_ADMIN'
-      ? ['SCHOOL_ADMIN', 'TEACHER', 'STUDENT']
-      : actor.kind === 'SCHOOL_ADMIN'
-        ? ['TEACHER', 'STUDENT']
-        : ['STUDENT'];
-  const where = { schoolId, ...(actor.kind === 'TEACHER' ? { creatorId: actor.id } : {}) };
-  const [batches, total] = await Promise.all([
-    prisma.credentialDeliveryBatch.findMany({
-      where,
-      include: { items: true },
-      take: 10,
-      skip: Math.max(0, page) * 10,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    }),
-    prisma.credentialDeliveryBatch.count({ where }),
-  ]);
-  const allItems = batches.flatMap((b) => b.items);
-  const [accounts, secrets] = await Promise.all([
-    prisma.user.findMany({
-      where: {
-        id: { in: allItems.map((i) => i.accountId) },
-        schoolId,
-        ...(actor.kind === 'TEACHER'
-          ? {
-              enrollments: {
-                some: {
-                  teachingClass: {
-                    schoolId,
-                    archived: false,
-                    grants: { some: { userId: actor.id } },
-                  },
-                },
-              },
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        kind: true,
-        active: true,
-        mustChangePassword: true,
-        credentialVersion: true,
-        passwordExpiresAt: true,
-      },
-    }),
-    prisma.secretRecord.findMany({
-      where: { id: { in: allItems.map((i) => i.secretId) } },
-      select: { id: true, purpose: true, revokedAt: true, expiresAt: true },
-    }),
-  ]);
-  const byAccount = new Map(accounts.map((a) => [a.id, a])),
-    bySecret = new Map(secrets.map((s) => [s.id, s])),
-    now = new Date();
-  return {
-    page,
-    total,
-    items: batches.map((b) => ({
-      id: b.id,
-      createdAt: b.createdAt,
-      expiresAt: b.expiresAt,
-      expired: b.expiresAt <= now,
-      kinds: allowedKinds.map((kind) => {
-        const items = b.items.filter((i) => byAccount.get(i.accountId)?.kind === kind);
-        const available = items.filter((i) =>
-          initialCredentialIsAvailable(
-            byAccount.get(i.accountId),
-            i,
-            bySecret.get(i.secretId),
-            b.expiresAt,
-            now,
-          ),
-        ).length;
-        return { kind, total: items.length, available, unavailable: items.length - available };
-      }),
-    })),
-  };
-}
 export async function requireCredentialBatch(actor: Actor, batchId: string) {
   const batch = await prisma.credentialDeliveryBatch.findUnique({ where: { id: batchId } });
   ensure(batch?.schoolId && batch.expiresAt > new Date(), 'CREDENTIAL_DELIVERY_EXPIRED', 410);
@@ -108,23 +29,26 @@ export async function requireCredentialBatch(actor: Actor, batchId: string) {
 export async function prepareCredentialDownload(
   actor: Actor,
   batchId: string,
-  kind: 'TEACHER' | 'STUDENT' | 'SCHOOL_ADMIN',
+  kind: DeliveryKind,
   proof: string,
 ) {
   const batch = await requireCredentialBatch(actor, batchId);
-  await requireRecentAuthentication(actor, proof);
+  const authorization = await requireRecentAuthentication(actor, proof);
   requireIdentityManager(actor, batch.schoolId!, kind);
   const token = randomBytes(32).toString('base64url');
+  const issuedAt = Date.now();
+  const expiresAt = new Date(Math.min(issuedAt + 120000, authorization.expiresAt.getTime()));
   await prisma.credentialDownload.create({
     data: {
       id: securityDigest(token),
       batchId,
       actorId: actor.id,
       kind,
-      expiresAt: new Date(Date.now() + 120000),
+      reauthenticationId: authorization.id,
+      expiresAt,
     },
   });
-  return { token, expiresInSeconds: 120 };
+  return { token, expiresInSeconds: Math.ceil((expiresAt.getTime() - issuedAt) / 1000) };
 }
 export type SchoolCredentialCard = {
   school: string;
@@ -140,11 +64,16 @@ export function downloadCredentials(
   token: string,
   format: 'card',
 ): Promise<SchoolCredentialCard>;
+export function downloadCredentials(
+  actor: Actor,
+  token: string,
+  format: 'cards',
+): Promise<CredentialCard[]>;
 export async function downloadCredentials(
   actor: Actor,
   token: string,
-  format: 'xlsx' | 'card' = 'xlsx',
-): Promise<CredentialFile | SchoolCredentialCard> {
+  format: 'xlsx' | 'card' | 'cards' = 'xlsx',
+): Promise<CredentialFile | SchoolCredentialCard | CredentialCard[]> {
   const ticket = await prisma.$transaction(async (tx) => {
     const id = securityDigest(token);
     await tx.$queryRaw`SELECT id FROM "CredentialDownload" WHERE id = ${id} FOR UPDATE`;
@@ -160,53 +89,105 @@ export async function downloadCredentials(
   ensure(format !== 'card' || ticket.kind === 'SCHOOL_ADMIN', 'CARD_KIND_FORBIDDEN', 403);
   const batch = await requireCredentialBatch(actor, ticket.batchId);
   requireIdentityManager(actor, batch.schoolId!, AccountKind.parse(ticket.kind));
-  const school = await prisma.school.findUniqueOrThrow({ where: { id: batch.schoolId! } });
-  const items = await prisma.credentialDeliveryItem.findMany({
-    where: { batchId: batch.id },
-  });
-  const secrets = await prisma.secretRecord.findMany({
-    where: { id: { in: items.map((i) => i.secretId) } },
-    select: { id: true, purpose: true, revokedAt: true, expiresAt: true },
-  });
-  const bySecret = new Map(secrets.map((s) => [s.id, s]));
-  const rows: string[][] = [];
-  let unavailable = 0;
-  for (const item of items) {
-    const u = await prisma.user.findUniqueOrThrow({
-      where: { id: item.accountId },
-      include: { enrollments: { include: { teachingClass: true } } },
-    });
-    if (u.kind !== ticket.kind) continue;
-    if (!initialCredentialIsAvailable(u, item, bySecret.get(item.secretId), batch.expiresAt)) {
-      unavailable++;
-      continue;
-    }
-    await requireManagedAccount(actor, u.id);
-    const password = await readSecret(item.secretId, 'TEMPORARY_PASSWORD');
-    const classes = u.enrollments.map((e) => e.teachingClass.name).join('、');
-    rows.push(
-      ticket.kind === 'STUDENT'
-        ? [
-            school.name,
-            school.code,
-            classes,
-            u.studentNumber!,
-            u.name,
-            password,
-            u.passwordExpiresAt!.toISOString(),
-            '首次登录必须改密；邮箱可选绑定',
-          ]
-        : [
-            school.name,
-            u.name,
-            u.loginId!,
-            password,
-            u.passwordExpiresAt!.toISOString(),
-            '首次登录必须改密并验证邮箱',
+  const { cards, code } = await prisma.$transaction(
+    async (tx) => {
+      await lockOrganization(tx, actor, batch.schoolId!, { allowDisabledSchool: true });
+      await requireCurrentReauthentication(actor, ticket.reauthenticationId, tx);
+      const current = await tx.credentialDeliveryBatch.findUniqueOrThrow({
+        where: { id: batch.id },
+        include: { items: true },
+      });
+      ensure(current.expiresAt > new Date(), 'CREDENTIAL_DELIVERY_EXPIRED', 410);
+      const school = await tx.school.findUniqueOrThrow({ where: { id: batch.schoolId! } });
+      const items = (await deliveryItems(actor, [current], tx, false)).get(batch.id)!;
+      ensure(
+        format !== 'cards' || items.filter((i) => i.available).length <= credentialCardLimit,
+        'CARD_BATCH_TOO_LARGE',
+        409,
+      );
+      const permitted = items.filter((i) => i.account.kind === ticket.kind);
+      const ready = permitted.filter((i) => i.available);
+      const available = format === 'card' ? ready.slice(0, 1) : ready;
+      const accountIds = available.map((i) => i.account.id);
+      ensure(available.length, 'NO_AVAILABLE_INITIAL_CREDENTIALS', 410);
+      const classFilter = {
+        schoolId: school.id,
+        ...(actor.kind === 'TEACHER' ? { grants: { some: { userId: actor.id } } } : {}),
+      };
+      const classes = await tx.teachingClass.findMany({
+        where: {
+          ...classFilter,
+          OR: [
+            { enrollments: { some: { userId: { in: accountIds } } } },
+            { grants: { some: { userId: { in: accountIds } } } },
           ],
-    );
+        },
+        select: {
+          name: true,
+          enrollments: { where: { userId: { in: accountIds } }, select: { userId: true } },
+          grants: { where: { userId: { in: accountIds } }, select: { userId: true } },
+        },
+      });
+      const classesByAccount = new Map<string, string[]>();
+      for (const cls of classes)
+        for (const { userId } of [...cls.enrollments, ...cls.grants]) {
+          const list = classesByAccount.get(userId) ?? [];
+          list.push(cls.name);
+          classesByAccount.set(userId, list);
+        }
+      const cards: CredentialCard[] = [];
+      for (const { account, item } of available) {
+        await requireManagedAccount(actor, account.id, tx, school.id);
+        cards.push({
+          school: school.name,
+          kind: ticket.kind as DeliveryKind,
+          name: account.name,
+          loginId: (account.studentNumber ?? account.loginId)!,
+          password: await readSecret(item.secretId, 'TEMPORARY_PASSWORD', tx),
+          classes: classesByAccount.get(account.id) ?? [],
+          expiresAt: account.passwordExpiresAt!.toISOString(),
+        });
+      }
+      await tx.credentialDeliveryItem.updateMany({
+        where: { id: { in: available.map((i) => i.item.id) }, deliveredAt: null },
+        data: { deliveredAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: 'INITIAL_CREDENTIALS_DOWNLOADED',
+          resourceId: batch.id,
+          details: {
+            kind: ticket.kind,
+            format,
+            available: cards.length,
+            unavailable: permitted.length - ready.length,
+          },
+        },
+      });
+      return { cards, code: school.code };
+    },
+    { timeout: 60000 },
+  );
+  if (format === 'cards') return cards;
+  if (format === 'card') {
+    const { school, name, loginId, password, expiresAt } = cards[0];
+    return { school, name, loginId, password, expiresAt };
   }
-  ensure(rows.length, 'NO_AVAILABLE_INITIAL_CREDENTIALS', 410);
+  const rows = cards.map((c) =>
+    c.kind === 'STUDENT'
+      ? [
+          c.school,
+          code,
+          c.classes.join('、'),
+          c.loginId,
+          c.name,
+          c.password,
+          c.expiresAt,
+          '首次登录必须改密；邮箱可选绑定',
+        ]
+      : [c.school, c.name, c.loginId, c.password, c.expiresAt, '首次登录必须改密并验证邮箱'],
+  );
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('初始凭据');
   const headers =
@@ -220,18 +201,6 @@ export async function downloadCredentials(
     c.width = 24;
     c.numFmt = '@';
   });
-  await prisma.auditLog.create({
-    data: {
-      actorId: actor.id,
-      action: 'INITIAL_CREDENTIALS_DOWNLOADED',
-      resourceId: batch.id,
-      details: { kind: ticket.kind, available: rows.length, unavailable },
-    },
-  });
-  if (format === 'card') {
-    const [school, name, loginId, password, expiresAt] = rows[0];
-    return { school, name, loginId, password, expiresAt };
-  }
   return {
     bytes: Buffer.from(await workbook.xlsx.writeBuffer()),
     filename:

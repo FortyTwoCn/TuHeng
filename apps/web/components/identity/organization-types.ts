@@ -1,5 +1,14 @@
 import type { AccountKind } from '@tuheng/contracts';
 export type OrganizationIdentity = { id: string; kind: AccountKind; schoolId?: string | null };
+export type ClassRelation = {
+  classId: string;
+  teachingClass: {
+    name: string;
+    archived: boolean;
+    _count: { grants: number };
+    offering: { term: string; archived: boolean; course: { title: string; archived: boolean } };
+  };
+};
 export type Person = {
   id: string;
   name: string;
@@ -10,8 +19,8 @@ export type Person = {
   emailVerifiedAt?: string;
   kind: string;
   lastLoginAt?: string;
-  enrollments?: { classId: string; teachingClass: { name: string } }[];
-  grants?: { classId: string; teachingClass: { name: string } }[];
+  enrollments?: ClassRelation[];
+  grants?: ClassRelation[];
 };
 export type School = {
   id: string;

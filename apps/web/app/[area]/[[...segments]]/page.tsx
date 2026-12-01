@@ -1,3 +1,8 @@
+import { cookies, headers } from 'next/headers';
+import { RememberAdminSchool } from '../../../components/organization/SchoolSwitcher';
+import { resolveAdminSchool } from '../../../../../packages/infrastructure/src/admin-school-context';
+import { adminSchoolCookie, schoolSections } from '../../../lib/admin-school';
+import { OrganizationScope } from '../../../views/organization/scope';
 import { redirect, notFound } from 'next/navigation';
 import { actor } from '../../../lib/auth';
 import { organizationWorkspace } from '../../../views/organization/workspace';
@@ -50,7 +55,7 @@ export default async function Workspace({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const { area, segments = ['dashboard'] } = await params;
-  const search = await searchParams;
+  const search = { ...(await searchParams) };
   if (!['student', 'teacher', 'admin', 'school'].includes(area)) notFound();
   const realm = area === 'student' ? 'STUDENT' : 'STAFF';
   const query = new URLSearchParams();
@@ -68,7 +73,38 @@ export default async function Workspace({
     );
   const section = segments[0];
   let view: React.ReactNode;
+  let rememberSchool = false;
   try {
+    const platformBank =
+      section === 'questions' &&
+      search.scope === 'platform' &&
+      !search.schoolId &&
+      search.choose !== '1';
+    if (
+      area === 'admin' &&
+      a.kind === 'SITE_ADMIN' &&
+      schoolSections.includes(section) &&
+      !platformBank
+    ) {
+      const remembered = (await cookies()).get(adminSchoolCookie)?.value;
+      const context = await resolveAdminSchool(
+        a,
+        search.schoolId,
+        search.choose === '1',
+        remembered,
+      );
+      if (context.cookie !== remembered) {
+        const requestHeaders = await headers();
+        if (
+          requestHeaders.get('sec-fetch-site') !== 'cross-site' &&
+          (requestHeaders.get('sec-fetch-dest') === 'document' ||
+            !requestHeaders.has('sec-fetch-mode'))
+        )
+          redirect('/api/admin/school-context?' + new URLSearchParams({ returnTo }));
+        rememberSchool = true;
+      }
+      search.schoolId = context.schoolId;
+    }
     view = await workspaceView(a, area, segments, search);
   } catch (e) {
     if (e instanceof DomainError && e.status === 404) notFound();
@@ -96,6 +132,7 @@ export default async function Workspace({
       schoolId={area === 'admin' ? search.schoolId : undefined}
       current={section === 'results' ? 'assignments' : section}
     >
+      {rememberSchool && <RememberAdminSchool returnTo={returnTo} />}
       {view}
     </Shell>
   );
@@ -184,9 +221,13 @@ async function workspaceView(
     );
   if (section === 'announcements')
     return AnnouncementsView({ a, area, segment: segments[1], cursor: search.before });
-  if (area === 'admin' && section === 'questions' && search.choose)
+  if (
+    area === 'admin' &&
+    section === 'questions' &&
+    (search.choose === '1' || (!search.schoolId && search.scope !== 'platform'))
+  )
     return ChooseSchool({ a, path: '/admin/questions', title: '学校题库', search });
-  if (area === 'admin' && section === 'assignments' && (!search.schoolId || search.choose))
+  if (area === 'admin' && section === 'assignments' && (!search.schoolId || search.choose === '1'))
     return ChooseSchool({ a, path: '/admin/' + segments.join('/'), title: '学校作业', search });
   let view: React.ReactNode;
   if (area === 'school') {
@@ -250,5 +291,16 @@ async function workspaceView(
     else notFound();
   }
 
+  if (area === 'admin' && search.schoolId && (section === 'questions' || section === 'assignments'))
+    return (
+      <>
+        <OrganizationScope
+          a={a}
+          schoolId={search.schoolId}
+          path={'/admin/' + section + (segments[1] === 'new' ? '/new' : '')}
+        />
+        {view}
+      </>
+    );
   return view;
 }

@@ -1,5 +1,8 @@
 'use client';
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { organizationRequiresProof } from '@tuheng/domain';
+import { credentialCardLimit, type DeliveryKind } from '@tuheng/contracts';
+import { useCredentialReceipt } from '../identity/CredentialReceipt';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FormDrawer, FormFeedback } from '../identity/FormDrawer';
@@ -7,32 +10,8 @@ import { identityRequest, IdentityRequestError } from '../identity/client';
 import { Reauthentication, type ReauthenticationHandle } from '../identity/Reauthentication';
 import { OrganizationCreate } from '../identity/OrganizationCreate';
 import { SchoolRow, PersonRow } from '../identity/OrganizationRows';
-import type {
-  OrganizationCommand,
-  OrganizationIdentity,
-  Person,
-  School,
-} from '../identity/organization-types';
-const Context = createContext<{
-  command: OrganizationCommand;
-  busy: boolean;
-  schoolId: string;
-  identity: OrganizationIdentity;
-} | null>(null);
-function useCommands() {
-  const ctx = useContext(Context);
-  if (!ctx) throw Error('OrganizationCommands required');
-  return ctx;
-}
-const sensitive = new Set([
-  'create-school',
-  'create-school-admin',
-  'rename-school',
-  'reset-password',
-  'update-account',
-  'set-school-active',
-  'update-class',
-]);
+import type { OrganizationIdentity, Person, School } from '../identity/organization-types';
+import { Context, useOrganizationCommands } from './command-context';
 export function OrganizationCommands({
   identity,
   schoolId,
@@ -49,6 +28,8 @@ export function OrganizationCommands({
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
     [delivery, setDelivery] = useState('');
+  const [batch, setBatch] = useState<{ id: string; kind: DeliveryKind; count: number }>();
+  const receipt = useCredentialReceipt(auth);
   async function command(operation: string, data: Record<string, unknown>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -56,9 +37,12 @@ export function OrganizationCommands({
     setError('');
     setMessage('');
     setDelivery('');
+    setBatch(undefined);
+    receipt.clearError();
     try {
-      const proof = sensitive.has(operation) ? await auth.current?.request() : undefined;
-      if (sensitive.has(operation) && !proof) return;
+      const sensitive = organizationRequiresProof(operation, data);
+      const proof = sensitive ? await auth.current?.request() : undefined;
+      if (sensitive && !proof) return;
       const result = await identityRequest(
         '/api/organization/' + operation,
         { schoolId, ...data, proof },
@@ -72,6 +56,11 @@ export function OrganizationCommands({
             : identity.kind === 'SCHOOL_ADMIN'
               ? 'school'
               : 'teacher';
+        setBatch({
+          id: result.credentialBatchId,
+          kind: result.credentialKind,
+          count: result.created ?? 1,
+        });
         setDelivery(
           '/' +
             area +
@@ -93,54 +82,54 @@ export function OrganizationCommands({
       setBusy(false);
     }
   }
+  const clear = () => {
+    setError('');
+    receipt.clearError();
+    setMessage('');
+    setDelivery('');
+    setBatch(undefined);
+  };
+  const notice =
+    message || error || receipt.error ? (
+      <div className="org-toast" role={error || receipt.error ? 'alert' : 'status'}>
+        <span>{error || receipt.error || message}</span>
+        {delivery && <Link href={delivery}>领取初始凭据</Link>}
+        {batch && batch.count <= credentialCardLimit && (
+          <button
+            type="button"
+            className="button primary"
+            disabled={receipt.busy}
+            onClick={() => void receipt.receive(batch.id, batch.kind, 'cards')}
+          >
+            立即查看并复制初始凭据
+          </button>
+        )}
+        <button type="button" aria-label="关闭提示" onClick={clear}>
+          ×
+        </button>
+      </div>
+    ) : null;
   return (
     <Context.Provider value={{ command, busy, identity, schoolId }}>
-      <FormFeedback.Provider
-        value={{
-          error,
-          clear: () => {
-            setError('');
-            setMessage('');
-            setDelivery('');
-          },
-          notice: message ? (
-            <p role="status">
-              {message} {delivery && <Link href={delivery}>领取初始凭据</Link>}
-            </p>
-          ) : undefined,
-        }}
-      >
+      <FormFeedback.Provider value={{ error, clear, notice }}>
         {children}
-        {error && (
-          <p role="alert" className="field-error">
-            {error}
-          </p>
-        )}
-        {message && (
-          <p role="status">
-            {message} {delivery && <Link href={delivery}>领取初始凭据</Link>}
-          </p>
-        )}
+        <div className="org-global-feedback">{notice}</div>
+        {receipt.dialog}
         <Reauthentication ref={auth} />
       </FormFeedback.Provider>
     </Context.Provider>
   );
 }
 export function CreateAccount({ tab }: { tab: 'schools' | 'teachers' | 'students' }) {
-  return <OrganizationCreate tab={tab} {...useCommands()} />;
+  return <OrganizationCreate tab={tab} {...useOrganizationCommands()} />;
 }
 export function PersonActions({ person }: { person: Person }) {
-  return <PersonRow person={person} student={person.kind === 'STUDENT'} {...useCommands()} />;
+  return (
+    <PersonRow person={person} student={person.kind === 'STUDENT'} {...useOrganizationCommands()} />
+  );
 }
 export function SchoolActions({ school }: { school: School }) {
-  const router = useRouter();
-  return (
-    <SchoolRow
-      school={school}
-      choose={() => router.push('/admin/users?schoolId=' + school.id)}
-      {...useCommands()}
-    />
-  );
+  return <SchoolRow school={school} {...useOrganizationCommands()} />;
 }
 export function CommandForm({
   label,
@@ -149,6 +138,7 @@ export function CommandForm({
   children,
   confirm,
   primary = false,
+  initiallyOpen = false,
 }: {
   label: string;
   operation: string;
@@ -156,10 +146,17 @@ export function CommandForm({
   children?: ReactNode;
   confirm?: string;
   primary?: boolean;
+  initiallyOpen?: boolean;
 }) {
-  const { command, busy } = useCommands();
+  const { command, busy } = useOrganizationCommands();
   return (
-    <FormDrawer trigger={label} title={label} busy={busy} primary={primary}>
+    <FormDrawer
+      trigger={label}
+      title={label}
+      busy={busy}
+      primary={primary}
+      initiallyOpen={initiallyOpen}
+    >
       {(done) => (
         <form
           className="identity-dialog-form org-command-form"
@@ -176,7 +173,7 @@ export function CommandForm({
             <button type="button" className="button secondary" disabled={busy} onClick={done}>
               取消
             </button>
-            <button className="button primary" disabled={busy}>
+            <button className={confirm ? 'button danger' : 'button primary'} disabled={busy}>
               {busy ? '正在保存…' : confirm ? '确认' + label : '保存'}
             </button>
           </div>

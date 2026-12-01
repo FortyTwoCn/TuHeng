@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { prepareLogin } from './identity-login';
+import { selectOrganizationOption, prepareLogin } from './identity-login';
 import { prisma } from '@tuheng/database';
 import { randomUUID } from 'node:crypto';
 
@@ -181,9 +181,7 @@ test('teaching pages fit desktop, tablet and phone; import scope and template st
   await page.goto('/admin/imports?schoolId=school-demo');
   const upload = page.getByLabel('上传 XLSX（最多 5 MB、5000 行）', { exact: true });
   await expect(upload).toBeDisabled();
-  await page
-    .getByRole('combobox', { name: '课程 / 学期', exact: true })
-    .selectOption('offering-demo');
+  await selectOrganizationOption(page, '课程 / 学期', '2026 秋季');
   await expect(upload).toBeEnabled();
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: '下载 Excel 模板', exact: true }).click();

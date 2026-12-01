@@ -1,5 +1,6 @@
 'use client';
 import { forwardRef, useImperativeHandle } from 'react';
+import { ConfirmationProvider } from '@tuheng/ui';
 import { LayerRole, type EditorType, type GeometryDocument } from '@tuheng/contracts';
 import {
   copyEntitiesFromReferenceDocument,
@@ -56,7 +57,17 @@ export interface GeometryEditorProps {
 }
 
 export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorProps>(
-  function GeometryEditor(
+  function GeometryEditor(props, ref) {
+    return (
+      <ConfirmationProvider>
+        <GeometryEditorContent {...props} ref={ref} />
+      </ConfirmationProvider>
+    );
+  },
+);
+
+const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorProps>(
+  function GeometryEditorContent(
     {
       standalone = false,
       documentName,

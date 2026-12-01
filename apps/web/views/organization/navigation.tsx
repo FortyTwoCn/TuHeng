@@ -141,18 +141,22 @@ export async function ChooseSchool({
   title: string;
 }) {
   const list = await searchSchools(a, search);
+  const filters = { choose: '1', q: search.q, kind: search.kind, action: search.action };
   return (
     <>
       <PageTitle title={title} description="请选择本次操作的学校，进入对应的管理页面。" />
+      {path === '/admin/questions' && (
+        <Link href="/admin/questions?scope=platform">进入平台题库</Link>
+      )}
       <OrganizationPanel title="选择学校" count={list.total}>
-        <SearchForm path={path} search={{ choose: '1', q: search.q }} label="学校名称或编号" />
+        <SearchForm path={path} search={filters} label="学校名称或编号" />
         {list.items.length > 0 ? (
           <div className="org-school-grid">
             {list.items.map((s) => (
               <SchoolChoice
                 key={s.id}
                 school={s}
-                href={href(path, { schoolId: s.id })}
+                href={href(path, { schoolId: s.id, kind: search.kind, action: search.action })}
                 action={'进入' + title}
               />
             ))}
@@ -160,7 +164,7 @@ export async function ChooseSchool({
         ) : (
           <OrganizationEmpty>没有找到匹配的学校。</OrganizationEmpty>
         )}
-        <Pagination path={path} search={{ choose: '1', q: search.q }} {...list} />
+        <Pagination path={path} search={filters} {...list} />
       </OrganizationPanel>
     </>
   );

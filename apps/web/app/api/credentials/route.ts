@@ -23,6 +23,11 @@ export async function POST(request: Request) {
         { headers: { 'Cache-Control': 'no-store' } },
       );
     }
+    if (b.format === 'cards')
+      return Response.json(
+        { data: await downloadCredentials(a, z.string().max(100).parse(b.token), 'cards') },
+        { headers: { 'Cache-Control': 'no-store, private' } },
+      );
     if (b.format === 'card')
       return Response.json(
         { data: await downloadCredentials(a, z.string().max(100).parse(b.token), 'card') },

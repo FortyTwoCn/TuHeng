@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { createId, isSubmissionGeometry } from '@tuheng/contracts';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ClipboardList, Save, Send } from 'lucide-react';
@@ -35,6 +36,7 @@ export function SubmissionEditor({
   };
   children?: ReactNode;
 }) {
+  const confirmAction = useConfirmation();
   const router = useRouter();
   const [assets, setAssets] = useState(initial),
     [message, setMessage] = useState(''),
@@ -105,15 +107,9 @@ export function SubmissionEditor({
         )}
         <button
           className="button primary"
-          disabled={
-            (!assets.length &&
-              !geometry?.entities.some(
-                isSubmissionGeometry,
-              )) ||
-            busy
-          }
+          disabled={(!assets.length && !geometry?.entities.some(isSubmissionGeometry)) || busy}
           onClick={async () => {
-            if (!window.confirm('正式提交后将保存为独立作答版本，是否提交？')) return;
+            if (!(await confirmAction('正式提交后将保存为独立作答版本，是否提交？'))) return;
             setBusy(true);
             if (!key.current) key.current = createId();
             try {

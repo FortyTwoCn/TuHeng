@@ -175,6 +175,9 @@ describe.sequential('real XLSX, import and credential delivery', () => {
       'New-Student-Password-2026!',
     );
     const summary = await listCredentialDeliveries(root, schoolId);
+    expect(summary.items.find((b) => b.id === credentialBatchId)?.title).toMatch(
+      /名单导入 · .+ · .+（新增 2 人）/,
+    );
     expect(
       summary.items
         .find((b) => b.id === credentialBatchId)
@@ -224,6 +227,9 @@ describe.sequential('real XLSX, import and credential delivery', () => {
     );
     expect((await downloadCredentials(root, current.token)).bytes.length).toBeGreaterThan(1000);
     const summary = await listCredentialDeliveries(root, schoolId);
+    expect(summary.items.find((b) => b.id === credentialBatchId)?.title).toMatch(
+      /名单导入 · .+ · .+（新增 2 人）/,
+    );
     expect(
       summary.items
         .find((b) => b.id === teacher.credentialBatchId)

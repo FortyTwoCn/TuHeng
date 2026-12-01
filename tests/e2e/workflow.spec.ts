@@ -114,8 +114,11 @@ test('A/B/D: teacher publishes, student uploads, teacher reviews, student views 
   await expect(student.locator('.uploaded')).toHaveCount(1);
   await student.getByRole('button', { name: '保存草稿' }).click();
   await expect(student.getByText('草稿已保存，可稍后继续。')).toBeVisible();
-  student.once('dialog', (d) => d.accept());
   await student.getByRole('button', { name: '正式提交并排队批改' }).click();
+  await student
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(student).toHaveURL(/\/student\/results\/.+/);
   const attemptId = new URL(student.url()).pathname.split('/').pop()!;
   await expect(student.getByText('作答图纸', { exact: true })).toBeVisible();
@@ -168,8 +171,11 @@ test('A/B/D: teacher publishes, student uploads, teacher reviews, student views 
   await teacher.getByLabel('给学生的指导').fill('请核对第三投影的宽度转移，保留清晰细辅助线。');
   await teacher.getByRole('button', { name: '保存教师确认结果' }).click();
   await expect(teacher.getByRole('button', { name: '发布正式成绩' })).toBeVisible();
-  teacher.once('dialog', (d) => d.accept());
   await teacher.getByRole('button', { name: '发布正式成绩' }).click();
+  await teacher
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(teacher.getByText('正式成绩已发布', { exact: true })).toBeVisible();
   await student.reload();
   await expect(student.getByRole('heading', { name: '教师正式成绩' })).toBeVisible();
@@ -184,7 +190,7 @@ test('F: admin creates, searches and disables a scoped teacher with generated cr
   page,
 }) => {
   await login(page, 'admin');
-  await page.goto('/admin/users');
+  await page.goto('/admin/users?choose=1');
   await page.getByLabel('学校名称或编号').fill('图衡自动化测试学校');
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await page.getByRole('link', { name: /图衡自动化测试学校/ }).click();
@@ -198,8 +204,11 @@ test('F: admin creates, searches and disables a scoped teacher with generated cr
   await expect(row).toBeVisible();
   await verifyIdentity(page, process.env.SEED_PASSWORD!);
   await row.getByRole('button', { name: '查看详情', exact: true }).click();
-  page.once('dialog', (dialog) => dialog.accept());
   await row.getByRole('button', { name: '停用', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(row).toContainText('停用');
   await expect(row.getByRole('button', { name: '启用', exact: true })).toBeVisible();
 });
@@ -218,8 +227,11 @@ test('E: private selftest folder and set are saved, practice has history and no 
   await expect(page.getByText('参考答案未经教师验证', { exact: true })).toBeVisible();
   await page.getByLabel('上传作答图纸', { exact: true }).setInputFiles(sample);
   await expect(page.locator('.uploaded')).toHaveCount(1);
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: '正式提交并排队批改' }).click();
+  await page
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(page).toHaveURL(/\/student\/results\/.+/);
   await expect(page.getByText('教师正式成绩', { exact: true })).toHaveCount(0);
 });

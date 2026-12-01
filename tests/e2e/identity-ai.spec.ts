@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { hash } from 'bcryptjs';
 import { SMTPServer } from 'smtp-server';
 import { prisma } from '@tuheng/database';
-import { prepareLogin, verifyIdentity } from './identity-login';
+import { selectOrganizationOption, prepareLogin, verifyIdentity } from './identity-login';
 import { verifyOnboardedTeaching } from './onboarded-teaching';
 import { activeTermRange } from '../fixtures';
 
@@ -165,7 +165,7 @@ test('identity: real SMTP setup, school and teacher onboarding, one-use delivery
   await rootLogin(root);
   await root.goto('/admin/mail');
   await verifyIdentity(root, process.env.SEED_PASSWORD!);
-  await expect(root.getByText(/敏感操作已验证至/)).toBeVisible();
+  await expect(root.getByText(/敏感操作已授权至/)).toBeVisible();
   const enabledBefore = await prisma.sMTPConfigurationVersion.findMany({
     where: { enabled: true },
     select: { id: true },
@@ -219,8 +219,11 @@ test('identity: real SMTP setup, school and teacher onboarding, one-use delivery
     );
   }
   await root.setViewportSize({ width: 1366, height: 768 });
-  root.once('dialog', (d) => d.accept());
   await v.getByRole('button', { name: '启用此版本', exact: true }).click();
+  await root
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(v.getByRole('button', { name: '停用此版本', exact: true })).toBeVisible();
   const { proof } = await api(root, '/api/identity/reauthenticate', {
     realm: 'STAFF',
@@ -239,8 +242,8 @@ test('identity: real SMTP setup, school and teacher onboarding, one-use delivery
     .filter({ has: root.getByRole('heading', { name: '初始凭据交付', exact: true }) })
     .first();
   await verifyIdentity(delivery, process.env.SEED_PASSWORD!);
-  await root.getByRole('button', { name: '学校管理账号交付', exact: true }).first().click();
-  const card = root.getByRole('region', { name: '学校管理账号一次性交付卡' });
+  await root.getByRole('button', { name: '查看/复制凭据卡', exact: true }).first().click();
+  const card = root.getByRole('dialog', { name: '初始凭据交付卡' });
   await expect(card.getByLabel('登录 ID', { exact: true })).toHaveValue(initial.id);
   // Compare without recording a cleartext credential in screenshots or assertions.
   expect(
@@ -367,9 +370,7 @@ test('identity: real SMTP setup, school and teacher onboarding, one-use delivery
     [staff, 'SCHOOL'],
   ] as const) {
     await manager.goto(kind === 'TEACHER' ? '/teacher/imports' : '/school/imports');
-    await manager
-      .getByRole('combobox', { name: '课程 / 学期', exact: true })
-      .selectOption(offering.id);
+    await selectOrganizationOption(manager, '课程 / 学期', '测试课程');
     const workbook = new ExcelJS.Workbook(),
       sheet = workbook.addWorksheet('名单');
     sheet.addRow(
@@ -388,11 +389,9 @@ test('identity: real SMTP setup, school and teacher onboarding, one-use delivery
     });
     await expect(manager.getByText('预计新增教师', { exact: false })).toBeVisible();
     // Changing the source scope must invalidate the old preflight without creating accounts.
-    await manager.getByRole('combobox', { name: '课程 / 学期', exact: true }).selectOption('');
+    await manager.getByRole('button', { name: '清空课程 / 学期', exact: true }).click();
     await expect(manager.getByRole('button', { name: '确认执行导入', exact: true })).toHaveCount(0);
-    await manager
-      .getByRole('combobox', { name: '课程 / 学期', exact: true })
-      .selectOption(offering.id);
+    await selectOrganizationOption(manager, '课程 / 学期', '测试课程');
     await manager.getByLabel('上传 XLSX（最多 5 MB、5000 行）', { exact: true }).setInputFiles({
       name: 'browser-' + kind + '.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -412,12 +411,17 @@ test('identity: real SMTP setup, school and teacher onboarding, one-use delivery
       .filter({ has: manager.getByRole('heading', { name: '初始凭据交付', exact: true }) })
       .last();
     await verifyIdentity(delivery, password);
-    await expect(delivery.getByText(/敏感操作已验证至/)).toBeVisible();
+    await expect(delivery.getByText(/敏感操作已授权至/)).toBeVisible();
     for (const label of kind === 'SCHOOL'
       ? ['下载教师初始凭据', '下载学生初始凭据']
       : ['下载学生初始凭据']) {
       const download = manager.waitForEvent('download');
-      await delivery.getByRole('button', { name: label, exact: true }).first().click();
+      await delivery
+        .locator('.credential-kind')
+        .filter({ hasText: label.includes('教师') ? '教师' : '学生' })
+        .getByRole('button', { name: '下载 Excel', exact: true })
+        .first()
+        .click();
       const file = await download;
       expect(file.suggestedFilename()).toContain(label.includes('教师') ? '教师' : '学生');
       expect(await file.failure()).toBeNull();
@@ -472,7 +476,7 @@ test('AI: browser provider versions mask keys, model and module forms; responsiv
   await expect(page).toHaveURL('/admin/models');
   await expect(page.getByRole('dialog', { name: '更多工作空间导航' })).not.toBeVisible();
   await verifyIdentity(page, process.env.SEED_PASSWORD!);
-  await expect(page.getByText(/敏感操作已验证至/)).toBeVisible();
+  await expect(page.getByText(/敏感操作已授权至/)).toBeVisible();
   const name = 'Browser provider ' + Date.now();
   await page.getByRole('button', { name: '新增供应商', exact: true }).click();
   await page.getByLabel('显示名称', { exact: true }).fill(name);
@@ -642,8 +646,11 @@ test('first admin: password change opens the dashboard without SMTP or email bin
     await mailPanel.getByRole('button', { name: '保存为新版本', exact: true }).click();
     const newest = mailPanel.getByRole('region', { name: '已保存版本测试与启用' });
     await expect(newest.getByRole('combobox')).toContainText('Optional backend SMTP');
-    page.once('dialog', (d) => d.accept());
     await newest.getByRole('button', { name: '启用此版本', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: '确认操作' })
+      .getByRole('button', { name: '确认继续' })
+      .click();
     await expect(newest.getByRole('button', { name: '停用此版本', exact: true })).toBeVisible();
     const retired = await page.goto('/admin/security');
     expect(retired?.status()).toBe(404);

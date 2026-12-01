@@ -1,4 +1,5 @@
 'use client';
+import { useConfirmation } from '@tuheng/ui';
 import { createId } from '@tuheng/contracts';
 import { useState } from 'react';
 import Link from 'next/link';
@@ -36,6 +37,7 @@ export function QuestionEditor({
   schoolId?: string | null;
   initialAssets?: { stem: UploadedAsset[]; reference: UploadedAsset[] };
 }) {
+  const confirmAction = useConfirmation();
   const router = useRouter();
   const [geometry, setGeometry] = useState<GeometryDocument | null>(
     initial?.geometryDocument ?? null,
@@ -44,7 +46,11 @@ export function QuestionEditor({
   const target = selftest ? { selfTest: true as const } : { schoolId, questionId };
   const questionsHref =
     `/${area}/questions` +
-    (area === 'admin' && schoolId ? '?schoolId=' + encodeURIComponent(schoolId) : '');
+    (area === 'admin'
+      ? schoolId
+        ? '?schoolId=' + encodeURIComponent(schoolId)
+        : '?scope=platform'
+      : '');
   const [assets, setAssets] = useState<UploadedAsset[]>(initialAssets?.stem ?? []),
     [references, setReferences] = useState<UploadedAsset[]>(initialAssets?.reference ?? []),
     [selected, setSelected] = useState<string[]>(initial?.knowledgeIds ?? []),
@@ -198,15 +204,14 @@ export function QuestionEditor({
           <select
             aria-label="作答方式"
             value={geometry?.editorType ?? 'IMAGE'}
-            onChange={(e) => {
+            onChange={async (e) => {
+              const nextType = e.target.value;
               if (
                 geometry?.entities.length &&
-                !window.confirm('切换作答方式将清空当前未保存的几何图形，是否继续？')
+                !(await confirmAction('切换作答方式将清空当前未保存的几何图形，是否继续？'))
               )
                 return;
-              setGeometry(
-                e.target.value === 'IMAGE' ? null : createDocument(e.target.value as EditorType),
-              );
+              setGeometry(nextType === 'IMAGE' ? null : createDocument(nextType as EditorType));
             }}
           >
             <option value="IMAGE">图片作答</option>
@@ -477,7 +482,7 @@ export function QuestionEditor({
       <button className="button primary" disabled={busy}>
         {busy ? '正在保存…' : selftest ? '保存私人题集' : '保存并确认题目版本'}
       </button>
-      <Link className="button" href={selftest ? '/student/selftests' : '/' + area + '/questions'}>
+      <Link className="button" href={selftest ? '/student/selftests' : questionsHref}>
         {selftest ? '返回我的自测' : '返回题库'}
       </Link>
     </form>

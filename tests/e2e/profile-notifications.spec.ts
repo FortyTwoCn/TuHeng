@@ -105,8 +105,11 @@ test('two authentication realms keep private avatars, profile settings and mobil
     page.getByRole('dialog', { name: '更多工作空间导航' }).getByRole('link', { name: '用户中心' }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
-  page.once('dialog', (event) => event.accept());
   await page.getByRole('button', { name: '移除头像', exact: true }).tap();
+  await page
+    .getByRole('dialog', { name: '确认操作' })
+    .getByRole('button', { name: '确认继续' })
+    .click();
   await expect(page.getByText('已恢复默认头像。')).toBeVisible();
   await expect(profile(page).locator('img')).toHaveCount(0);
   expect((await page.request.get(url)).status()).toBe(404);
