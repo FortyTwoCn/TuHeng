@@ -4,8 +4,11 @@ import { add, distance, dot, scale, sub, unit } from '../vectors';
 import { foot } from '../primitives/line-geometry';
 import { curvedSnapPositions, directionalEndpoint, tangentAtCircleOrigin } from './snap-curves';
 import { nearbyEntries, snapIndex, visibleSnapEntry } from './snap-index';
-import { SNAP_POSITION_EPSILON } from './snap-tolerances';
+import { SNAP_POSITION_EPSILON, SNAP_RETENTION_RADIUS } from './snap-tolerances';
 import { objectSnapEnabled, type OfferSnap, type SnapGuide, type SnapOptions } from './snap-types';
+
+const implicitSourceRadiusPx = 28;
+const implicitDirectionDegrees = 2.5;
 
 export function offerObjectSnaps(
   doc: GeometryDocument,
@@ -31,7 +34,7 @@ export function offerObjectSnaps(
         (!index.centerPoints.has(e.id) || index.endpoints.has(e.id) || e.labelVisible)
       )
         push(e.position, [e.id], 'COINCIDENT', undefined, e.name ? '端点 · ' + e.name : '端点');
-  for (const entry of nearbyEntries(doc, viewId, p, threshold * 1.5, options)) {
+  for (const entry of nearbyEntries(doc, viewId, p, threshold * SNAP_RETENTION_RADIUS, options)) {
     const e = entry.entity;
     if (!e) continue;
     for (const c of curvedSnapPositions(entry, p, origin, options))
@@ -88,6 +91,14 @@ export function offerObjectSnaps(
       const { entity: e, shape } = entry;
       if (!e || shape.kind !== 'line' || !visibleSnapEntry(entry, options)) continue;
       const a = shape.line;
+      const connected =
+        e.kind === 'segment' && distance(origin, foot(origin, a)) < SNAP_POSITION_EPSILON;
+      if (
+        !connected &&
+        !options.trackedSourceIds?.has(e.id) &&
+        distance(p, foot(p, a)) * cssPixelsPerMm > implicitSourceRadiusPx
+      )
+        continue;
       for (const kind of ['PARALLEL', 'PERPENDICULAR'] as const) {
         if (
           options.lineRelations &&
@@ -98,17 +109,19 @@ export function offerObjectSnaps(
         const sourceDirection = unit(a.d);
         const direction =
           kind === 'PARALLEL' ? sourceDirection : { x: -sourceDirection.y, y: sourceDirection.x };
-        const end = options.lineRelations
-          ? directionalEndpoint(
-              origin,
-              p,
-              direction,
-              cssPixelsPerMm,
-              options.previous?.guide?.sourceId === e.id &&
-                options.previous.guide.kind ===
-                  (kind === 'PARALLEL' ? 'parallel' : 'perpendicular'),
-            )
-          : add(origin, scale(direction, dot(sub(p, origin), direction)));
+        const end =
+          options.lineRelations || !connected
+            ? directionalEndpoint(
+                origin,
+                p,
+                direction,
+                cssPixelsPerMm,
+                options.previous?.guide?.sourceId === e.id &&
+                  options.previous.guide.kind ===
+                    (kind === 'PARALLEL' ? 'parallel' : 'perpendicular'),
+                connected ? undefined : implicitDirectionDegrees,
+              )
+            : add(origin, scale(direction, dot(sub(p, origin), direction)));
         if (!end) continue;
         const guide: SnapGuide | undefined = options.lineRelations
           ? {
@@ -117,6 +130,7 @@ export function offerObjectSnaps(
               origin: a.a,
               contact: foot(origin, kind === 'PERPENDICULAR' ? { ...a, finite: false } : a),
               direction: sourceDirection,
+              ...(!connected ? { implicit: true } : {}),
             }
           : undefined;
         push(

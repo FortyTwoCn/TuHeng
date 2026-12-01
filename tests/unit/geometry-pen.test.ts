@@ -65,9 +65,9 @@ describe('oblique axes and pen regressions', () => {
   });
 });
 describe('pen styles share fitting, evidence and permissions', () => {
-  for (const style of ['visible', 'hidden', 'construction'] as const) {
+  for (const pattern of ['SOLID', 'DASHED', 'CENTER', 'PHANTOM'] as const) {
     for (const kind of ['segment', 'circle', 'arc', 'polyline'] as const) {
-      it(`creates ${kind} in ${style} style and restores the same styled raw stroke`, () => {
+      it(`creates ${kind} in ${pattern} style and restores the same styled raw stroke`, () => {
         const samples =
           kind === 'segment'
             ? [
@@ -85,20 +85,15 @@ describe('pen styles share fitting, evidence and permissions', () => {
           role: 'student',
           samples,
           scale: 4,
-          penStyle: style,
+          drawing: { lineRole: 'ANSWER', appearance: { pattern, widthMm: 0.25 } },
         });
         if (result.kind !== 'document') throw Error('expected a finished stroke');
         const entity = result.document.entities.at(-1)!;
-        const expectedKind = style === 'construction' && kind === 'segment' ? 'line' : kind;
-        const lineStyle =
-          style === 'construction'
-            ? 'CONSTRUCTION'
-            : style === 'hidden'
-              ? 'ANSWER_HIDDEN'
-              : 'ANSWER_VISIBLE';
+        const lineStyle = pattern === 'DASHED' ? 'ANSWER_HIDDEN' : 'ANSWER_VISIBLE';
         expect(entity).toMatchObject({
-          kind: expectedKind,
+          kind,
           lineStyle,
+          appearance: { pattern, widthMm: 0.25 },
           samples,
           sampling: { cssPixelsPerMm: 4 },
         });
@@ -111,14 +106,10 @@ describe('pen styles share fitting, evidence and permissions', () => {
           });
         const serialized = serializeGeometryDocument(result.document);
         expect(serializeGeometryDocument(loadGeometryDocument(serialized))).toBe(serialized);
-        if (entity.kind === 'line') {
-          expect(Math.hypot(entity.direction.x, entity.direction.y)).toBeCloseTo(1);
-          expect(result.document.entities).toHaveLength(1);
-        }
       });
     }
   }
-  it.each(['visible', 'hidden', 'construction'] as const)(
+  it.each(['visible', 'hidden'] as const)(
     'keeps teacher %s pen geometry on the protected stem layer',
     (style) => {
       const samples = [

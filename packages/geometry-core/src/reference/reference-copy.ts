@@ -2,10 +2,12 @@ import {
   createId,
   GEOMETRY_DOCUMENT_VERSION,
   GeometryDocument,
+  lineStyleRole,
   type GeometryEntity,
   type Vec2,
 } from '@tuheng/contracts';
 import { evaluateDependencies } from '../dependencies';
+import { drawingLayer, linePattern, lineStyleForRole, withCorrectionLayer } from '../drafting-styles';
 import { appendSelectionCopies } from '../document/document-copy';
 import { pointReferences } from '../document/entity-coordinates';
 import { mapEntityCoordinates } from '../document/entity-coordinates';
@@ -56,22 +58,12 @@ function dependencies(doc: GeometryDocument, ids: readonly string[]) {
 }
 
 function assignLayer(target: GeometryDocument, entity: GeometryEntity, role: CopyOptions['role']) {
-  const permittedRole =
-    entity.lineStyle === 'CONSTRUCTION' || (entity.kind === 'line' && role === 'student')
-      ? 'CONSTRUCTION'
-      : entity.lineStyle.startsWith('PROBLEM') && role === 'teacher'
-        ? 'PROBLEM_STEM'
-        : 'STUDENT_ANSWER';
-  const layer = target.layers.find((candidate) => candidate.role === permittedRole);
+  const sourceRole = lineStyleRole(entity.lineStyle);
+  const permittedRole = (role === 'teacher' ? sourceRole : 'ANSWER') ?? 'ANSWER';
+  const layer = drawingLayer(target, permittedRole);
   if (!layer) throw Error('主画框缺少可用于复制的图层');
   entity.layerId = layer.id;
-  if (permittedRole === 'CONSTRUCTION') {
-    if (entity.lineStyle.endsWith('_HIDDEN') && !entity.appearance?.pattern)
-      entity.appearance = { ...entity.appearance, pattern: 'DASHED' };
-    entity.lineStyle = 'CONSTRUCTION';
-  } else if (permittedRole === 'STUDENT_ANSWER') {
-    entity.lineStyle = entity.lineStyle.endsWith('_HIDDEN') ? 'ANSWER_HIDDEN' : 'ANSWER_VISIBLE';
-  }
+  entity.lineStyle = lineStyleForRole(permittedRole, linePattern(entity));
 }
 
 function unusedId(source: GeometryDocument, target: GeometryDocument) {
@@ -106,6 +98,8 @@ export function copyEntitiesFromReferenceDocument(
   if (!entityIds.length) throw Error('请先选择要复制的参考对象');
   target = upgradeGeometryDocument(target);
   const original = dependencies(source, entityIds);
+  if (options.role === 'teacher' && original.some((entity) => entity.lineStyle === 'AI_CORRECTION'))
+    target = withCorrectionLayer(target);
   const byId = new Map(original.map((entity) => [entity.id, entity]));
   const frames = new Map(
     source.views.map((view) => [view.id, compatibleView(source, target, view)]),
@@ -138,6 +132,7 @@ export function copyEntitiesFromReferenceDocument(
     original.filter(({ kind }) => kind === 'circle').map(({ id }) => id),
   );
   const entities = original.map((entity) => {
+    if (entity.kind === 'line') throw Error('旧辅助线可用作参考，无法复制');
     let copy = structuredClone(entity);
     if (copy.kind === 'plane') {
       if (canKeepPlane(copy)) delete copy.legacyReadOnly;

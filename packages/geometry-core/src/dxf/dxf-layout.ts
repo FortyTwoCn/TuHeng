@@ -81,7 +81,7 @@ export function projectionLayout(
   const primary = batches.filter(
     ({ style, type, shapes }) =>
       !['DIMENSION', 'HATCH'].includes(type) &&
-      style.lineStyle !== 'CONSTRUCTION' &&
+      style.layerRole !== 'AI_CORRECTION' &&
       !['CENTER', 'PHANTOM', 'GUIDE'].includes(style.appearance?.pattern ?? '') &&
       shapes.some((shape) => shape.kind !== 'text' && shape.kind !== 'point'),
   );

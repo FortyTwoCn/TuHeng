@@ -1,11 +1,11 @@
 import { GeometryDocument, type GeometryEntity } from '@tuheng/contracts';
-import { createDocument } from '@tuheng/geometry-core';
+import { createDocument, drawingLayer } from '@tuheng/geometry-core';
 
 export function cadPerformanceDrawing(columns: number, rows: number) {
   const doc = createDocument('THREE_VIEW');
   const base = {
     viewId: doc.views[0].id,
-    layerId: doc.layers.find((l) => l.role === 'STUDENT_ANSWER')!.id,
+    layerId: drawingLayer(doc, 'ANSWER')!.id,
     lineStyle: 'ANSWER_VISIBLE' as const,
   };
   const pid = (i: number, j: number) => 'p-' + i + '-' + j;

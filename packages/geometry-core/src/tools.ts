@@ -1,4 +1,4 @@
-import { createId } from '@tuheng/contracts';
+import { businessLayerRole, createId } from '@tuheng/contracts';
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { editable, transact } from './document/document';
 import { distance, sub, unit, scale, add } from './vectors';
@@ -7,6 +7,12 @@ import { lineGeometry } from './primitives/line-geometry';
 import { viewTransform } from './sheet';
 import { PenStrokeRecord } from '@tuheng/contracts';
 import { fitStroke, type PenOptions, type PenStrokeStyle } from './pen';
+import {
+  canShareDrawingPoint,
+  legacyConstructionLayer,
+  newDrawingStyle,
+  type DrawingStyleOptions,
+} from './drafting-styles';
 export type DrawingTool =
   | 'point'
   | 'segment'
@@ -28,28 +34,23 @@ export function addDrawing(
   role: 'teacher' | 'student',
   referenceId?: string,
   existingIds?: string[],
+  style?: DrawingStyleOptions,
 ): GeometryDocument {
   return transact(
     doc,
     (d) => {
       const construction = ['line', 'parallel', 'perpendicular'].includes(tool);
-      const roleName =
-        role === 'teacher' ? 'PROBLEM_STEM' : construction ? 'CONSTRUCTION' : 'STUDENT_ANSWER';
-      const layerId = d.layers.find((l) => l.role === roleName)!.id;
-      const lineStyle =
-        role === 'teacher'
-          ? tool.includes('hidden')
-            ? 'PROBLEM_HIDDEN'
-            : 'PROBLEM_VISIBLE'
-          : construction
-            ? 'CONSTRUCTION'
-            : tool.includes('hidden')
-              ? 'ANSWER_HIDDEN'
-              : 'ANSWER_VISIBLE';
-      const base = { viewId, layerId, lineStyle } as const;
+      const styleFields =
+        construction && role === 'student'
+          ? { layerId: legacyConstructionLayer(d).id, lineStyle: 'CONSTRUCTION' as const }
+          : newDrawingStyle(d, role, style, tool.includes('hidden') ? 'DASHED' : undefined);
+      const base = { viewId, ...styleFields };
       function makePoint(p: Vec2, index: number) {
         const existing = existingIds?.[index];
-        if (existing) return existing;
+        if (existing) {
+          const node = d.entities.find((entity) => entity.id === existing);
+          if (node && canShareDrawingPoint(d, base.layerId, node.layerId)) return existing;
+        }
         const id = createId();
         d.entities.push({
           ...base,
@@ -103,7 +104,7 @@ export function addDrawing(
           anchor: a,
           direction: unit(direction),
           referenceEntityId: referenceId ?? null,
-          ...(lineStyle === 'CONSTRUCTION' ? { scope: 'SHEET' as const } : {}),
+          ...(base.lineStyle === 'CONSTRUCTION' ? { scope: 'SHEET' as const } : {}),
         });
       else
         d.entities.push({
@@ -128,24 +129,9 @@ function penAppearance(
   doc: GeometryDocument,
   role: 'teacher' | 'student',
   style: PenStrokeStyle = 'visible',
+  drawing?: DrawingStyleOptions,
 ) {
-  const layerRole =
-    role === 'teacher'
-      ? 'PROBLEM_STEM'
-      : style === 'construction'
-        ? 'CONSTRUCTION'
-        : 'STUDENT_ANSWER';
-  const lineStyle: GeometryEntity['lineStyle'] =
-    role === 'teacher'
-      ? style === 'hidden'
-        ? 'PROBLEM_HIDDEN'
-        : 'PROBLEM_VISIBLE'
-      : style === 'construction'
-        ? 'CONSTRUCTION'
-        : style === 'hidden'
-          ? 'ANSWER_HIDDEN'
-          : 'ANSWER_VISIBLE';
-  return { layerId: doc.layers.find((l) => l.role === layerRole)!.id, lineStyle };
+  return newDrawingStyle(doc, role, drawing, style === 'hidden' ? 'DASHED' : undefined);
 }
 export function addCurve(
   doc: GeometryDocument,
@@ -178,7 +164,7 @@ export function addRawPenStroke(
     doc,
     (d) =>
       d.entities.push({
-        ...penAppearance(d, role, options.style),
+        ...penAppearance(d, role, options.style, options.drawing),
         id,
         kind: 'polyline',
         viewId,
@@ -207,8 +193,7 @@ export function addPenStroke(
   if (fit.kind === 'curve') {
     next = addCurve(doc, viewId, fit.points, role);
   } else if (fit.kind === 'segment') {
-    const tool =
-      options.style === 'construction' ? 'line' : options.style === 'hidden' ? 'hidden' : 'segment';
+    const tool = options.style === 'hidden' ? 'hidden' : 'segment';
     next = addDrawing(doc, tool, viewId, [fit.start, fit.end], role);
   } else {
     next = addDrawing(
@@ -236,12 +221,12 @@ export function addPenStroke(
     next,
     (d) => {
       for (const e of d.entities) {
-        if (!existing.has(e.id)) Object.assign(e, penAppearance(d, role, options.style));
+        if (!existing.has(e.id))
+          Object.assign(e, penAppearance(d, role, options.style, options.drawing));
       }
       const e = d.entities[d.entities.length - 1];
       if (
         e.kind === 'segment' ||
-        e.kind === 'line' ||
         e.kind === 'curve' ||
         e.kind === 'circle' ||
         e.kind === 'arc' ||
@@ -281,7 +266,8 @@ export function availableLineStyles(
   if (entities.some((e) => !e || !editable(doc, e, role))) return [];
   const layer = doc.layers.find((l) => l.id === entities[0]?.layerId);
   if (!layer || entities.some((e) => e?.layerId !== layer.id)) return [];
-  if (layer.role === 'PROBLEM_STEM') return ['PROBLEM_VISIBLE', 'PROBLEM_HIDDEN'];
+  if (businessLayerRole(layer.role) === 'PROBLEM') return ['PROBLEM_VISIBLE', 'PROBLEM_HIDDEN'];
+  if (layer.role === 'AI_CORRECTION') return ['AI_CORRECTION'];
   if (layer.role === 'CONSTRUCTION') return ['CONSTRUCTION'];
   return ['ANSWER_VISIBLE', 'ANSWER_HIDDEN'];
 }

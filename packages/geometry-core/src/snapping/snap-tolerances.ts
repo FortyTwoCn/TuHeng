@@ -11,6 +11,8 @@ export const interactionThresholds = {
 
 export const SNAP_POSITION_EPSILON = 1e-7;
 export const SNAP_DIRECTION_EPSILON = 1e-8;
+export const SNAP_RETENTION_RADIUS = 1.15;
+export const SNAP_RETENTION_BONUS = 0.06;
 
 export const snapRadius = (pixelsPerMm: number, options: SnapOptions) =>
   (options.threshold ?? interactionThresholds.mouse.snap) / pixelsPerMm;

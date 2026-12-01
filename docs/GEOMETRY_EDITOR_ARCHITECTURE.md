@@ -25,7 +25,7 @@ VHW 和三视图使用一个 SVG 逻辑图纸、一个毫米比例和一个镜�
 
 VH 两面投影复用正投影拓扑、同一比例和镜头。基础轴集合仅含 X，V/H 通过 X-O 展开线分区。DXF 读写走 `dxf/dxf-import.ts`、`dxf/dxf-export.ts`。向图纸写入已转换图元时使用既有文档契约和编辑权限。
 
-A=(30,20,40) 的纸面位置为 V=(-30,40)、H=(-30,-20)、W=(20,40)。学生实际输入独立保存，不要求满足这些等式，也不自动补全投影。新作图按落笔位置自动识别归属，多步操作锁定第一步框架；“完整展开图”适应整张纸。跨轴拖动不改变对象 viewId。无限辅助线可使用 SHEET scope，不被投影区域裁剪。
+A=(30,20,40) 的纸面位置为 V=(-30,40)、H=(-30,-20)、W=(20,40)。学生实际输入独立保存，新作图按落笔位置自动识别归属。多步操作锁定第一步框架，跨轴拖动保留对象的 viewId。“完整展开图”适应整张纸。历史 `kind: 'line'` 保留几何与 `SHEET` 裁剪规则，并以只读对象提供参考捕捉。
 
 正等轴测与斜二等轴仍使用原局部投影参数，分别保留三轴角度/比例和深度角度/缩短系数。各模式共用选择、拖拽、拟合、历史和导出。
 
@@ -65,11 +65,15 @@ A=(30,20,40) 的纸面位置为 V=(-30,40)、H=(-30,-20)、W=(20,40)。学生实
 
 CAD 入口 `cad/session/cad-registry.ts` 声明工具组、别名、参数、选集与步骤。`cad-session.ts` 推进设置、选集、取点和确认阶段，`cad-picking.ts` 只在真实取点时同步原始坐标与吸附候选。画布和数值输入都产生 `CadEvent`，`cadPreview` 与 `cadStep` 共用有效参数推导和 `cad-build.ts`。正式提交经文档事务与契约校验进入一次历史记录。
 
-`snapping/snap-index.ts` 为每份文档与投影视图复用边界索引。`snap-objects.ts`、`snap-curves.ts` 和 `snap-projections.ts` 枚举候选点，`snap-ranking.ts` 按屏幕捕捉半径和图纸重合容差排序，并将方向交给 `snap-constraints.ts` 求交。跨视图追踪的基点经图纸坐标转回当前视图，方向只进行线性换算。复合捕捉只接受满足取点、方向、射线和边界条件的解。
+`snapping/snap-index.ts` 为每份文档与投影视图复用边界索引。`snap-objects.ts`、`snap-curves.ts` 和 `snap-projections.ts` 枚举候选点，`snap-ranking.ts` 按屏幕捕捉半径和图纸重合容差排序。上一候选的保留半径为 1.15 倍，排序只加 0.06。斜线方向由经过起点的有限边、28 CSS px 内的边或已采集边提供。邻近和已采集的未连接边采用 2.5° 进入角。
+
+`snap-constraints.ts` 求取满足实际方向、射线和边界的复合交点。`snap-grid.ts` 沿已命中的水平或竖直导线量化自由坐标。跨视图追踪基点通过图纸变换进入当前视图。`snap-intersections.ts` 将虚拟延长交点限制在 8 CSS px 捕捉半径、4° 最小夹角及每条延伸最多 300 CSS px 和 96 mm 内。视口以 `SnapMarker` 绘制候选形状，光标提示的文字由同一候选提供。
 
 基础构造位于 `cad/cad-primitives.ts`，曲线求交与裁剪使用 `primitives/boundary-intersections.ts` 和 `cad/cad-cut.ts`，倒角与圆角使用 `cad/cad-corners.ts`。剖面从 `cad/cad-faces.ts` 的半边分面取得带原始边界参数的闭环，再由 `cad/hatch.ts` 绘制。出题、独立作图、作答和复核共用编辑器与文档模型。
 
 新建文档和编辑事务使用 v3。普通读取和序列化保留历史快照。契约包含投影变换、几何引用、派生轴及工程标注，详见 [Schema](GEOMETRY_EDITOR_SCHEMA.md)。
+
+`geometry-line-style.ts` 统一解析三类业务角色与历史图层。`drafting-styles.ts` 提供默认颜色、线型映射及角色校验。CAD 命令、电子笔、DXF 和对象属性共用这些规则。顶栏与属性卡通过同一个 `LineStyleFields` 提交外观和重分类。角色改变时事务为跨层的新线保留独立控制点，受冻结层及现有引用仍按契约检查。平行和垂直作图命令只生成有限线段。
 
 `combineAnswer` 逐项保护数据库冻结题干、基准视图、已有轴、图层、原点和投影配置，同时依据 `sheet.allowAuxiliaryViews` 允许新增学生轴和其派生视图。不能通过新增轴、伪造所有权或修改基准变换绕过校验。新增字段位于已有 JSONB 文档及字符串版本列，不需要数据库 DDL；历史正式作答不回填或重算。
 
@@ -80,7 +84,7 @@ CAD 入口 `cad/session/cad-registry.ts` 声明工具组、别名、参数、选
 - `ViewportDrawing` 在同一个 SVG 中绘制纸面、主次网格和投影轴。`ViewportEntities` 为 `EntityShape` 附加动画角色、描边时序和联动高亮。`ConstructionOverlays` 负责临时投影线和定位点。评分用例提取只含几何的题干及答案快照。
 - `projection-coordinates.ts` 按视图映射轴与正负号统一 V、H、W 的投影坐标。`audit/drawing-audit.ts` 收集视图，调用 `audit-view.ts` 检查线型和轮廓、`audit-alignment.ts` 校验长宽高，再交给 `audit-report.ts` 汇总。实体图检查外部轮廓、投影范围、对应特征与线型，画法几何按同名点检查长对正、宽相等和高平齐，并在二维画布标出不吻合的投影点。
 - `reconstruction/spatial-projections.ts` 优先按名称和撇号配对。未标注端点使用显式投影组、跨面辅助线和唯一 X 对齐。X、Z 取自 V 投影，Y 取自 H 投影。`reconstruction/spatial-reconstruction.ts` 与 `reconstruction/spatial-faces.ts` 还原有限空间线段、闭合共面多边形、由相交解线张成的面片、直角标记与投影射线。场景中保留二维落点和图元 ID。
-- `audit/drawing-contours.ts` 对实线和虚线计算交点，在半边图中取得最小区域及所属边。圆、圆弧及其他曲线沿用 `cad/cad-faces.ts` 的自适应采样。中心线与辅助线从实体边界分面中排除。
+- `audit/drawing-contours.ts` 对实线和虚线计算交点，在半边图中取得最小区域及所属边。圆、圆弧及其他曲线沿用自适应采样。点画线、双点画线、历史导引及 AI 纠错线按其用途排除在实体边界之外。
 - `reconstruction/solid-cell-partition.ts` 用平行及倾斜的投影扫掠面裁剪候选凸单元，按每个视图的外部空区和相应视图虚线切点约束的孔道去除单元。`reconstruction/solid-cell-visibility.ts` 以成对射线比较实线处的最近表面变化和虚线处被遮挡的材料进出变化，并检查空白位置的可见表面连续性。`reconstruction/solid-cell-topology.ts` 同时约束棱边投影和棱边周围的占用连续性。`reconstruction/solid-cell-solver.ts` 运行有上限的约束传播和回溯，优先保留缺乏挖空证据的材料。
 - `reconstruction/solid-cell-boundary.ts` 移除相邻实体单元的共用面。`reconstruction/solid-mesh.ts` 焊接接缝、三角化并验证有向棱和顶点流形，再计算法线与体积。简单轮廓及显式贯通内环可使用 `reconstruction/solid-panels.ts` 的正交交集路径。上限包括 16,000 个空间分区、11,000 个候选单元、30,000 个网格顶点和 50,000 个三角面。圆柱与圆角的网格精度取决于曲线离散误差。复杂两视图的内部槽深和厚度可能有多解。
 - `reconstruction/solid-reconstruction.ts` 提供联合场景返回值 `SOLID` / `DESCRIPTIVE_GEOMETRY`，同时保留实体调用入口 `reconstructSolid3D`。`modules/solid3d/solid-worker.ts` 在浏览器 Worker 执行重建，仅显示匹配当前几何版本的结果。图纸变化、关闭工作区或重试后，旧任务解绑监听并终止。`SolidPreviewModule` 共享镜头和联动状态，`solid-canvas.ts` 和 `spatial-canvas.ts` 分别绘制网格和空间点线面。场景只用于预览，图纸沿用 v3 数据契约。
@@ -107,4 +111,4 @@ CAD 入口 `cad/session/cad-registry.ts` 声明工具组、别名、参数、选
 
 样条使用 `cad/session/cad-session.ts` 的统一命令会话，按点选顺序记录插值节点、原始坐标和吸附候选。点击「完成」后，`cad/cad-primitives.ts` 生成曲线和节点引用，并记录接受的交点定位关系。数值坐标输入、触屏点选和桌面点击共享此流程。视口预览和输入草稿只保存在会话中。自由笔迹继续由 `pen.ts` 拟合，原始采样支持恢复。
 
-domain 根据冻结作答的几何版本选取已有评分流程的提示版本。v3 使用 geometry-review/1.5.0，传递曲线区间、标注几何实测值及显示文本。集成测试覆盖草稿、冻结提交、任务证据和复核引用。正式成绩由教师确认。
+domain 根据冻结作答的文档版本与图层契约选取提示版本。新图层使用 `geometry-review/1.6.0`，历史 v3 保留 `1.5.0`。评分证据可保存纠错展示数据，实测关系及模型引用校验排除纠错图元。复核高亮由只读图纸渲染提供。集成测试覆盖草稿、冻结提交、任务证据和复核引用。正式成绩由教师确认。

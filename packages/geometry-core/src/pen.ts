@@ -2,17 +2,19 @@ import type { Vec2 } from '@tuheng/contracts';
 import { angle, distance, dot, sub } from './vectors';
 import { intersect, foot } from './primitives/line-geometry';
 import { curveSegments, cubicAt, flattenCurve } from './curves';
+import type { DrawingStyleOptions } from './drafting-styles';
 export type PenFit =
   | { kind: 'segment'; start: Vec2; end: Vec2 }
   | { kind: 'circle'; center: Vec2; radius: number }
   | { kind: 'arc'; center: Vec2; radius: number; startAngle: number; sweep: number }
   | { kind: 'polyline'; points: Vec2[] }
   | { kind: 'curve'; points: Vec2[] };
-export type PenStrokeStyle = 'visible' | 'hidden' | 'construction';
+export type PenStrokeStyle = 'visible' | 'hidden';
 export interface PenOptions {
   style?: PenStrokeStyle;
   cssPixelsPerMm: number;
   noisePixels?: number;
+  drawing?: DrawingStyleOptions;
 }
 export function appendStrokeSample<T extends Vec2>(
   samples: T[],

@@ -8,6 +8,7 @@ import { addDrawing, setLineStyle } from './tools';
 import { add, sub, scale, point, angle, length } from './vectors';
 import { lineGeometry } from './primitives/line-geometry';
 import { referenceDirection, writeReferenceRelation } from './reference-relations';
+import type { DrawingStyleOptions } from './drafting-styles';
 export type FixedEnd = 'start' | 'end' | 'midpoint';
 export interface ConstructionSpec {
   directionMode: 'PARALLEL' | 'PERPENDICULAR';
@@ -23,6 +24,7 @@ export function constructLine(
   pointId: string | undefined,
   spec: ConstructionSpec,
   role: 'teacher' | 'student',
+  style?: DrawingStyleOptions,
 ) {
   if (!Number.isFinite(spec.length) || spec.length <= 0) throw Error('长度必须大于零');
   const d = referenceDirection(doc, viewId, ref, spec.directionMode);
@@ -38,6 +40,7 @@ export function constructLine(
     role,
     undefined,
     pointId ? [pointId] : undefined,
+    style,
   );
   return transact(
     next,

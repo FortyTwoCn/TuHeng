@@ -9,6 +9,7 @@ interface TopbarProps extends HistoryControls {
   title: string;
   styleControls: ReactNode;
   sheetControl: ReactNode;
+  gridControl: ReactNode;
   expanded: boolean;
   fullscreen: boolean;
   toggleFullscreen: () => void;
@@ -33,6 +34,7 @@ export function WorkspaceTopbar(p: TopbarProps) {
         {p.sheetControl ?? <strong>{p.title}</strong>}
       </div>
       <WorkspaceHistory {...p} />
+      {p.gridControl}
       <div className="cad-top-styles" aria-label="当前绘图样式">
         {p.styleControls}
       </div>

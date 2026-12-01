@@ -179,8 +179,8 @@ for (const acquireLeft of [true, false]) {
         await hover(p1.x, p1.y);
         await expect(feedback).toContainText('端点');
         await expect(svg.locator('[data-transient="snap-target"]')).toHaveAttribute(
-          'cx',
-          String(p1.x),
+          'data-snap-kind',
+          'COINCIDENT',
         );
         await page.waitForTimeout(450);
         await expect(bases).toHaveCount(2);

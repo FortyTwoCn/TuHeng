@@ -493,8 +493,8 @@ it('学生替换只清理作答对象，题干、视图和权限保持原样', (
     'answer',
     'answer',
     'answer',
-    'construction',
-    'construction',
+    'answer',
+    'answer',
   ]);
   const merged = importDxfToDocument(dxf, { document: answer, role: 'student', mode: 'merge' });
   expect(merged.document.entities.slice(0, answer.entities.length)).toEqual(answer.entities);

@@ -94,10 +94,9 @@ test('E01: drawing and editing rails expose commands directly and arc modes supp
   await expect(arrow).toBeFocused();
   await expect(drawing.getByRole('button', { name: '三点圆弧', exact: true })).toBeVisible();
   await expect(drawing.getByRole('button', { name: '电子笔线型', exact: true })).toHaveCount(0);
-  await drawing.getByRole('button', { name: '构造', exact: true }).click();
-  const construction = page.getByRole('dialog', { name: '构造菜单', exact: true });
-  await expect(construction.getByRole('button', { name: '无限辅助线', exact: true })).toBeVisible();
-  await expect(construction.getByRole('button', { name: /^(平行线|垂直线)$/ })).toHaveCount(0);
+  await expect(drawing.getByRole('button', { name: '新增投影面', exact: true })).toBeVisible();
+  await expect(drawing.getByRole('button', { name: '无限辅助线', exact: true })).toHaveCount(0);
+  await expect(drawing.getByRole('button', { name: /^(平行线|垂直线)$/ })).toHaveCount(0);
 });
 test('UX05: a standalone point snaps to the actual Z axis', async ({ page }) => {
   await load(page, standardSheet());
@@ -149,15 +148,10 @@ test('UX15: clicking an entity opens its nearby editable inspector', async ({ pa
     .toBeGreaterThan(1);
   await expect(card).toBeVisible();
 });
-test('UX30: construction is reachable from a named primary group', async ({ page }) => {
+test('UX30: projection plane has a direct tool and infinite lines are absent', async ({ page }) => {
   await load(page);
-  await expect(page.getByRole('button', { name: '构造', exact: true })).toBeVisible({
-    timeout: 1500,
-  });
-  await page.getByRole('button', { name: '构造', exact: true }).click();
-  const menu = page.getByRole('dialog', { name: '构造菜单', exact: true });
-  await expect(menu.getByRole('button', { name: '无限辅助线', exact: true })).toBeVisible();
-  await expect(menu.getByRole('button', { name: '新增投影面', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '新增投影面', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '无限辅助线', exact: true })).toHaveCount(0);
 });
 const evidence = 'test-results/geometry-ux-v2';
 test.beforeEach(() => mkdirSync(evidence, { recursive: true }));
@@ -186,7 +180,7 @@ test('UX02/22: snapped preview measurement, cancel adjustment and one history tr
   await move(page, { x: -10 + 5 / scale, y: 15 });
   const expected = Math.hypot(45, 20).toFixed(2);
   await expect(page.locator('[data-measurement-hud]')).toContainText(expected + ' mm');
-  await expect(page.locator('.geo-snap-feedback')).toContainText('吸附');
+  await expect(page.locator('[data-snap-feedback=true]')).toContainText('吸附');
   await page.screenshot({ path: evidence + '/drag-hud-snap.png' });
   await page.mouse.up();
   const merged = await json(page);
@@ -252,7 +246,7 @@ test('UX06/09: origin is independent and continuous axis drag refreshes its foot
       .toBeCloseTo(y, 4);
   }
   await move(page, { x: 0.3, y: 0.3 });
-  await expect(page.locator('.geo-snap-feedback')).toContainText('原点');
+  await expect(page.locator('[data-snap-feedback=true]')).toContainText('原点');
   await page.mouse.up();
   const d = await json(page);
   expect(point(d, 'A_V')).toEqual({ x: 0, y: 0 });
@@ -282,7 +276,7 @@ for (const factor of [0.5, 1, 2])
       one = await screen(page, { x: 1, y: 25 });
     await press(page, { x: -30, y: 40 });
     await page.mouse.move(z.x - 5, z.y, { steps: 8 });
-    await expect(page.locator('.geo-snap-feedback')).toContainText('Z');
+    await expect(page.locator('[data-snap-feedback=true]')).toContainText('Z');
     await page.mouse.up();
     expect(point(await json(page), 'A_V').x).toBe(0);
     expect(one.x - z.x).toBeGreaterThan(0);
@@ -325,7 +319,7 @@ test('UX07/10/18: offset new axis is a real snapping and construction reference'
   await choose(page, '确认创建');
   d = await json(page);
   const line = d.entities.at(-1)!;
-  expect(line.kind).toBe('line');
+  expect(line.kind).toBe('segment');
   const v = lineGeometry(d, line).d;
   expect(Math.abs(v.x + v.y)).toBeLessThan(1e-6);
   writeFileSync(evidence + '/reference-axis.json', JSON.stringify(d, null, 2));
@@ -396,7 +390,6 @@ test('UX18/19/20: reference-first finite construction, confirmed direction and m
   await load(page, initial);
   await click(page, { x: 0, y: 25 });
   await choose(page, '垂直线');
-  await page.getByLabel('几何范围').selectOption('segment');
   await page.getByLabel('构造长度 (mm)').fill('12');
   await click(page, { x: -55, y: 35 });
   expect(await json(page)).toEqual(initial);
@@ -630,7 +623,7 @@ test.describe('DPR 2', () => {
     const z = await screen(page, { x: 0, y: 25 });
     await press(page, { x: -30, y: 40 });
     await page.mouse.move(z.x - 5, z.y, { steps: 6 });
-    await expect(page.locator('.geo-snap-feedback')).toContainText('Z');
+    await expect(page.locator('[data-snap-feedback=true]')).toContainText('Z');
     await page.screenshot({ path: evidence + '/axis-snap.png' });
     await page.mouse.up();
     expect(point(await json(page), 'A_V').x).toBe(0);
@@ -698,8 +691,7 @@ test('UX18: teacher stem is a read-only reference for confirmed finite hidden co
   await click(page, { x: -42.5, y: 45 });
   await choose(page, '垂直线');
   const panel = page.getByRole('dialog', { name: '构造与关系' });
-  await panel.getByLabel('几何范围').selectOption('segment');
-  await panel.getByRole('combobox', { name: '线型', exact: true }).selectOption('hidden');
+  await page.getByLabel('绘图线型', { exact: true }).selectOption('DASHED');
   await panel.getByLabel('构造长度 (mm)').fill('14');
   await click(page, { x: -20, y: 20 });
   expect(await json(page)).toEqual(d);

@@ -1,12 +1,12 @@
 'use client';
 import { usePropertyDraft } from './usePropertyDraft';
 import { PrimitivePropertyFields, ExtraPrimitiveProperties } from './PrimitivePropertyFields';
-import { entityNames, styleLabels } from './property-labels';
-import type { GeometryDocument } from '@tuheng/contracts';
+import { entityNames } from './property-labels';
+import type { GeometryDocument, LayerRole } from '@tuheng/contracts';
+import { LineStyleFields } from '../workspace/controls/LineStyleFields';
 import { isCadEntity } from '@tuheng/contracts';
 import { CadFields } from './CadFields';
 import {
-  availableLineStyles,
   applyProperties,
   editable,
   angle,
@@ -16,11 +16,13 @@ import {
   unbindReferences,
   bindToReference,
   targetCapabilities,
+  setCadAppearance,
 } from '@tuheng/geometry-core';
 export function PropertyFields({
   document: doc,
   selected,
   role,
+  lineRoles,
   readOnly,
   commit,
   report,
@@ -28,6 +30,7 @@ export function PropertyFields({
   document: GeometryDocument;
   selected: string[];
   role: 'teacher' | 'student';
+  lineRoles: readonly LayerRole[];
   readOnly: boolean;
   commit: (d: GeometryDocument) => void;
   report: (s: string) => void;
@@ -40,7 +43,6 @@ export function PropertyFields({
     report,
   });
   if (!e) return null;
-  const styles = availableLineStyles(doc, [e.id], role);
   const locked = readOnly || !editable(doc, e, role);
   const segment = e.kind === 'segment' ? lineGeometry(doc, e) : undefined;
   const field = (key: string, label: string) => (
@@ -109,24 +111,12 @@ export function PropertyFields({
             change={change}
           />
         )}
-        <label>
-          线型
-          <select
-            aria-label="线型"
-            value={values.style ?? e.lineStyle}
-            disabled={locked || !styles.length}
-            onChange={(event) => change('style', event.target.value)}
-          >
-            {styles.map((style) => (
-              <option key={style} value={style}>
-                {styleLabels[style]}
-              </option>
-            ))}
-            {!styles.includes(e.lineStyle) && (
-              <option value={e.lineStyle}>{styleLabels[e.lineStyle]}</option>
-            )}
-          </select>
-        </label>
+        <LineStyleFields
+          entities={[e]}
+          lineRoles={lineRoles}
+          disabled={locked}
+          change={(patch, lineRole) => run(() => setCadAppearance(doc, [e.id], patch, role, lineRole))}
+        />
       </div>
       <ExtraPrimitiveProperties doc={doc} e={e} field={field} />
       {error && <p role="alert">{error}</p>}

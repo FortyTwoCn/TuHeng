@@ -10,7 +10,7 @@ import {
   type CadSession,
   type CadCommandId,
 } from '@tuheng/geometry-core';
-import type { Appearance } from '../workspace/controls/CadPreferences';
+import type { DrawingDefaults } from '../workspace/controls/LineStyleFields';
 
 export type CadInput = Parameters<typeof cadStep>[2];
 export type CadId = CadCommandId;
@@ -33,7 +33,7 @@ export function useCadCommand(
   commit: (next: GeometryDocument, label?: string) => GeometryDocument | undefined,
   undoLine: () => void,
   report: (message: string) => void,
-  appearance: Appearance,
+  defaults: DrawingDefaults,
 ): CadController {
   // 命令须使用启动或上一段提交对应的文档。外部换图和权限变化会使它失效。
   const session =
@@ -44,14 +44,14 @@ export function useCadCommand(
       ? activity.command
       : null;
   const current = useMemo(
-    () => session && { ...session, baseDocument: doc, appearance },
-    [session, doc, appearance],
+    () => session && { ...session, baseDocument: doc, ...defaults },
+    [session, doc, defaults],
   );
   const lastCommand = useRef<CadId>(undefined);
   function start(id: CadId) {
     if (readOnly) return;
     try {
-      const next = { ...startCadSession(id, doc, viewId, role, selected), appearance };
+      const next = { ...startCadSession(id, doc, viewId, role, selected), ...defaults };
       dispatch({ type: 'cad', command: next, version: fingerprint });
       report(cadPrompt(next));
       if (id !== 'clear' && id !== 'erase') lastCommand.current = id;

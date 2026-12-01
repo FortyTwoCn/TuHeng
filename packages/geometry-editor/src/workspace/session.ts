@@ -5,7 +5,7 @@ import type { ConstructionSpec } from '@tuheng/geometry-core';
 export type EditorPanel = 'settings' | 'file' | 'properties' | 'axis' | null;
 export type ConstructionSession = {
   mode: 'create' | 'adjust';
-  spec: ConstructionSpec;
+  spec: Pick<ConstructionSpec, 'directionMode' | 'length'>;
   reference?: GeometryTargetRef;
   targetId?: string;
   keep: boolean;

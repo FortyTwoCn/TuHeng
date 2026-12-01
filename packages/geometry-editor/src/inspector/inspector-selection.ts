@@ -2,7 +2,6 @@
 import type { GeometryDocument, GeometryEntity, GeometryTargetRef } from '@tuheng/contracts';
 import {
   angle,
-  availableLineStyles,
   copySelectionEntities,
   deletionSet,
   formatCadScalar,
@@ -12,7 +11,7 @@ import {
   targetCapabilities,
   targetFromKey,
 } from '@tuheng/geometry-core';
-import { styleLabels } from './property-labels';
+import { lineStyleDescription } from '../workspace/controls/LineStyleFields';
 import type { EditorControls } from '../workspace/types';
 
 export function inspectSelection(
@@ -26,10 +25,9 @@ export function inspectSelection(
   const eligible = p.selected.filter(
     (id) => targetCapabilities(doc, targetFromKey(id), p.role, p.readOnly).editable,
   );
-  const styles = availableLineStyles(doc, p.selected, p.role),
-    selectedStyles = new Set(
-      doc.entities.filter((e) => p.selected.includes(e.id)).map((e) => e.lineStyle),
-    );
+  const selectedStyles = new Set(
+    doc.entities.filter((e) => p.selected.includes(e.id)).map(lineStyleDescription),
+  );
   function blocked(check: () => unknown) {
     try {
       check();
@@ -58,10 +56,10 @@ export function inspectSelection(
   const sharedStyle = selectedStyles.size === 1 ? [...selectedStyles][0] : undefined;
   const summary = many
     ? sharedStyle
-      ? styleLabels[sharedStyle]
+      ? sharedStyle
       : '多个值'
     : entitySummary(doc, entity);
-  return { cap, many, eligible, styles, sharedStyle, summary, copyReason, deleteReason };
+  return { cap, many, eligible, summary, copyReason, deleteReason };
 }
 
 export type InspectorSelection = ReturnType<typeof inspectSelection>;

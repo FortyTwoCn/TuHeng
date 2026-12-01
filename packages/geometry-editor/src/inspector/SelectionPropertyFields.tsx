@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { previewTransform, setLineStyle, transact } from '@tuheng/geometry-core';
-import { styleLabels } from './property-labels';
+import { previewTransform, setCadAppearance, transact } from '@tuheng/geometry-core';
+import { LineStyleFields } from '../workspace/controls/LineStyleFields';
 import type { EditorControls } from '../workspace/types';
 import type { InspectorAction, InspectorSelection } from './inspector-selection';
 
@@ -16,8 +16,9 @@ export function SelectionPropertyFields({
   run: InspectorAction;
 }) {
   const [delta, setDelta] = useState(initialOffset);
-  const { eligible, styles, sharedStyle } = selection;
+  const { eligible } = selection;
   const { document: doc } = p;
+  const entities = doc.entities.filter((e) => p.selected.includes(e.id));
   return (
     <>
       <p>图纸位移（mm），共享节点只移动一次</p>
@@ -54,26 +55,18 @@ export function SelectionPropertyFields({
       >
         确认移动
       </button>
-      <label>
-        共同线型
-        <select
-          aria-label="共同线型"
-          value={sharedStyle ?? ''}
-          disabled={!styles.length || p.readOnly}
-          onChange={(event) => {
-            const style = styles.find((option) => option === event.target.value);
-            if (style)
-              run(() => p.selected.reduce((d, id) => setLineStyle(d, id, style, p.role), doc));
-          }}
-        >
-          {!sharedStyle && <option value="">多个值</option>}
-          {styles.map((s) => (
-            <option key={s} value={s}>
-              {styleLabels[s]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {entities.length > 0 && (
+        <div className="geo-fields">
+          <LineStyleFields
+            entities={entities}
+            lineRoles={p.lineRoles}
+            disabled={p.readOnly || eligible.length !== p.selected.length || entities.length !== p.selected.length}
+            change={(patch, lineRole) =>
+              run(() => setCadAppearance(doc, p.selected, patch, p.role, lineRole))
+            }
+          />
+        </div>
+      )}
     </>
   );
 }

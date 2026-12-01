@@ -17,6 +17,7 @@ import {
   mapCadDrawing,
   ellipsePath,
   drawingStyle,
+  defaultLineInk,
   drawingRunLength,
   localToSheet,
   ellipseAt,
@@ -32,6 +33,7 @@ export const EntityShape = memo(function EntityShape({
   selected,
   labels,
   linked,
+  correction,
   handles = selected,
   scale,
   sourceDocument,
@@ -45,6 +47,7 @@ export const EntityShape = memo(function EntityShape({
   selected: boolean;
   labels: boolean;
   linked?: boolean;
+  correction?: boolean;
   handles?: boolean;
   scale: number;
   sourceDocument?: GeometryDocument;
@@ -61,11 +64,8 @@ export const EntityShape = memo(function EntityShape({
   const appearance = runLength !== undefined ? drawingStyle(e, scale, runLength) : baseStyle;
   // DXF 会把缺省墨色记录为 RGB。参考图把这种缺省颜色映射到当前纸面主题。
   const color = e.appearance?.color?.toLowerCase();
-  if (!color || (inspectOnly && color === semanticLineStyles[e.lineStyle].stroke)) {
-    if (e.lineStyle.startsWith('ANSWER')) appearance.stroke = 'var(--cad-ink)';
-    if (e.lineStyle === 'CONSTRUCTION') appearance.stroke = 'var(--cad-axis)';
-    if (e.lineStyle.startsWith('PROBLEM')) appearance.stroke = 'var(--cad-stem)';
-  }
+  if (!color || (inspectOnly && color === semanticLineStyles[e.lineStyle].stroke))
+    appearance.stroke = `var(--cad-${defaultLineInk(e.lineStyle)})`;
   if (animationVisual) Object.assign(appearance, constructionInk(e, animationVisual.visual, scale));
   const style = {
     ...appearance,
@@ -78,6 +78,7 @@ export const EntityShape = memo(function EntityShape({
     style.strokeWidth += 1.2;
   }
   if (linked || (inspectOnly && selected)) style.stroke = 'var(--cad-accent)';
+  if (correction) style.stroke = 'var(--cad-correction)';
   const trace = (shape: ReactElement<SVGProps<SVGElement>>) =>
     animationVisual?.timing && box ? (
       <ProgressiveStroke
@@ -226,6 +227,7 @@ export const EntityShape = memo(function EntityShape({
       data-entity-id={e.id}
       data-selected={selected}
       data-kind={e.kind}
+      data-correction={correction || undefined}
       data-style={e.lineStyle}
       data-construction-role={animationVisual?.visual.role}
       data-stroke-order={animationVisual?.visual.order}

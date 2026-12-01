@@ -9,20 +9,13 @@ export { HATCH_ROW_LIMIT, HATCH_WORK_LIMIT, simpleHatchPolygon } from './hatch-v
 import { GeometryDocument as LegacyGeometryDocument } from './geometry-v1';
 import { EditorType, geometryId as id, geometryScalar as scalar, Vec2 } from './geometry-values';
 import { ConstructionAnimationDocument, checkConstructionAnimationReferences } from './construction-animation';
+import { businessLayerRole, lineStyleRole, StoredLayerRole, LineStyle } from './geometry-line-style';
+export * from './geometry-line-style';
 export { LegacyGeometryDocument };
 export { EditorType, Vec2 } from './geometry-values';
 export const GEOMETRY_DOCUMENT_VERSION = 'tuheng.geometry/3.0.0';
 export const GEOMETRY_DOCUMENT_MAX_BYTES = 2_000_000;
 export const GEOMETRY_DOCUMENT_MAX_ENTITIES = 2000;
-export const LayerRole = z.enum(['PROBLEM_STEM', 'STUDENT_ANSWER', 'CONSTRUCTION']);
-export type LayerRole = z.infer<typeof LayerRole>;
-export const LineStyle = z.enum([
-  'CONSTRUCTION',
-  'ANSWER_VISIBLE',
-  'ANSWER_HIDDEN',
-  'PROBLEM_VISIBLE',
-  'PROBLEM_HIDDEN',
-]);
 const degrees = z.number().finite().min(-360).max(360);
 const signedSweep = degrees.refine((n) => Math.abs(n) > 0.001, '扫角必须非零');
 const paperSize = scalar.positive().max(100);
@@ -443,9 +436,9 @@ export const GeometryDocument = z
       .min(1)
       .max(27),
     layers: z
-      .array(z.object({ id, role: LayerRole }).strict())
+      .array(z.object({ id, role: StoredLayerRole }).strict())
       .min(3)
-      .max(3),
+      .max(4),
     entities: z.array(GeometryEntity).max(GEOMETRY_DOCUMENT_MAX_ENTITIES),
     constraints: z.array(GeometryConstraint).max(1000),
     referenceRelations: z.array(ReferenceRelation).max(1000).optional(),
@@ -496,7 +489,9 @@ export const GeometryDocument = z
       ...doc.projectionGroups,
     ];
     if (new Set(all.map((e) => e.id)).size !== all.length) fail('对象或关系 ID 重复');
-    if (new Set(doc.layers.map((l) => l.role)).size !== 3) fail('图层角色必须唯一');
+    const roles = doc.layers.map((l) => businessLayerRole(l.role) ?? l.role);
+    if (new Set(roles).size !== roles.length || !roles.includes('PROBLEM') || !roles.includes('ANSWER'))
+      fail('图层角色必须唯一并包含题目线与作答线');
     const { orthographic, baseViewCount } = geometryEditorTopology[doc.editorType];
     if (
       doc.referenceRelations &&
@@ -658,7 +653,7 @@ export const GeometryDocument = z
         const r = entities.get(a.referenceEntityId ?? '');
         if (!r || !['line', 'segment'].includes(r.kind) || r.viewId !== a.retainedViewId)
           fail('新轴参考线无效');
-        if (a.owner !== 'STUDENT' && r && layers.get(r.layerId) !== 'PROBLEM_STEM')
+        if (a.owner !== 'STUDENT' && r && businessLayerRole(layers.get(r.layerId)) !== 'PROBLEM')
           fail('教师轴不能依赖学生图形');
       } else if (a.referenceEntityId) fail('普通轴不能声明参考线');
       edges.set(a.id, axisDependencies);
@@ -667,12 +662,13 @@ export const GeometryDocument = z
     let hatchWork = 0;
     for (const e of doc.entities) {
       if (!views.has(e.viewId) || !layers.has(e.layerId)) fail('对象引用不存在的视图或图层');
-      const role = layers.get(e.layerId);
+      const storedRole = layers.get(e.layerId);
+      const role = businessLayerRole(storedRole);
       if (e.scope === 'SHEET' && (e.kind !== 'line' || e.lineStyle !== 'CONSTRUCTION'))
         fail('图纸级对象必须为辅助线');
       if (
-        (role === 'PROBLEM_STEM') !== e.lineStyle.startsWith('PROBLEM_') ||
-        (role === 'CONSTRUCTION') !== (e.lineStyle === 'CONSTRUCTION')
+        role !== lineStyleRole(e.lineStyle) ||
+        (storedRole === 'CONSTRUCTION') !== (e.lineStyle === 'CONSTRUCTION')
       )
         fail('图层与线型不一致');
       const refs =
@@ -687,8 +683,11 @@ export const GeometryDocument = z
         const point = entities.get(ref);
         if (point?.kind !== 'point' || point.viewId !== e.viewId)
           fail('端点或圆心必须引用同视图的点');
-        if (role === 'PROBLEM_STEM' && point?.layerId !== e.layerId)
+        if (role === 'PROBLEM' && point?.layerId !== e.layerId)
           fail('题干不能引用可编辑答案点');
+        if (point && point.layerId !== e.layerId &&
+            (role === 'AI_CORRECTION' || businessLayerRole(layers.get(point.layerId)) === 'AI_CORRECTION'))
+          fail('AI 纠错线需要独立的作图点');
       }
       if (e.kind === 'curve') {
         if (!['tuheng.geometry/2.2.0', 'tuheng.geometry/3.0.0'].includes(doc.schemaVersion))
@@ -717,7 +716,7 @@ export const GeometryDocument = z
           fail('线段长度必须大于零');
       }
       if (e.kind === 'line') {
-        if (e.lineStyle.startsWith('ANSWER')) fail('答案直线必须使用有限线段类型');
+        if (role === 'ANSWER' || role === 'AI_CORRECTION') fail('直线必须使用有限线段类型');
         if (Math.hypot(e.direction.x, e.direction.y) < 1e-8) fail('无限线方向不能为零');
         if (e.referenceEntityId) {
           const ref = entities.get(e.referenceEntityId);
@@ -741,7 +740,8 @@ export const GeometryDocument = z
         }
       }
       if (
-        (isCadEntity(e) || e.appearance || (e.kind === 'curve' && e.parameterRange)) &&
+        (isCadEntity(e) || e.appearance || e.lineStyle === 'AI_CORRECTION' ||
+          (e.kind === 'curve' && e.parameterRange)) &&
         doc.schemaVersion !== 'tuheng.geometry/3.0.0'
       )
         fail('CAD 图元与绘图样式需要 3.0 文档');
@@ -767,7 +767,7 @@ export const GeometryDocument = z
         for (const ref of dependencies) {
           const value = entities.get(ref);
           if (!value || value.viewId !== e.viewId) fail('CAD 引用不存在或跨越视图');
-          if (role === 'PROBLEM_STEM' && value?.layerId !== e.layerId) fail('题干不能引用作答对象');
+          if (role === 'PROBLEM' && value?.layerId !== e.layerId) fail('题干不能引用作答对象');
         }
         refs.push(...dependencies);
       }
@@ -849,7 +849,9 @@ export const GeometryDocument = z
       if (c.mode === 'BINDING') {
         if (c.kind !== 'INTERSECTION') fail('本版持续绑定仅支持显式交点');
         const target = entities.get(c.entityIds[0]);
-        if (target && layers.get(target.layerId) === 'PROBLEM_STEM') fail('不能绑定并驱动题干点');
+        if (target && lineStyleRole(target.lineStyle) === 'PROBLEM') fail('不能绑定并驱动题干点');
+        if (c.entityIds.some((id) => entities.get(id)?.lineStyle === 'AI_CORRECTION'))
+          fail('AI 纠错线不能参与持续绑定');
         edges.set(c.entityIds[0], [...(edges.get(c.entityIds[0]) ?? []), ...c.entityIds.slice(1)]);
       }
     const drivers = new Set(
@@ -898,13 +900,15 @@ export const GeometryDocument = z
       if (relationKeys.has(key)) fail('重复参考关系');
       relationKeys.add(key);
       if (r.mode === 'BINDING') {
+        if (target.lineStyle === 'AI_CORRECTION' || source?.lineStyle === 'AI_CORRECTION')
+          fail('AI 纠错线不能参与持续绑定');
         const driven = target.kind === 'segment' ? target.endPoint : target.id;
         if (drivers.has(driven)) fail('一个对象不能有多个驱动约束');
         drivers.add(driven);
         if (
-          layers.get(target.layerId) === 'PROBLEM_STEM' ||
+          businessLayerRole(layers.get(target.layerId)) === 'PROBLEM' ||
           (target.kind === 'segment' &&
-            layers.get(entities.get(target.endPoint)?.layerId ?? '') === 'PROBLEM_STEM')
+            businessLayerRole(layers.get(entities.get(target.endPoint)?.layerId ?? '')) === 'PROBLEM')
         )
           fail('不能通过绑定驱动题干');
         if (

@@ -1,5 +1,5 @@
 import { planAIInvocation } from './ai-routing';
-import { GradingRequest } from '@tuheng/contracts';
+import { GradingRequest, isSubmissionGeometry } from '@tuheng/contracts';
 import { exportGeometryBundle } from '@tuheng/geometry-core';
 import { validateAnswerGeometry } from './geometry';
 import type { Actor, DataPort, Entities } from './entities';
@@ -55,7 +55,9 @@ export async function scheduleRun(
     strategyVersion: 'geometry-v1',
     promptVersion: bundle
       ? bundle.document.schemaVersion === 'tuheng.geometry/3.0.0'
-        ? 'geometry-review/1.5.0'
+        ? bundle.document.layers.some((layer) => layer.role === 'PROBLEM' || layer.role === 'AI_CORRECTION')
+          ? 'geometry-review/1.6.0'
+          : 'geometry-review/1.5.0'
         : bundle.document.schemaVersion === 'tuheng.geometry/2.2.0'
           ? 'geometry-review/1.4.0'
           : bundle.document.schemaVersion === 'tuheng.geometry/2.1.0'
@@ -195,9 +197,7 @@ export async function submitAnswer(
     const geometryAnswer = validateAnswerGeometry(question?.geometryDocument, input.geometry);
     ensure(
       input.assetIds.length ||
-        geometryAnswer?.entities.some(
-          (e) => geometryAnswer.layers.find((l) => l.id === e.layerId)?.role !== 'PROBLEM_STEM',
-        ),
+        geometryAnswer?.entities.some(isSubmissionGeometry),
       'ANSWER_EVIDENCE_REQUIRED',
     );
     const attempt = await tx.create('submissionAttempt', {

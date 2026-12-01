@@ -79,3 +79,12 @@ export function pointReferences(e: GeometryEntity): string[] {
   if (e.kind === 'circle' || e.kind === 'arc' || e.kind === 'ellipse') return [e.center];
   return [];
 }
+
+export function mapPointReferences(e: GeometryEntity, map: (id: string) => string) {
+  if (e.kind === 'segment') {
+    e.startPoint = map(e.startPoint);
+    e.endPoint = map(e.endPoint);
+  }
+  if (e.kind === 'curve') e.pointIds = e.pointIds.map(map);
+  if (e.kind === 'circle' || e.kind === 'arc' || e.kind === 'ellipse') e.center = map(e.center);
+}

@@ -138,7 +138,7 @@ test('moves through the HUD, types 60 and an angle, and backs up the line chain 
   await expect(editor.locator('[data-command=segment]')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('preset color resets to theme ink and dimensions stack polished tolerances to the right', async ({
+test('CAD line presets keep layer ink and dimensions stack polished tolerances to the right', async ({
   page,
 }) => {
   const editor = await open(page, createDocument('VHW_PROJECTION'));
@@ -146,11 +146,11 @@ test('preset color resets to theme ink and dimensions stack polished tolerances 
   const pattern = editor.getByLabel('绘图线型');
   const color = editor.getByLabel('绘图颜色');
   await pattern.selectOption('CENTER');
-  await expect(color).toHaveValue('#d16666');
+  await expect(color).toHaveValue('#e7f1f4');
   await pattern.selectOption('SOLID');
   await expect(color).toHaveValue('#e7f1f4');
   await color.fill('#f6f6f6');
-  await pattern.selectOption('GUIDE');
+  await pattern.selectOption('PHANTOM');
   await pattern.selectOption('SOLID');
   await expect(color).toHaveValue('#f6f6f6');
   await button(editor, '默认（随主题）').click();

@@ -1,5 +1,5 @@
 /* 取点时确定框架与可引用对象，保留已接受取点的原始位置和吸附信息。 */
-import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
+import { lineStyleRole, type GeometryDocument, type Vec2 } from '@tuheng/contracts';
 import type { CadEvent } from './cad-events';
 import { cadDefinition } from './cad-registry';
 import type { CadSession } from './cad-session-types';
@@ -11,6 +11,7 @@ import { boundaryShape, nearestOnShape } from '../../primitives/parametric-geome
 import { editable } from '../../document/document';
 import { distance } from '../../vectors';
 import { localToSheet, sheetToLocal } from '../../sheet';
+import { checkedLineRole } from '../../drafting-styles';
 
 export function pickCadPosition(
   s: CadSession,
@@ -34,7 +35,7 @@ export function pickCadPosition(
   ) {
     if ((entity?.kind === 'segment' || entity?.kind === 'line') && entity.viewId === frame) {
       if (s.ids.includes(entity.id)) throw Error('请选择另一条直线');
-      if (s.role === 'teacher' && editable(doc, entity, 'student'))
+      if (checkedLineRole(s.role, s.lineRole) === 'PROBLEM' && lineStyleRole(entity.lineStyle) !== 'PROBLEM')
         throw Error('题干标注不能引用答案层');
       return { ...s, viewId: frame, ids: [...s.ids, entity.id] };
     }

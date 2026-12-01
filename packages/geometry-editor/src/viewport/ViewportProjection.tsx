@@ -1,6 +1,6 @@
 import type { GeometryDocument } from '@tuheng/contracts';
 import { AxisTools } from './AxisTools';
-import { ConstructionPanel } from './ConstructionPanel';
+import { LineRelationPanel } from './LineRelationPanel';
 import type { AxisDraft } from '../commands/axis-command';
 import type { EditorControls } from '../workspace/types';
 
@@ -23,7 +23,7 @@ export function ViewportProjection({
   return (
     <>
       {session.construction && (
-        <ConstructionPanel
+        <LineRelationPanel
           construction={session.construction}
           document={doc}
           dispatch={dispatch}

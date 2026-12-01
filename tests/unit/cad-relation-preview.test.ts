@@ -39,9 +39,10 @@ describe('transient line relation references', () => {
     'teacher',
   );
   const source = line.entities.at(-1)!;
+  const sampled = { trackedSourceIds: new Set([source.id]) };
   it('marks true reference positions for parallel, perpendicular and a foot only on the finite reference', () => {
     const a = xy(15, 25);
-    const par = find(snaps(line, a, xy(29, 25.3)), 'PARALLEL');
+    const par = find(snaps(line, a, xy(29, 25.3), sampled), 'PARALLEL');
     expect(par).toMatchObject({
       position: xy(29, 25),
       guide: {
@@ -52,7 +53,7 @@ describe('transient line relation references', () => {
         direction: xy(1, 0),
       },
     });
-    expect(find(snaps(line, a, xy(15.2, 40)), 'PERPENDICULAR')).toMatchObject({
+    expect(find(snaps(line, xy(15, 10), xy(15.2, 40)), 'PERPENDICULAR')).toMatchObject({
       position: xy(15, 40),
       guide: { kind: 'perpendicular', contact: xy(15, 10) },
     });
@@ -71,7 +72,7 @@ describe('transient line relation references', () => {
       a = xy(15, 25);
     for (const scale of [2, 5, 12])
       expect(
-        find(snaps(line, a, xy(29, 25 + 2 / scale), {}, scale), 'PARALLEL').guide?.sourceId,
+        find(snaps(line, a, xy(29, 25 + 1 / scale), sampled, scale), 'PARALLEL').guide?.sourceId,
       ).toBe(source.id);
     for (const off of [
       { objects: false },
@@ -79,7 +80,7 @@ describe('transient line relation references', () => {
       { hiddenLayers: [source.layerId] },
       { direction: false },
     ]) {
-      expect(snaps(line, a, xy(29, 25.3), off).some((c) => c.guide?.kind === 'parallel')).toBe(
+      expect(snaps(line, a, xy(29, 25.3), { ...sampled, ...off }).some((c) => c.guide?.kind === 'parallel')).toBe(
         false,
       );
     }
@@ -143,7 +144,7 @@ describe('transient line relation references', () => {
     expect(crossPick.entityIds).toEqual(
       expect.arrayContaining([source.id, crossed.entities.at(-1)!.id]),
     );
-    const gridPick = snaps(line, xy(10, 25), xy(20, 25.14), { grid: true, gridSpacing: 5 })[0];
+    const gridPick = snaps(line, xy(10, 25), xy(20, 25.14), { ...sampled, grid: true, gridSpacing: 5 })[0];
     expect(gridPick).toMatchObject({
       kind: 'GRID',
       position: xy(20, 25),

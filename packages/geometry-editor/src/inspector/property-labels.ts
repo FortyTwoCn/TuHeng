@@ -1,14 +1,7 @@
-export const styleLabels = {
-  ANSWER_VISIBLE: '答案实线',
-  ANSWER_HIDDEN: '答案虚线',
-  CONSTRUCTION: '辅助线',
-  PROBLEM_VISIBLE: '题干实线',
-  PROBLEM_HIDDEN: '题干虚线',
-};
 export const entityNames = {
   point: '点',
   segment: '线段',
-  line: '无限辅助线',
+  line: '旧辅助线',
   circle: '圆',
   arc: '圆弧',
   polyline: '笔迹',

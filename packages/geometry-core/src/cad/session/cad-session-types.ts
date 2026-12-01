@@ -1,4 +1,4 @@
-import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
+import type { GeometryDocument, GeometryEntity, LayerRole, Vec2 } from '@tuheng/contracts';
 import type { SnapCandidate } from '../../snapping/snap-types';
 import type { CadCommandId } from './cad-registry';
 
@@ -30,4 +30,5 @@ export interface CadSession {
   phase: 'setup' | 'selection' | 'points' | 'confirm';
   parameters: Record<string, string>;
   appearance?: GeometryEntity['appearance'];
+  lineRole?: LayerRole;
 }

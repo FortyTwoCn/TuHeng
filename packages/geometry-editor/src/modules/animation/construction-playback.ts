@@ -11,7 +11,12 @@ import type {
   GeometryDocument,
   GeometryEntity,
 } from '@tuheng/contracts';
-import { evaluateConstructionAnimationState, type ConstructionVisual } from '@tuheng/geometry-core';
+import {
+  drawingStyle,
+  evaluateConstructionAnimationState,
+  linePattern,
+  type ConstructionVisual,
+} from '@tuheng/geometry-core';
 
 export const constructionSpeeds = { slow: 0.65, normal: 1, fast: 1.8 } as const;
 export type ConstructionSpeed = keyof typeof constructionSpeeds;
@@ -59,14 +64,18 @@ export function constructionInk(
   visual: ConstructionVisual,
   pixelsPerMm: number,
 ) {
-  const hidden = entity.lineStyle.endsWith('_HIDDEN');
+  const hidden = linePattern(entity) === 'DASHED';
   const annotation = ['dimension', 'hatch', 'text', 'engineeringAnnotation', 'symbol'].includes(
     entity.kind,
   );
   const thin = hidden || visual.isCenterline || visual.isGuide || annotation;
-  const weight = thin ? 0.25 : 0.5;
+  const weight = entity.appearance?.widthMm ?? (thin ? 0.25 : 0.5);
   const strokeWidth = Math.max(thin ? 1 : 2.2, Math.min(pixelsPerMm * weight, thin ? 2 : 4));
-  const strokeDasharray = visual.isCenterline ? '12 3 2 3' : hidden ? '7 4' : undefined;
+  const strokeDasharray = visual.isCenterline
+    ? '12 3 2 3'
+    : drawingStyle(entity, pixelsPerMm).strokeDasharray;
+  if (entity.lineStyle === 'AI_CORRECTION' && visual.role !== 'ERASING')
+    return { stroke: entity.appearance?.color ?? 'var(--cad-correction)', strokeWidth, strokeDasharray };
   switch (visual.role) {
     case 'ACTIVE_CONSTRUCT':
       return { stroke: 'var(--geo-animation-blue)', strokeWidth: 1.8, strokeDasharray };

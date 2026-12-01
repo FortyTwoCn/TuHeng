@@ -197,15 +197,13 @@ test('four editors load, draw, undo, export, and keep mobile views and raw pen s
     await expect(page.locator('.geo-active [data-kind=segment]')).toHaveCount(1);
     await selectSegment(page, 'ANSWER_VISIBLE');
     await properties(page);
-    const style = page.getByRole('combobox', { name: '线型', exact: true });
+    const style = page.getByRole('combobox', { name: '通用线型', exact: true });
     await expect(style.locator('option[value=CONSTRUCTION]')).toHaveCount(0);
-    await style.selectOption('ANSWER_HIDDEN');
-    await choose(page, '确认属性');
+    await style.selectOption('DASHED');
     await expect(
       page.locator('.geo-active [data-kind=segment][data-style=ANSWER_HIDDEN]'),
     ).toHaveCount(1);
-    await page.getByRole('combobox', { name: '线型', exact: true }).selectOption('ANSWER_VISIBLE');
-    await choose(page, '确认属性');
+    await style.selectOption('SOLID');
     await expect(page.locator('.geo-active [data-kind=segment]')).toHaveCount(1);
     await draw(page, '圆', 220, 80);
     await page.locator('.geo-active svg').click({ position: { x: 250, y: 80 } });
@@ -343,7 +341,6 @@ test('teacher geometry question is versioned and student submits a pure vector s
   await choose(student, '关闭参考图纸');
   await draw(student, '虚线', 180, 140);
   await expect(student.locator('[data-kind=segment][data-style=ANSWER_HIDDEN]')).toHaveCount(1);
-  await draw(student, '辅助线', 120, 100);
   await choose(student, '新增投影面');
   const sheet = student.locator('.geo-active svg');
   const axisCanvas = (await sheet.boundingBox())!;
@@ -355,6 +352,7 @@ test('teacher geometry question is versioned and student submits a pure vector s
   await expect(student.locator('[data-axis-id]')).toHaveCount(1);
   await selectSegment(student, 'PROBLEM_VISIBLE');
   await choose(student, '平行线');
+  await student.getByLabel('绘图线型', { exact: true }).selectOption('SOLID');
   await sheet.click({ position: { x: 300, y: 180 } });
   await choose(student, '确认创建');
   await expect(task.getByText('有未保存修改', { exact: true })).toBeVisible();
@@ -405,6 +403,22 @@ test('teacher geometry question is versioned and student submits a pure vector s
   });
   expect(denied.status()).toBe(403);
   expect((await denied.json()).error).toBe('GEOMETRY_STEM_CHANGED');
+  const correctionForgery = structuredClone(draftRequest);
+  const correctionLayer = correctionForgery.geometry.layers.find(
+    (layer: { role: string }) => layer.role === 'AI_CORRECTION',
+  );
+  correctionForgery.geometry.entities.push({
+    ...stemPoint,
+    id: 'forged-correction',
+    layerId: correctionLayer.id,
+    lineStyle: 'AI_CORRECTION',
+  });
+  const deniedCorrection = await student.request.post('/api/actions/draft', {
+    headers: { Origin: new URL(student.url()).origin },
+    data: correctionForgery,
+  });
+  expect(deniedCorrection.status()).toBe(403);
+  expect((await deniedCorrection.json()).error).toBe('GEOMETRY_STEM_CHANGED');
   const axisForgery = structuredClone(draftRequest);
   axisForgery.geometry.views[0].transform.origin.x += 2;
   const deniedAxis = await student.request.post('/api/actions/draft', {

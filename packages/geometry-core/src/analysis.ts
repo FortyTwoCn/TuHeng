@@ -4,6 +4,7 @@ import { evaluateDependencies } from './dependencies';
 import {
   GEOMETRY_EVIDENCE_NARRATIVE_LIMIT,
   GeometryDocument,
+  lineStyleRole,
   type GeometryEntity,
   type GeometryRelation,
 } from '@tuheng/contracts';
@@ -22,16 +23,19 @@ import { foot, intersect, lineGeometry } from './primitives/line-geometry';
 import { editorRegistry } from './projections';
 import { serializeGeometryDocument } from './document/document-json';
 import { dimensionValue } from './cad/cad-dimension-drawing';
+import { linePattern } from './drafting-styles';
 export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation[] {
   const relations: GeometryRelation[] = [];
   const tolerance = doc.settings.tolerance;
+  const correctionIds = new Set(doc.entities.filter((e) => e.lineStyle === 'AI_CORRECTION').map((e) => e.id));
+  const evidence = doc.entities.filter((e) => !correctionIds.has(e.id));
   const record = (
     kind: GeometryRelation['kind'],
     entityIds: string[],
     deviation: number | null,
     description: string,
   ) => {
-    if (relations.length < 3000)
+    if (relations.length < 3000 && !entityIds.some((id) => correctionIds.has(id)))
       relations.push({
         id:
           doc.schemaVersion === 'tuheng.geometry/3.0.0'
@@ -45,10 +49,10 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
         description,
       });
   };
-  const lines = doc.entities.filter((e) => e.kind === 'segment' || e.kind === 'line');
+  const lines = evidence.filter((e) => e.kind === 'segment' || e.kind === 'line');
   const geometries = lines.map((e) => lineGeometry(doc, e));
   const byView = new Map<string, GeometryEntity[]>();
-  for (const entity of doc.entities) {
+  for (const entity of evidence) {
     let members = byView.get(entity.viewId);
     if (!members) {
       members = [];
@@ -57,7 +61,7 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
     members.push(entity);
   }
   const centers = new Map(
-    doc.entities.filter((e) => e.kind === 'circle').map((e) => [e.id, point(doc, e.center)]),
+    evidence.filter((e) => e.kind === 'circle').map((e) => [e.id, point(doc, e.center)]),
   );
   for (let i = 0; i < lines.length; i++) {
     const first = lines[i],
@@ -199,7 +203,9 @@ export function exportGeometryNarrative(
       `换面轴 ${a.name}（${a.id}），保留 ${a.retainedViewId}，替换 ${a.replacedViewId}，新面 ${a.newViewId}，轴锚点 ${JSON.stringify(a.anchor)}，切向 ${JSON.stringify(a.tangent)}，正法向 ${JSON.stringify(a.positiveNormal)}；参考方向当前校验 ${a.referenceStatus ?? 'UNVERIFIED'}；创建轴不代表已完成投影。`,
     );
   for (const e of doc.entities) {
-    const prefix = `${e.id}（${doc.views.find((v) => v.id === e.viewId)?.name}，${e.lineStyle}）`;
+    const role = lineStyleRole(e.lineStyle) ?? 'CONSTRUCTION';
+    const width = e.appearance?.widthMm;
+    const prefix = `${e.id}（${doc.views.find((v) => v.id === e.viewId)?.name}，${role}，${e.lineStyle}，${linePattern(e)}${width === undefined ? '' : `，描线宽 ${width} mm`}）`;
     if (e.kind === 'point')
       lines.push(
         `${prefix} 点 ${e.name}，局部坐标 (${e.position.x}, ${e.position.y})，图纸坐标 ${JSON.stringify(localToSheet(doc, e.viewId, e.position))}，空间坐标${e.spatial ? JSON.stringify(e.spatial) : '未知'}。`,

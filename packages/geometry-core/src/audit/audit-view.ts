@@ -84,7 +84,7 @@ export function inspectView(
     const pattern = entity.appearance?.pattern;
     if (
       (entity.lineStyle.endsWith('_HIDDEN') && pattern && pattern !== 'DASHED') ||
-      (semanticRole === 'VISIBLE' && pattern === 'DASHED')
+      (entity.lineStyle.endsWith('_VISIBLE') && pattern === 'DASHED')
     )
       invalidPatterns.push(entity.id);
     if (semanticRole === 'GUIDE') continue;

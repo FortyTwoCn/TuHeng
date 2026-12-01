@@ -9,8 +9,7 @@ import {
   targetFromKey,
   type Bounds,
 } from '@tuheng/geometry-core';
-import { styleNewGeometry } from '../workspace/controls/CadPreferences';
-import { penStrokeStyle, settlePen } from '../commands/drawing-session';
+import { settlePen } from '../commands/drawing-session';
 import { hitTargets, type Hit, type SessionInteraction } from './interaction-controller';
 import { dragMeasurement } from './measured-drag';
 import { constructionClick, constructionGuide } from '../commands/projection-command';
@@ -188,12 +187,12 @@ export function finishDraftingGesture(
       g.scale,
       g.snapPixels,
       !!g.pausedSnap,
-      penStrokeStyle(g.appearance),
+      { appearance: g.appearance, lineRole: g.lineRole },
     );
-    const applied = accept(result.next, result.raw, g.appearance);
+    const applied = accept(result.next, result.raw);
     if (result.rawStroke && applied)
       setLastPen({
-        raw: styleNewGeometry(doc, result.rawStroke, g.appearance),
+        raw: result.rawStroke,
         next: applied,
       });
     report(result.message);

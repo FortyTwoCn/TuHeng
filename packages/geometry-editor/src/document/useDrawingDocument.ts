@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { GeometryDocument, type EditorType } from '@tuheng/contracts';
+import { businessLayerRole, GeometryDocument, type EditorType } from '@tuheng/contracts';
 import {
   combineAnswer,
   createDocument,
@@ -88,7 +88,7 @@ export function useDrawingDocument({
 
     // 教学宿主传入冻结题干。独立图纸也允许已有题干，需保护原对象及其关系。
     const lockedLayers = new Set(
-      doc.layers.filter((layer) => layer.role === 'PROBLEM_STEM').map((layer) => layer.id),
+      doc.layers.filter((layer) => businessLayerRole(layer.role) === 'PROBLEM').map((layer) => layer.id),
     );
     const stem = doc.entities.filter((entity) => lockedLayers.has(entity.layerId));
     if (!problemDocument && !stem.length) return valid;

@@ -24,7 +24,7 @@ export function constructionGuide(
   if (draft.phase !== 'position' || !draft.reference) return;
   const from = sheetToLocal(doc, viewId, sheetPosition);
   const direction = referenceDirection(doc, viewId, draft.reference, draft.spec.directionMode);
-  const length = draft.spec.geometryExtent === 'segment' ? draft.spec.length : 100;
+  const { length } = draft.spec;
   return [sheetPosition, localToSheet(doc, viewId, add(from, scale(direction, length)))];
 }
 
@@ -75,8 +75,9 @@ export function constructionClick(
         c.reference!,
         at,
         e?.kind === 'point' ? e.id : undefined,
-        c.spec,
+        { ...c.spec, geometryExtent: 'segment', semanticStyle: 'visible' },
         role,
+        { lineRole: props.lineRole, appearance: props.appearance },
       ),
     });
     props.dispatch({ type: 'patch', patch: { construction: { ...c, phase: 'confirm' } } });

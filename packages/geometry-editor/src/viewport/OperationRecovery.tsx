@@ -1,15 +1,13 @@
 import type { GeometryDocument } from '@tuheng/contracts';
 import { useMemo } from 'react';
-import { formatGeometryError, sheetToLocal } from '@tuheng/geometry-core';
-import { styleNewGeometry, type Appearance } from '../workspace/controls/CadPreferences';
-import { penStrokeStyle, rawStrokeDocument, type StrokeSample } from '../commands/drawing-session';
+import { formatGeometryError, sheetToLocal, type DrawingStyleOptions } from '@tuheng/geometry-core';
+import { rawStrokeDocument, type StrokeSample } from '../commands/drawing-session';
 export interface ReversibleStep {
   raw: GeometryDocument;
   next: GeometryDocument;
 }
 
-export interface InterruptedStroke {
-  appearance: Appearance;
+export interface InterruptedStroke extends DrawingStyleOptions {
   scale: number;
   base: GeometryDocument;
   samples: StrokeSample[];
@@ -96,10 +94,10 @@ export function OperationRecovery({
                 pressure: p.pressure,
               }));
               const raw = rawStrokeDocument(doc, interrupted.viewId, samples, role, undefined, {
-                style: penStrokeStyle(interrupted.appearance),
+                drawing: { appearance: interrupted.appearance, lineRole: interrupted.lineRole },
                 cssPixelsPerMm: interrupted.scale,
               });
-              commit(styleNewGeometry(doc, raw, interrupted.appearance));
+              commit(raw);
               setInterrupted(null);
             } catch (e) {
               report(formatGeometryError(e, '无法恢复原始笔迹'));

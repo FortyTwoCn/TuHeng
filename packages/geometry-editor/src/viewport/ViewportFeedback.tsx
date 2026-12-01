@@ -1,36 +1,68 @@
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { resolveReference, targetFromKey, type SnapCandidate } from '@tuheng/geometry-core';
 import { entityNames } from '../inspector/property-labels';
-import { patternNames } from '../workspace/controls/CadPreferences';
+import { lineStyleDescription } from '../workspace/controls/LineStyleFields';
 import type { Hit } from './interaction-controller';
 
-const snapNames: Partial<Record<SnapCandidate['kind'], string>> = {
+const snapNames: Record<SnapCandidate['kind'], string> = {
   COINCIDENT: '端点',
+  ENDPOINT: '端点',
+  ORIGIN: '原点',
   MIDPOINT: '中点',
+  CENTER: '圆心',
   INTERSECTION: '交点',
+  FOOT: '垂足',
+  PERPENDICULAR: '垂直',
+  TANGENT: '切点',
+  QUADRANT: '象限点',
+  NEAREST: '就近点',
+  TRACKING: '追踪',
+  PARALLEL: '平行',
   POINT_ON_LINE: '线上点',
+  POINT_ON_REFERENCE: '参考线上点',
   AXIS_DIRECTION: '沿轴方向',
+  AXIS: '轴',
   GRID: '网格',
   PROJECTION_ALIGNMENT: '投影对齐',
 };
 
 export function SnapFeedback({
   candidate,
+  cursor,
+  size,
   paused,
   toggle,
 }: {
   candidate?: SnapCandidate | null;
+  cursor?: Vec2;
+  size: { width: number; height: number };
   paused: boolean;
   toggle: () => void;
 }) {
   return (
-    <div className="geo-snap-feedback" data-snap-feedback={candidate ? 'true' : undefined}>
-      {candidate && <>吸附：{candidate.label ?? snapNames[candidate.kind] ?? candidate.kind}</>}
-      <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={toggle}>
-        {paused ? '恢复当前吸附' : '暂停当前吸附'}
-      </button>
-      <span>按 Alt 暂停</span>
-    </div>
+    <>
+      {candidate && cursor && (
+        <output
+          className="geo-snap-cursor"
+          data-snap-feedback="true"
+          aria-live="off"
+          style={{
+            ...(cursor.x + 180 <= size.width
+              ? { left: cursor.x + 10 }
+              : { right: Math.max(6, size.width - cursor.x + 10) }),
+            top: Math.max(6, Math.min(size.height - 26, cursor.y + 12)),
+          }}
+        >
+          吸附：{candidate.label ?? snapNames[candidate.kind]}
+        </output>
+      )}
+      <div className="geo-snap-feedback">
+        <button type="button" onPointerDown={(e) => e.preventDefault()} onClick={toggle}>
+          {paused ? '恢复当前吸附' : '暂停当前吸附'}
+        </button>
+        <span>按 Alt 暂停</span>
+      </div>
+    </>
   );
 }
 
@@ -77,18 +109,10 @@ export function OverlappingTargets({
 }
 
 export function EntityStyleHint({ entity }: { entity: GeometryEntity }) {
-  const pattern = entity.appearance?.pattern;
-  const label = pattern
-    ? patternNames[pattern]
-    : entity.lineStyle === 'CONSTRUCTION'
-      ? '辅助线'
-      : entity.lineStyle.endsWith('HIDDEN')
-        ? '虚线'
-        : '实线';
   return (
     <output className="cad-hover-style">
-      {entityNames[entity.kind]} · {label} · {entity.appearance?.widthMm ?? 0.42} mm ·{' '}
-      {entity.appearance?.color ?? '图层默认颜色'}
+      {entityNames[entity.kind]} · {lineStyleDescription(entity)} ·{' '}
+      {entity.appearance?.widthMm ?? 0.42} mm · {entity.appearance?.color ?? '图层默认颜色'}
     </output>
   );
 }

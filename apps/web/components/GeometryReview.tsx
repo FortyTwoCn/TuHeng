@@ -19,7 +19,7 @@ export function GeometryReview({
         readOnly
         documentName="作答快照"
         role="teacher"
-        highlightedEntityIds={highlighted}
+        correctionEntityIds={highlighted}
       />
       {annotations.map((annotation, i) => (
         <button

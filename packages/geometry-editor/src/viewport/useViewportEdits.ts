@@ -10,7 +10,6 @@ import {
   type SnapCandidate,
   type TrackingBase,
 } from '@tuheng/geometry-core';
-import { styleNewGeometry } from '../workspace/controls/CadPreferences';
 import { draftingSnapControls } from './drafting-snap-controls';
 import type { LineFields } from './DynamicLineInput';
 import type { SessionInteraction } from './interaction-controller';
@@ -109,15 +108,13 @@ export function useViewportEdits(
     g.snapSource = result?.pointId;
     setState('draggingEndpoint');
   }
-  function accept(next: GeometryDocument, raw?: GeometryDocument, appearance = props.appearance) {
+  function accept(next: GeometryDocument, raw?: GeometryDocument) {
     const alternative = raw && JSON.stringify(raw) !== JSON.stringify(next) ? raw : undefined;
-    const applied = props.commit(styleNewGeometry(doc, next, appearance));
+    const applied = props.commit(next);
     if (!applied) return;
     props.consumeSnap();
     resetPreview();
-    setLastSnap(
-      alternative ? { raw: styleNewGeometry(doc, alternative, appearance), next: applied } : null,
-    );
+    setLastSnap(alternative ? { raw: alternative, next: applied } : null);
     const created = applied.entities.filter((e) => !doc.entities.some((p) => p.id === e.id));
     if (created.length && tool !== 'pen') props.select([created.at(-1)!.id]);
     return applied;

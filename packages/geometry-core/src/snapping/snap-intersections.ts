@@ -13,17 +13,24 @@ import {
   type IndexEntry,
 } from './snap-index';
 import { objectSnapEnabled, type SnapCandidate, type SnapOptions } from './snap-types';
-import { coincides, withinSnapRay } from './snap-tolerances';
+import { coincides, snapRadius, SNAP_RETENTION_RADIUS, withinSnapRay } from './snap-tolerances';
+
+const extensionAngleFloor = Math.sin((4 * Math.PI) / 180);
+const extensionCapturePx = 8;
+const extensionReachPx = 300;
+const extensionReachMm = 96;
 
 /** A nearby hit on a carrier must also be within the snap radius of each carrier separately. */
 export function extensionIntersections(
   doc: GeometryDocument,
   viewId: string,
   pointer: Vec2,
-  radius: number,
+  pixelsPerMm: number,
   options: SnapOptions,
 ): SnapCandidate[] {
   if (!objectSnapEnabled(options, 'intersection')) return [];
+  const radius = Math.min(snapRadius(pixelsPerMm, options), extensionCapturePx / pixelsPerMm);
+  const reach = Math.min(extensionReachMm, extensionReachPx / pixelsPerMm);
   const entries = snapIndex(doc, viewId).entries;
   const transfer = miterNearPointer(entries, pointer, radius, options);
   const foreign = transfer ? transferBoundaryEntries(doc, viewId, options) : [];
@@ -35,6 +42,7 @@ export function extensionIntersections(
     if (
       !length(direction) ||
       Math.abs(cross(delta, direction)) > radius ||
+      (line.finite && distance(pointer, foot(pointer, line)) > reach + radius) ||
       (entry.ray && dot(delta, direction) < -radius)
     )
       return [];
@@ -52,7 +60,10 @@ export function extensionIntersections(
     for (const b of aligned.slice(i + 1, limit)) {
       if ((a.transferOnly && b.entry !== transfer) || (b.transferOnly && a.entry !== transfer))
         continue;
-      if ((!a.line.finite && !b.line.finite) || Math.abs(cross(a.direction, b.direction)) <= 1e-6)
+      if (
+        (!a.line.finite && !b.line.finite) ||
+        Math.abs(cross(a.direction, b.direction)) < extensionAngleFloor
+      )
         continue;
       const [hit] = shapeIntersections(
         { kind: 'line', line: { ...a.line, finite: false } },
@@ -72,7 +83,8 @@ export function extensionIntersections(
         const point = t < 0 ? source.line.a : add(source.line.a, source.line.d);
         return [{ point, direction: unit(sub(hit.position, point)) }];
       });
-      if (!tracks.length) continue;
+      if (!tracks.length || tracks.some(({ point }) => distance(point, hit.position) > reach))
+        continue;
       const sources = [a.entry, b.entry];
       const axis = sources.find((entry) => !entry.entity);
       result.push({
@@ -102,9 +114,9 @@ export function geometricIntersections(
   options: SnapOptions,
 ): SnapCandidate[] {
   if (!objectSnapEnabled(options, 'intersection')) return [];
-  const near = nearbyEntries(doc, viewId, p, radius * 1.5, options).filter(
-    (e) =>
-      e.shape.kind === 'line' || distance(nearestOnShape(e.shape, p).position, p) <= radius * 1.5,
+  const reach = radius * SNAP_RETENTION_RADIUS;
+  const near = nearbyEntries(doc, viewId, p, reach, options).filter(
+    (e) => e.shape.kind === 'line' || distance(nearestOnShape(e.shape, p).position, p) <= reach,
   );
   const result: SnapCandidate[] = [];
   for (let i = 0; i < near.length; i++)
@@ -128,7 +140,7 @@ export function geometricIntersections(
           refs.map(referenceKey).join(',') +
           (straight ? '' : ':' + h.position.x.toFixed(7) + ',' + h.position.y.toFixed(7));
         const d = distance(p, h.position);
-        if (d > radius * (options.previous?.id === id ? 1.5 : 1)) continue;
+        if (d > radius * (options.previous?.id === id ? SNAP_RETENTION_RADIUS : 1)) continue;
         result.push({
           id,
           label: '交点 · ' + a.name + ' / ' + b.name,

@@ -17,6 +17,7 @@ type FileOptions = {
   chrome: ReturnType<typeof useEditorChrome>;
   role: 'teacher' | 'student';
   standaloneDrawing: boolean;
+  questionAuthoring: boolean;
   readOnly: boolean;
   activeView: string;
   report: (message: string) => void;
@@ -103,7 +104,7 @@ export function useEditorFiles(options: FileOptions) {
         <DxfImportDialog
           dialogRef={dxf}
           doc={doc}
-          role={options.standaloneDrawing ? 'drawing' : role}
+          role={options.standaloneDrawing ? 'standalone' : options.questionAuthoring ? 'problem' : role}
           apply={applyDxf}
         />
       )}

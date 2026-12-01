@@ -1,5 +1,6 @@
 /* 将已解释的 DXF 图元归一为毫米并应用到目标图层，同一文档契约验证合并及替换。 */
 import {
+  businessLayerRole,
   createId,
   type GeometryDocument,
   type GeometryEntity,
@@ -48,7 +49,7 @@ export function materializeDxf(
     layout?.origin ??
     (centerDrawing ? boundsCenter(batches.flatMap((batch) => batch.shapes)) : { x: 0, y: 0 });
   const sheet = (p: Vec2) => scale(sub(p, center), unitScale);
-  const layers = new Map(doc.layers.map((layer) => [layer.role, layer.id]));
+  const layers = new Map(doc.layers.map((layer) => [businessLayerRole(layer.role), layer.id]));
   const availableFrames = new Map(
     doc.views.map((view) => [doc.editorType + '/' + view.id, view.id]),
   );
@@ -74,15 +75,6 @@ export function materializeDxf(
     const mirror = cross(xAxis, yAxis) < 0 ? -1 : 1;
     const { layerRole, ...style } = batch.style;
     const base = { viewId, layerId: layers.get(layerRole)!, ...style };
-    // 图衡的辅助直线是无限线。DXF LINE 有两个有限端点，保留线段和外观。
-    const segmentBase: typeof base =
-      layerRole === 'CONSTRUCTION'
-        ? {
-            ...base,
-            layerId: layers.get('STUDENT_ANSWER')!,
-            lineStyle: style.appearance?.pattern === 'DASHED' ? 'ANSWER_HIDDEN' : 'ANSWER_VISIBLE',
-          }
-        : base;
     const localAngle = (degrees: number, readingSign = 1) =>
       angle(sheetDeltaToLocal(doc, viewId, scale(angleVector(degrees), readingSign)));
     const at = (p: Vec2) => {
@@ -96,14 +88,9 @@ export function materializeDxf(
         throw Error('DXF 对象超出图衡的局部坐标范围 ±10000 mm，可尝试居中导入');
       return local;
     };
-    const pointId = (
-      position: Vec2,
-      explicit?: PointFields,
-      used?: ReadonlySet<string>,
-      target = base,
-    ) => {
+    const pointId = (position: Vec2, explicit?: PointFields, used?: ReadonlySet<string>) => {
       const key =
-        target.layerId +
+        base.layerId +
         '/' +
         viewId +
         '/' +
@@ -115,7 +102,7 @@ export function materializeDxf(
         !explicit && bucket.find((p) => !used?.has(p.id) && distance(position, p.position) <= 1e-8);
       if (node) return node.id;
       const created = append({
-        ...target,
+        ...base,
         id: createId(),
         kind: 'point',
         position,
@@ -132,16 +119,14 @@ export function materializeDxf(
       if (!(size > 0 && size <= 10_000)) throw Error('DXF 曲线半径超出图衡的毫米范围');
       return size;
     };
-    let finiteOnAnswerLayer = false;
     const segment = (start: Vec2, end: Vec2) => {
       if (distance(start, end) < 1e-8) return;
-      finiteOnAnswerLayer ||= segmentBase !== base;
-      const startPoint = pointId(start, undefined, undefined, segmentBase);
-      let endPoint = pointId(end, undefined, undefined, segmentBase);
+      const startPoint = pointId(start);
+      let endPoint = pointId(end);
       if (startPoint === endPoint)
-        endPoint = pointId(end, undefined, new Set([startPoint]), segmentBase);
+        endPoint = pointId(end, undefined, new Set([startPoint]));
       append({
-        ...segmentBase,
+        ...base,
         id: createId(),
         kind: 'segment',
         startPoint,
@@ -240,7 +225,6 @@ export function materializeDxf(
       }
     }
     if (added.length > before) imported.add(batch);
-    if (finiteOnAnswerLayer) report(batch.type, '有限辅助线已作为线段放入答案图层');
   }
   return { added, imported };
 }

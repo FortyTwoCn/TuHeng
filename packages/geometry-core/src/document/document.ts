@@ -1,19 +1,15 @@
 /* 文档事务验证冻结题干、引用和衍生状态。任何正式变更先在副本上校验。 */
 import {
+  businessLayerRole,
   GEOMETRY_DOCUMENT_VERSION,
   GeometryDocument,
-  type GeometryEntity,
 } from '@tuheng/contracts';
 import { upgradeGeometryDocument } from '../sheet';
 import { evaluateDependencies } from '../dependencies';
 import { retainConstructionAnimationReferences } from '../animation/construction-animation';
+import { isGeometryEditable as editable } from '../drafting-styles';
 
-export function editable(doc: GeometryDocument, e: GeometryEntity, role: 'teacher' | 'student') {
-  return (
-    !(e.kind === 'plane' && e.legacyReadOnly) &&
-    (role === 'teacher' || doc.layers.find((l) => l.id === e.layerId)?.role !== 'PROBLEM_STEM')
-  );
-}
+export { isGeometryEditable as editable } from '../drafting-styles';
 export function combineAnswer(stem: GeometryDocument, input: unknown): GeometryDocument {
   stem = GeometryDocument.parse(stem);
   const answer = GeometryDocument.parse(input);
@@ -73,7 +69,12 @@ export function combineAnswer(stem: GeometryDocument, input: unknown): GeometryD
     )
   )
     throw new Error('GEOMETRY_STEM_CHANGED');
-  if (answer.entities.some((e) => !ids.has(e.id) && !editable(answer, e, 'student')))
+  const studentLayers = new Set(
+    answer.layers
+      .filter((l) => businessLayerRole(l.role) === 'ANSWER' || l.role === 'CONSTRUCTION')
+      .map((l) => l.id),
+  );
+  if (answer.entities.some((e) => !ids.has(e.id) && !studentLayers.has(e.layerId)))
     throw new Error('GEOMETRY_STEM_CHANGED');
   for (const key of ['constraints', 'projectionGroups'] as const)
     for (const relation of stem[key]) {
@@ -106,6 +107,14 @@ export function transact(
       if (JSON.stringify(next.entities.find((e) => e.id === entity.id)) !== JSON.stringify(entity))
         throw new Error('题干对象只读');
     }
+    const frozenLayers = new Set(
+      next.layers
+        .filter((l) => ['PROBLEM', 'AI_CORRECTION'].includes(businessLayerRole(l.role) ?? ''))
+        .map((l) => l.id),
+    );
+    const frozenIds = new Set(doc.entities.filter((e) => !editable(doc, e, role)).map((e) => e.id));
+    if (next.entities.some((e) => frozenLayers.has(e.layerId) && !frozenIds.has(e.id)))
+      throw Error('学生只能编辑作答线');
   }
   return next;
 }

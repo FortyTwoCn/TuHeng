@@ -1,6 +1,7 @@
 import { createId } from '@tuheng/contracts';
-import type { GeometryDocument, GeometryEntity, Vec3 } from '@tuheng/contracts';
+import type { GeometryDocument, Vec3 } from '@tuheng/contracts';
 import { transact } from './document/document';
+import { newDrawingStyle } from './drafting-styles';
 export function relatedPlane(
   doc: GeometryDocument,
   referenceId: string,
@@ -25,14 +26,10 @@ export function relatedPlane(
     normal = { x: cross.x / size, y: cross.y / size, z: cross.z / size };
     orientation = n;
   }
-  const entity: GeometryEntity = {
+  const entity = {
     id: createId(),
-    kind: 'plane',
+    kind: 'plane' as const,
     viewId: reference.viewId,
-    layerId: doc.layers.find(
-      (l) => l.role === (role === 'teacher' ? 'PROBLEM_STEM' : 'CONSTRUCTION'),
-    )!.id,
-    lineStyle: role === 'teacher' ? 'PROBLEM_VISIBLE' : 'CONSTRUCTION',
     origin: {
       x: reference.origin.x + n.x * offset,
       y: reference.origin.y + n.y * offset,
@@ -43,5 +40,5 @@ export function relatedPlane(
     referencePlaneId: reference.id,
     relation,
   };
-  return transact(doc, (d) => d.entities.push(entity), role);
+  return transact(doc, (d) => d.entities.push({ ...newDrawingStyle(d, role), ...entity }), role);
 }

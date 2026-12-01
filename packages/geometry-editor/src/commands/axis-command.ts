@@ -157,7 +157,7 @@ export function axisClick(
     setDraft({ spec: placed, phase: 'side', preview: placed });
     return;
   }
-  props.commit(addProjectionAxis(doc, placed, props.role));
+  props.commit(addProjectionAxis(doc, placed, props.axisAuthorRole));
   setDraft(null);
   props.dispatch({ type: 'patch', patch: { panel: null } });
   props.report(placed.name + ' / ' + placed.viewName + ' 已创建');

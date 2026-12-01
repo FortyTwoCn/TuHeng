@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Vec2 } from '@tuheng/contracts';
-import { drawingStyle, type AxisConstruction, type Bounds } from '@tuheng/geometry-core';
+import { defaultLineInk, drawingStyle, lineStyleForRole, type AxisConstruction, type Bounds } from '@tuheng/geometry-core';
 import type { EditorControls } from '../workspace/types';
 import { DrawingAuditMarkers } from '../modules/audit/DrawingAuditModule';
 import { ViewportEntities } from './ViewportEntities';
@@ -15,9 +15,10 @@ export type ViewportDrawingControls = Pick<
   | 'labels'
   | 'selected'
   | 'highlighted'
+  | 'correctionEntityIds'
   | 'hiddenLayers'
 > &
-  Partial<Pick<EditorControls, 'playback' | 'auditCheck' | 'tool' | 'appearance' | 'ruler'>> & {
+  Partial<Pick<EditorControls, 'playback' | 'auditCheck' | 'tool' | 'appearance' | 'lineRole' | 'ruler'>> & {
     inspectOnly?: boolean;
   };
 
@@ -29,7 +30,6 @@ export function ViewportDrawing({
   scale,
   preview = noPoints,
   steps = noPoints,
-  candidate,
   axisDraft,
 }: {
   controls: ViewportDrawingControls;
@@ -37,34 +37,23 @@ export function ViewportDrawing({
   scale: number;
   preview?: Vec2[];
   steps?: Vec2[];
-  candidate?: Vec2 | null;
   axisDraft?: AxisConstruction | null;
 }) {
   const strokeAppearance = props.tool === 'pen' ? props.appearance : undefined;
+  const lineStyle = lineStyleForRole(props.lineRole ?? 'ANSWER', strokeAppearance?.pattern);
   const strokeStyle =
     strokeAppearance &&
-    drawingStyle({ lineStyle: 'ANSWER_VISIBLE', appearance: strokeAppearance }, scale);
+    drawingStyle({ lineStyle, appearance: strokeAppearance }, scale);
   return (
     <g transform="scale(1 -1)" style={{ '--geo-point-radius': 3 / scale + 'px' } as CSSProperties}>
       <ViewportPaper controls={props} box={box} scale={scale} axisDraft={axisDraft} />
-      {candidate && (
-        <circle
-          data-transient="snap-target"
-          cx={candidate.x}
-          cy={candidate.y}
-          r={7 / scale}
-          fill="var(--cad-drawing-fill)"
-          stroke="var(--cad-accent)"
-          strokeWidth={2 / scale}
-        />
-      )}
       <ViewportEntities controls={props} box={box} scale={scale} />
       <DrawingAuditMarkers doc={props.document} check={props.auditCheck} scale={scale} />
       {preview.length > 0 && (
         <polyline
           data-transient="preview"
           points={preview.map((p) => `${p.x},${p.y}`).join(' ')}
-          stroke={strokeAppearance?.color ?? 'var(--cad-accent)'}
+          stroke={strokeAppearance ? strokeAppearance.color ?? `var(--cad-${defaultLineInk(lineStyle)})` : 'var(--cad-accent)'}
           strokeDasharray={strokeStyle?.strokeDasharray}
           strokeWidth={strokeStyle?.strokeWidth ?? 2}
           vectorEffect="non-scaling-stroke"

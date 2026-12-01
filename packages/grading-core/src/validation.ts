@@ -89,7 +89,9 @@ export function validateEvaluation(
     };
   });
   const geometryIds = new Set(
-    request.geometryEvidence?.answerDocument.entities.map((e) => e.id) ?? [],
+    request.geometryEvidence?.answerDocument.entities
+      .filter((entity) => entity.lineStyle !== 'AI_CORRECTION')
+      .map((entity) => entity.id) ?? [],
   );
   const relationIds = new Set(request.geometryEvidence?.derivedRelations.map((r) => r.id) ?? []);
   const geometryAnnotations = (raw.geometryAnnotations ?? []).filter((annotation) => {

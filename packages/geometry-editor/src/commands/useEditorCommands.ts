@@ -50,7 +50,7 @@ export function useEditorCommands({
   chrome,
 }: WorkspaceCommandOptions) {
   const { tool, panel } = session;
-  const { appearance, setDrawingDefaults, settings, setSettings, focusCanvas } = chrome;
+  const { drawingDefaults, settings, setSettings, focusCanvas } = chrome;
   const perform = (op: () => GeometryDocument) => {
     try {
       commit(op());
@@ -94,12 +94,10 @@ export function useEditorCommands({
     commit,
     undo,
     report,
-    appearance,
+    drawingDefaults,
   );
   function startCad(id: CadId) {
     if (locked) return;
-    if (id === 'point')
-      setDrawingDefaults({ appearance: { pattern: 'SOLID', widthMm: 0.5 }, colorSource: 'theme' });
     cad.start(id);
     focusCanvas();
   }
@@ -138,6 +136,7 @@ export function useEditorCommands({
       const r = selected[0] ? targetFromKey(selected[0]) : undefined;
       if (r && resolveReference(doc, r).direction) reference = r;
     } catch {}
+    if (mode === 'create') select([]);
     dispatch({
       type: 'patch',
       patch: {
@@ -145,7 +144,7 @@ export function useEditorCommands({
         panel: null,
         construction: {
           mode,
-          spec: { directionMode, geometryExtent: 'line', semanticStyle: 'visible', length: 10 },
+          spec: { directionMode, length: 10 },
           reference,
           keep: false,
           phase: reference ? (mode === 'create' ? 'position' : 'target') : 'reference',

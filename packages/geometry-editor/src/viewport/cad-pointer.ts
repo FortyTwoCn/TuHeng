@@ -163,7 +163,8 @@ export function locateCadPoint(
       candidate?.guide ||
       candidate?.composite ||
       candidate?.kind === 'AXIS_DIRECTION' ||
-      candidate?.kind === 'TRACKING'
+      candidate?.kind === 'TRACKING' ||
+      (candidate?.kind === 'GRID' && candidate.tracks?.length)
         ? candidate.position
         : drafting.ortho
           ? position

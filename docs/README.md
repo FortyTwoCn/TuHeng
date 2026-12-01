@@ -11,7 +11,7 @@
 | 确认四类账号能做什么                                 | [权限矩阵](PERMISSIONS.md)                               |
 | 配置模型、邮件与备案号，处理评分任务                 | [后台配置](AI_CONFIGURATION.md)                          |
 | 管理头像和个人邮件，查通知或发布公告，核对资源目录 | [私有资源、用户中心和通知](RESOURCES_NOTIFICATIONS.md) |
-| 使用两面投影、交换 DXF、播放动画、审核和查看立体图 | [几何编辑器操作](GEOMETRY_EDITOR_INTERACTION.md) |
+| 使用网格和追踪、设置业务线、交换 DXF、播放动画与查看立体图 | [几何编辑器操作](GEOMETRY_EDITOR_INTERACTION.md) |
 
 ## 开发与维护
 
@@ -22,7 +22,7 @@
 | 编辑器状态、坐标、命令和业务接入        | [编辑器架构](GEOMETRY_EDITOR_ARCHITECTURE.md) |
 | GeometryDocument 版本、引用和 JSON 示例 | [几何契约](GEOMETRY_EDITOR_SCHEMA.md)         |
 | 为既有图纸生成可校验的独立动画 JSON | [分步动画契约](GEOMETRY_EDITOR_ANIMATION_SCHEMA.md) |
-| CAD 命令、离线参考审查、设备验收与性能 | [功能矩阵](CAD_EDITOR_PARITY.md) · [最新验收](CAD_REFERENCE_ALIGNMENT.md) · [性能报告](CAD_CORE_PERFORMANCE.md) |
+| CAD 命令、离线参考审查、设备验收与性能 | [功能矩阵](CAD_EDITOR_PARITY.md) · [参考操作对齐](CAD_REFERENCE_ALIGNMENT.md) · [性能报告](CAD_CORE_PERFORMANCE.md) |
 | AI 建议、几何证据与教师正式成绩的边界   | [评分架构](GRADING_ARCHITECTURE.md)           |
 | 隔离测试环境、验证命令及未测条件        | [测试指南](TESTING.md)                        |
 
@@ -31,6 +31,7 @@
 - [四类旧版几何文档](geometry-examples/)是兼容性测试输入，不能因版本较旧而删除。
 - [贯通孔三视图与独立动画](geometry-examples/construction/)用于练习投影传递、笔顺、擦除和三维预览。[Chromium 截图与里程碑验收](evidence/cad-animation/README.md)
 - [3-19 两面投影](geometry-examples/reconstruction/3-19-VH-SPATIAL.json)和 [7-24 完整三视图](geometry-examples/reconstruction/7-24-THREE-VIEW-COMPLETE.json)可直接导入编辑器，分别预览空间点线面与带盲槽、耳板及贯穿孔的组合体。[双引擎和工作区 Chromium 验收](evidence/cad-modular-3d/README.md)
+- 里程碑 13 至 15 覆盖外部 DXF、无名三视图、实体深度、换面、网格追踪和统一线型。[生产 Chromium 验收与截图](evidence/cad-v2-fixes/README.md)
 - 讲解工作区的亮色、暗色、三维预览及手机界面由生产 Chromium 截取。[讲解模式双主题验收](evidence/cad-teaching-ui/README.md)
 - [统一图纸与换面轴](geometry-examples/v2/)、[参考关系与合点](geometry-examples/ux-v2/)、[曲线](geometry-examples/curves/)、[电子笔方向校正](geometry-examples/pen-direction/)可用于核对导出数据；笔迹样本与验证统计文件的用途见几何契约。
 - [教学管理当前截图](images/organization-ui-20261119/)展示实际开发页面；其中 `before-*` 为改动前记录，`reference.png` 为生成的设计参考，不能当作运行结果。

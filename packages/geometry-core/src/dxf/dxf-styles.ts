@@ -1,16 +1,20 @@
 import type { DxfPair, DxfTags } from './dxf-format';
 import { dxfAppValue, dxfName, dxfNumber, dxfNumeric, dxfRecords } from './dxf-format';
 import { semanticLineStyles } from '../svg';
-import type { GeometryEntity, LayerRole } from '@tuheng/contracts';
+import { linePattern, lineStyleForRole } from '../drafting-styles';
+import type { GeometryEntity, LayerRole, StoredLayerRole } from '@tuheng/contracts';
 
 type Appearance = NonNullable<GeometryEntity['appearance']>;
 type Pattern = NonNullable<Appearance['pattern']>;
 type RGB = [number, number, number];
 export const dxfLayerNames = {
+  PROBLEM: 'TH_PROBLEM_STEM',
+  ANSWER: 'TH_STUDENT_ANSWER',
+  AI_CORRECTION: 'TH_AI_CORRECTION',
   PROBLEM_STEM: 'TH_PROBLEM_STEM',
   STUDENT_ANSWER: 'TH_STUDENT_ANSWER',
   CONSTRUCTION: 'TH_CONSTRUCTION',
-} satisfies Record<LayerRole, string>;
+} satisfies Record<StoredLayerRole, string>;
 export const dxfReferenceLayer = 'TH_REFERENCE';
 export const dxfAnnotationSuffix = '_ANNOTATION';
 
@@ -83,11 +87,7 @@ function nearestLineWeight(widthMm: number) {
 export function dxfEntityStyle(
   entity: Pick<GeometryEntity, 'lineStyle' | 'appearance'>,
 ): DxfPair[] {
-  const pattern =
-    entity.appearance?.pattern ??
-    (entity.lineStyle === 'CONSTRUCTION' || entity.lineStyle.endsWith('HIDDEN')
-      ? 'DASHED'
-      : 'SOLID');
+  const pattern = linePattern(entity);
   const color = Number.parseInt(
     (entity.appearance?.color ?? semanticLineStyles[entity.lineStyle].stroke).slice(1),
     16,
@@ -141,7 +141,7 @@ export function readDxfStyles(tables: DxfTags) {
     tags: DxfTags,
     metadata: DxfTags,
     layerName: string,
-    role: 'teacher' | 'student' | 'drawing',
+    role: 'teacher' | 'student' | 'drawing' | 'problem',
     polylineWidth: number,
     block?: { tags: DxfTags; layer: string },
   ) => {
@@ -153,36 +153,24 @@ export function readDxfStyles(tables: DxfTags) {
       declaredType === 'BYBLOCK' &&
       (inheritedType(dxfName(block.tags, 6)) ?? dxfName(blockLayer, 6));
     const name = inheritedType(declaredType) || blockType || dxfName(layer, 6) || 'CONTINUOUS';
-    const semanticPattern: Pattern | undefined = /点划|中心/.test(layerName)
-      ? 'CENTER'
-      : /虚线/.test(layerName)
-        ? 'DASHED'
-        : /实线/.test(layerName)
-          ? 'SOLID'
-          : undefined;
+    const semanticPattern: Pattern | undefined = /双点[画划]/.test(layerName)
+      ? 'PHANTOM'
+      : /点[画划]|中心/.test(layerName)
+        ? 'CENTER'
+        : /虚线/.test(layerName)
+          ? 'DASHED'
+          : /实线/.test(layerName)
+            ? 'SOLID'
+            : undefined;
     const pattern =
       (inheritedType(declaredType) && patternFor(name)) || semanticPattern || patternFor(name);
-    const construction = /CONSTRUCTION|REFERENCE|GUIDE|AUXILIARY|辅助|参考/.test(layerName);
-    const layerRole =
-      role !== 'student' && /原题|题干/.test(layerName)
-        ? 'PROBLEM_STEM'
-        : /答案|作答/.test(layerName)
-          ? 'STUDENT_ANSWER'
-          : role === 'teacher'
-            ? 'PROBLEM_STEM'
-            : construction
-              ? 'CONSTRUCTION'
-              : 'STUDENT_ANSWER';
-    const lineStyle: GeometryEntity['lineStyle'] =
-      layerRole === 'PROBLEM_STEM'
-        ? pattern === 'DASHED'
-          ? 'PROBLEM_HIDDEN'
-          : 'PROBLEM_VISIBLE'
-        : layerRole === 'CONSTRUCTION'
-          ? 'CONSTRUCTION'
-          : pattern === 'DASHED'
-            ? 'ANSWER_HIDDEN'
-            : 'ANSWER_VISIBLE';
+    let layerRole: LayerRole = 'ANSWER';
+    if (/AI_CORRECTION|AI[ _-]*纠错/.test(layerName)) layerRole = 'AI_CORRECTION';
+    else if (role === 'problem') layerRole = 'PROBLEM';
+    else if (role !== 'student' && !/STUDENT_ANSWER|答案|作答/.test(layerName) &&
+             (role === 'teacher' || /PROBLEM_STEM|原题|题干|题目/.test(layerName)))
+      layerRole = 'PROBLEM';
+    const lineStyle = lineStyleForRole(layerRole, pattern);
     const explicit = dxfNumber(tags, 370, -1);
     const byBlockWeight = block && explicit === -2 ? dxfNumber(block.tags, 370, -1) : -1;
     const weight =

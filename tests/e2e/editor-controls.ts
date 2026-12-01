@@ -1,9 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 const groups: Record<string, string> = {
-  无限辅助线: '构造',
   圆心圆弧: '圆弧工具',
   三点圆弧: '圆弧工具',
-  新增投影面: '构造',
   连接两点: '关系',
   投影关联: '关系',
   调整为平行: '关系',
@@ -37,7 +35,6 @@ export async function choose(page: Page, name: string) {
   const names: Record<string, string> = {
     实线: '直线',
     虚线: '直线',
-    辅助线: '无限辅助线',
     圆弧: '圆心圆弧',
   };
   const label = names[name] ?? name;
@@ -68,7 +65,6 @@ export async function draw(page: Page, tool: string, x = 150, y = 130) {
       .getByRole('button', { name: '完成', exact: true })
       .click();
   }
-  if (tool === '辅助线') await svg.click({ position: { x: x + 40, y: y + 18 } });
 }
 export async function settings(page: Page) {
   if (!(await page.getByRole('dialog', { name: '视图与设置' }).isVisible()))

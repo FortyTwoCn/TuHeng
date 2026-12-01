@@ -12,7 +12,7 @@ export function cadDraftingOptions(session: CadSession, lockOrtho: boolean): Dra
   if (session.phase !== 'points') return {};
   const { commandId, points } = session;
   const origin = commandId === 'arc' || commandId === 'ellipse' ? points[0] : points.at(-1);
-  const straight = commandId === 'segment' || commandId === 'line';
+  const straight = commandId === 'segment';
   const needsSpan =
     straight ||
     ['circle', 'arc', 'arc3', 'ellipse', 'polygon', 'spline', 'direction', 'compass'].includes(

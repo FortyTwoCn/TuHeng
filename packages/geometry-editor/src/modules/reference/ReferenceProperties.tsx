@@ -8,15 +8,8 @@ import {
   localToSheet,
   point,
 } from '@tuheng/geometry-core';
-import { entityNames, styleLabels } from '../../inspector/property-labels';
-
-const patterns = {
-  SOLID: '实线',
-  DASHED: '虚线',
-  CENTER: '中心线',
-  PHANTOM: '双点画线',
-  GUIDE: '辅助线',
-};
+import { entityNames } from '../../inspector/property-labels';
+import { lineStyleDescription } from '../../workspace/controls/LineStyleFields';
 const coordinate = ({ x, y, ...rest }: Vec2 | Vec3) =>
   `(${x}, ${y}${'z' in rest ? `, ${rest.z}` : ''})`;
 type Field = [label: string, value: string | number];
@@ -148,12 +141,7 @@ export function ReferenceProperties({
       {entities.map((entity) => {
         const fields: Field[] = [
           ['投影视图', doc.views.find(({ id }) => id === entity.viewId)!.name],
-          [
-            '线型',
-            entity.appearance?.pattern
-              ? patterns[entity.appearance.pattern]
-              : styleLabels[entity.lineStyle],
-          ],
+          ['线型', lineStyleDescription(entity)],
           ...geometryFields(doc, entity),
         ];
         return (

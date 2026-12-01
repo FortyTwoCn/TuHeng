@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { GeometryDocument } from '@tuheng/contracts';
+import type { GeometryDocument, LayerRole } from '@tuheng/contracts';
 import type { Bounds } from '@tuheng/geometry-core';
 import type { CameraFit, Ruler } from './types';
 import { initialSettings } from './controls/WorkspaceSettings';
 import { textEntry } from '../commands/commands';
-import type { DrawingDefaults } from './controls/CadPreferences';
+import type { DrawingDefaults } from './controls/LineStyleFields';
 
 // 服务端先呈现布局，浏览器挂载后才接收编辑操作。
 const browserReady = () => true;
 const serverReady = () => false;
 const noSubscription = () => () => undefined;
 
-export function useEditorChrome(doc: GeometryDocument) {
+export function useEditorChrome(doc: GeometryDocument, initialLineRole: LayerRole) {
   const ready = useSyncExternalStore(noSubscription, browserReady, serverReady);
   const [settings, setSettings] = useState(() => initialSettings(doc));
   const [drawingDefaults, setDrawingDefaults] = useState<DrawingDefaults>({
+    lineRole: initialLineRole,
     appearance: {},
-    colorSource: 'theme',
   });
   const [touch, setTouch] = useState(false);
   const [documentLabels, setDocumentLabels] = useState(doc.settings.labels);

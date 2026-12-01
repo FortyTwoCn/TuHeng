@@ -172,6 +172,39 @@ test('a student cannot restyle a teacher stem or a mixed stem and student select
   expect(await read(page)).toEqual(initial);
 });
 
+test('student stem node stays frozen when an attached answer endpoint is disconnected', async ({
+  page,
+}) => {
+  const problem = addDrawing(
+    createDocument('VHW_PROJECTION'), 'point', 'view-0', [{ x: 25, y: 35 }], 'teacher',
+  );
+  const stem = problem.entities[0];
+  const initial = addDrawing(
+    problem, 'segment', 'view-0', [{ x: 60, y: 25 }, { x: 40, y: 25 }], 'student',
+  );
+  const line = initial.entities.at(-1)!;
+  const editor = await open(page, initial);
+  const svg = editor.locator('.geo-view > svg');
+  const drag = async (start: Vec2, end: Vec2) => {
+    const a = await at(svg, start.x, start.y), b = await at(svg, end.x, end.y);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 10 });
+    await page.mouse.up();
+  };
+  await drag({ x: -40, y: 25 }, { x: -25, y: 35 });
+  const anchored = await read(page);
+  expect(anchored.entities.find((e) => e.id === line.id)).toMatchObject({ endPoint: stem.id });
+  await drag({ x: -25, y: 35 }, { x: -15, y: 45 });
+  expect(await read(page)).toEqual(anchored);
+  await expect(editor.locator('.cad-step-message')).toContainText('只读');
+  await editor.getByText('节点连接与绑定', { exact: true }).click();
+  await editor.getByRole('button', { name: '解除此对象连接', exact: true }).click();
+  const detached = await read(page);
+  expect(detached.entities.find((e) => e.id === stem.id)).toEqual(stem);
+  expect(detached.entities.find((e) => e.id === line.id)).not.toMatchObject({ endPoint: stem.id });
+});
+
 test('hidden grid still snaps to its millimetre spacing and object capture acts independently', async ({
   page,
 }) => {

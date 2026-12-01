@@ -64,7 +64,6 @@ export const CAD_COMMANDS = [
     [field('length', '长度 mm'), rotation],
   ),
   define('connect', '连接两点', 'join', '绘图', ['选择已有起点', '选择同一投影的已有终点']),
-  define('line', '无限辅助线', 'xl', '绘图', ['选择通过点', '选择方向点']),
   define(
     'rectangle',
     '矩形',

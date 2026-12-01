@@ -4,8 +4,14 @@ import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import { mkdir } from 'node:fs/promises';
 import { prepareLogin } from './identity-login';
 import { activateCommand, at, setup } from './editor-fixture';
+import { captureCadReconstruction } from './cad-reconstruction-evidence';
 
-async function startDrawing(page: Page, doc: GeometryDocument, anchor: Vec2, touch = false) {
+async function startDrawing(
+  page: Page,
+  doc: GeometryDocument,
+  anchor: Vec2,
+  { touch = false, rawAnchor = false } = {},
+) {
   await setup(page);
   const editor = page.locator('[data-editor="a"]');
   await editor.evaluate((el) => {
@@ -23,7 +29,14 @@ async function startDrawing(page: Page, doc: GeometryDocument, anchor: Vec2, tou
   const svg = editor.locator('.geo-view > svg');
   const start = await at(svg, anchor.x, anchor.y);
   if (touch) await page.touchscreen.tap(start.x, start.y);
-  else await page.mouse.click(start.x, start.y);
+  else {
+    if (rawAnchor) await page.keyboard.down('Alt');
+    try {
+      await page.mouse.click(start.x, start.y);
+    } finally {
+      if (rawAnchor) await page.keyboard.up('Alt');
+    }
+  }
   return { editor, svg };
 }
 const read = (page: Page) => page.evaluate(() => window.editorFixture.documents()[0]!);
@@ -36,6 +49,13 @@ const lineA = { x: -26, y: 4 },
   lineB = { x: -10, y: 16 };
 const obliqueLine = () =>
   addDrawing(createDocument('ISOMETRIC'), 'segment', 'view-0', [lineA, lineB], 'teacher');
+
+async function acquireOblique(page: Page, svg: Locator) {
+  await svg.focus();
+  await page.keyboard.press('F11');
+  await hover(page, svg, lineA);
+  await expect(svg.locator('[data-transient="tracking-base"]')).toHaveCount(1);
+}
 
 test('the third side of an open rectangle captures perpendicular and equal length together', async ({
   page,
@@ -83,7 +103,8 @@ for (const [kind, anchor, target, delta] of [
     async ({ page }) => {
       const doc = obliqueLine(),
         source = doc.entities.at(-1)!;
-      const { editor, svg } = await startDrawing(page, doc, anchor);
+      const { editor, svg } = await startDrawing(page, doc, anchor, { rawAnchor: true });
+      await acquireOblique(page, svg);
       await hover(page, svg, target);
       const guide = svg.locator('[data-relation-guide="' + kind + '"]');
       await expect(guide).toHaveAttribute('data-source-id', source.id);
@@ -140,7 +161,8 @@ test('a circle displays a tangent contact before clicking; direction and radius 
 test('an explicit incompatible angle clears the relation marker and preserves the entered direction', async ({
   page,
 }) => {
-  const { svg, editor } = await startDrawing(page, obliqueLine(), { x: -24, y: -12 });
+  const { svg, editor } = await startDrawing(page, obliqueLine(), { x: -24, y: -12 }, { rawAnchor: true });
+  await acquireOblique(page, svg);
   await hover(page, svg, { x: 8, y: 12.4 });
   const guide = svg.locator('[data-relation-guide="parallel"]');
   await expect(guide).toBeVisible();
@@ -203,6 +225,7 @@ test('official workspace shows each relation on the paper before committing or c
     await page.keyboard.down('Alt');
     await page.mouse.click(start.x, start.y);
     await page.keyboard.up('Alt');
+    if (kind !== 'tangent') await acquireOblique(page, svg);
     await hover(page, svg, target);
     const guide = svg.locator('[data-relation-guide="' + kind + '"]');
     await expect(guide).toHaveAttribute('data-source-id', doc.entities.at(-1)!.id);
@@ -211,6 +234,8 @@ test('official workspace shows each relation on the paper before committing or c
       path: destination + '/guide-' + kind + '.png',
       animations: 'disabled',
     });
+    if (process.env.CAD_M15_EVIDENCE)
+      await captureCadReconstruction(page, '15-snap-' + kind, process.env.CAD_M15_EVIDENCE);
     await page.keyboard.press('Escape');
     await expect(guide).toHaveCount(0);
     await expect(editor.locator('[data-entity-id]')).toHaveCount(doc.entities.length);
@@ -265,8 +290,8 @@ test.describe('touch relation guides', () => {
     context,
   }) => {
     const original = obliqueLine();
-    const { svg } = await startDrawing(page, original, { x: -24, y: -12 }, true);
-    const end = await at(svg, 8, 12.4);
+    const { svg } = await startDrawing(page, original, lineA, { touch: true });
+    const end = await at(svg, -2, 22.3);
     const client = await context.newCDPSession(page);
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchStart',

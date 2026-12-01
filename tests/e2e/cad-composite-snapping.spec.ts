@@ -121,7 +121,7 @@ test('an oblique segment normal meets X at its exact mathematical intersection',
   expect(distance(final, end)).toBeLessThan(1e-8);
 });
 
-for (const command of ['point', 'segment', 'line']) {
+for (const command of ['point', 'segment', 'circle']) {
   test(`${command} immediately captures both extensions with two dashed guides`, async ({
     page,
   }) => {
@@ -170,8 +170,8 @@ for (const command of ['point', 'segment', 'line']) {
     const final =
       last.kind === 'point'
         ? last.position
-        : last.kind === 'line'
-          ? last.anchor
+        : last.kind === 'circle'
+          ? point(saved, last.center)
           : last.kind === 'segment'
             ? point(saved, last.startPoint)
             : undefined;

@@ -177,6 +177,7 @@ describe('CAD drawing primitives in formal geometry evidence', () => {
   });
   it('distinguishes relation participants whose IDs contain dots', () => {
     const doc = createDocument('ISOMETRIC');
+    doc.layers.push({ id: 'construction', role: 'CONSTRUCTION' });
     doc.entities = ['a.b', 'c', 'a', 'b.c'].map((id, y) => ({
       ...common,
       kind: 'line',

@@ -1,5 +1,5 @@
 'use client';
-import { createId } from '@tuheng/contracts';
+import { createId, isSubmissionGeometry } from '@tuheng/contracts';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ClipboardList, Save, Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -108,7 +108,7 @@ export function SubmissionEditor({
           disabled={
             (!assets.length &&
               !geometry?.entities.some(
-                (e) => geometry.layers.find((l) => l.id === e.layerId)?.role !== 'PROBLEM_STEM',
+                isSubmissionGeometry,
               )) ||
             busy
           }

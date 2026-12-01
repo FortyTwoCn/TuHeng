@@ -4,7 +4,7 @@ import {
   type GeometryEntity,
   type Vec2,
 } from '@tuheng/contracts';
-import { sub, angle, distance, unit } from '../vectors';
+import { sub, angle, distance } from '../vectors';
 import { arcPoint } from '../math';
 import { cadLength, cadNumber, cadPolygonSides, cadText } from './cad-input';
 import { angleMeasurement, automaticLinearAxis, dimensionAppearance } from './cad-dimensions';
@@ -12,6 +12,7 @@ import { faceEntityIds } from './cad-faces';
 import { readRoughnessDetails } from './engineering-parameters';
 import type { CadSession } from './session/cad-session-types';
 import { conicPrimitive } from './cad-conic-primitives';
+import { canShareDrawingPoint, checkedLineRole, drawingLayer, lineStyleForRole } from '../drafting-styles';
 
 const epsilon = 1e-8;
 function boundaryLoops(doc: GeometryDocument, ids: string[], viewId: string) {
@@ -55,21 +56,11 @@ export function cadPrimitiveEntities(
 ): GeometryEntity[] {
   const { points, pointIds, parameters: p, commandId: cmd, viewId } = s;
   const [a, b] = points;
-  const role =
-    s.role === 'teacher' ? 'PROBLEM_STEM' : cmd === 'line' ? 'CONSTRUCTION' : 'STUDENT_ANSWER';
-  const layer = doc.layers.find((l) => l.role === role);
+  const role = checkedLineRole(s.role, s.lineRole);
+  const layer = drawingLayer(doc, role);
   if (!layer) throw Error('当前图纸缺少可编辑图层');
   const appearance = cmd.endsWith('Dimension') ? dimensionAppearance : s.appearance;
-  const lineStyle: GeometryEntity['lineStyle'] =
-    s.role === 'teacher'
-      ? appearance?.pattern === 'DASHED'
-        ? 'PROBLEM_HIDDEN'
-        : 'PROBLEM_VISIBLE'
-      : cmd === 'line'
-        ? 'CONSTRUCTION'
-        : appearance?.pattern === 'DASHED'
-          ? 'ANSWER_HIDDEN'
-          : 'ANSWER_VISIBLE';
+  const lineStyle = lineStyleForRole(role, appearance?.pattern);
   const base = {
     viewId,
     layerId: layer.id,
@@ -85,6 +76,7 @@ export function cadPrimitiveEntities(
       if (
         existing?.kind === 'point' &&
         existing.viewId === viewId &&
+        canShareDrawingPoint(doc, layer!.id, existing.layerId) &&
         distance(existing.position, position) < epsilon
       )
         return existing.id;
@@ -119,24 +111,11 @@ export function cadPrimitiveEntities(
       node(a, 0, true);
       break;
     case 'connect':
-    case 'segment':
-    case 'line': {
+    case 'segment': {
       if (distance(a, b) < epsilon) throw Error('线的两个点不能重合');
-      if (cmd === 'line')
-        created.push({
-          ...base,
-          id: id(),
-          kind: 'line',
-          anchor: a,
-          direction: unit(sub(b, a)),
-          scope: role === 'CONSTRUCTION' ? 'SHEET' : 'VIEW',
-          referenceEntityId: null,
-        });
-      else {
-        const startPoint = node(a, 0),
-          endPoint = node(b, 1);
-        created.push({ ...base, id: id(), kind: 'segment', startPoint, endPoint });
-      }
+      const startPoint = node(a, 0),
+        endPoint = node(b, 1);
+      created.push({ ...base, id: id(), kind: 'segment', startPoint, endPoint });
       break;
     }
     case 'rectangle': {

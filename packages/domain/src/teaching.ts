@@ -1,4 +1,4 @@
-import { QuestionInput, Rubric } from '@tuheng/contracts';
+import { businessLayerRole, QuestionInput, Rubric } from '@tuheng/contracts';
 import type { AudienceSelection } from '@tuheng/contracts';
 import { resolveAudience, freezeAssignmentAudience, teachingScope } from './audience';
 import { requireAssignmentManager } from './policy';
@@ -16,7 +16,7 @@ export async function createQuestion(
 ) {
   const data = QuestionInput.parse(input);
   if (data.geometryDocument) {
-    const stemLayer = data.geometryDocument.layers.find((l) => l.role === 'PROBLEM_STEM')!.id;
+    const stemLayer = data.geometryDocument.layers.find((l) => businessLayerRole(l.role) === 'PROBLEM')!.id;
     ensure(
       data.geometryDocument.entities.every((e) => e.layerId === stemLayer),
       'QUESTION_GEOMETRY_MUST_BE_STEM',

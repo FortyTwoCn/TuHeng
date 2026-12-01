@@ -20,6 +20,7 @@ export function readSceneColors(canvas: HTMLCanvasElement) {
       roles: {
         PROBLEM: color('spatial-problem'),
         ANSWER: color('spatial-answer'),
+        AI_CORRECTION: color('correction'),
         CONSTRUCTION: color('spatial-construction'),
       },
       planes: { V: color('spatial-front'), H: color('spatial-top'), W: color('spatial-side') },

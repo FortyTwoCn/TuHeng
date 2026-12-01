@@ -4,6 +4,7 @@ import { CONTOUR_SEGMENT_LIMIT, type ContourPath } from './contour-sampling';
 export { CONTOUR_SEGMENT_LIMIT } from './contour-sampling';
 export type { ContourPath } from './contour-sampling';
 import { cross, distance, dot, sub } from '../vectors';
+import { linePattern } from '../drafting-styles';
 
 export const CONTOUR_JOIN_MM = 0.00002;
 const epsilon = 1e-9;
@@ -18,15 +19,16 @@ export type ContourProblem = {
 };
 
 export function isContourEntity(entity: GeometryEntity) {
-  return ['segment', 'line', 'circle', 'arc', 'ellipse', 'curve', 'polyline'].includes(entity.kind);
+  return entity.lineStyle !== 'AI_CORRECTION' &&
+    ['segment', 'line', 'circle', 'arc', 'ellipse', 'curve', 'polyline'].includes(entity.kind);
 }
 
 export function contourLineRole(entity: GeometryEntity) {
-  const pattern = entity.appearance?.pattern;
+  const pattern = linePattern(entity);
   if (pattern === 'CENTER') return 'CENTER';
   if (entity.lineStyle === 'CONSTRUCTION' || pattern === 'GUIDE' || pattern === 'PHANTOM')
     return 'GUIDE';
-  return entity.lineStyle.endsWith('_HIDDEN') ? 'HIDDEN' : 'VISIBLE';
+  return pattern === 'DASHED' || entity.lineStyle.endsWith('_HIDDEN') ? 'HIDDEN' : 'VISIBLE';
 }
 
 export function containsContourPoint(edges: readonly ContourEdge[], { x, y }: Vec2) {

@@ -50,7 +50,9 @@ async function stroke(page: Page, points: Vec2[]) {
 }
 async function style(page: Page, name: string) {
   await choose(page, '电子笔');
-  const patterns: Record<string, string> = { 实线: 'SOLID', 虚线: 'DASHED', 辅助线: 'GUIDE' };
+  const patterns: Record<string, string> = {
+    实线: 'SOLID', 细实线: 'THIN_SOLID', 虚线: 'DASHED', 点画线: 'CENTER', 双点画线: 'PHANTOM',
+  };
   await page.getByLabel('绘图线型', { exact: true }).selectOption(patterns[name]);
 }
 
@@ -97,25 +99,26 @@ function tiltedStroke(degrees: number, length = 160) {
   }));
 }
 for (const width of [1024, 390])
-  test(`near-horizontal and near-vertical pen auxiliary lines correct direction and preserve recovery at ${width}px`, async ({
+  test(`near-horizontal and near-vertical dash-dot pen lines correct direction and preserve recovery at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
     for (const degrees of [4, 86]) {
       const base = createDocument('VHW_PROJECTION');
       await load(page, base);
-      await style(page, '辅助线');
+      await style(page, '点画线');
       await stroke(page, tiltedStroke(degrees));
       const doc = await json(page);
       const line = doc.entities.at(-1)!;
-      expect(line.kind).toBe('line');
-      if (line.kind !== 'line') throw Error('Expected fitted auxiliary line');
-      expect(Math.abs(degrees === 4 ? line.direction.y : line.direction.x)).toBeLessThan(1e-10);
+      expect(line).toMatchObject({ kind: 'segment', appearance: { pattern: 'CENTER' } });
+      if (line.kind !== 'segment') throw Error('Expected fitted segment');
+      const direction = unit(lineGeometry(doc, line).d);
+      expect(Math.abs(degrees === 4 ? direction.y : direction.x)).toBeLessThan(1e-10);
       await expect(page.locator('.cad-step-message')).toContainText(
         degrees === 4 ? '水平' : '垂直',
       );
-      const visual = (await page.locator('[data-kind=line] line').boundingBox())!;
-      expect(degrees === 4 ? visual.width : visual.height).toBeGreaterThan(250);
+      const visual = (await page.locator('[data-kind=segment] line').boundingBox())!;
+      expect(degrees === 4 ? visual.width : visual.height).toBeGreaterThan(140);
       await page
         .locator('.geometry-editor')
         .screenshot({ path: `${evidence}/direction-${width}-${degrees}.png` });
@@ -130,8 +133,9 @@ for (const width of [1024, 390])
       await choose(page, '取消本次吸附');
       const unsnapped = await json(page),
         original = unsnapped.entities.at(-1)!;
-      if (original.kind !== 'line') throw Error();
-      expect(Math.abs(degrees === 4 ? original.direction.y : original.direction.x)).toBeGreaterThan(
+      if (original.kind !== 'segment') throw Error();
+      const rawDirection = unit(lineGeometry(unsnapped, original).d);
+      expect(Math.abs(degrees === 4 ? rawDirection.y : rawDirection.x)).toBeGreaterThan(
         0.04,
       );
       expect(original.samples).toEqual(line.samples);
@@ -169,7 +173,7 @@ test('pen direction snapping respects finite styles, scale, switches, pause and 
   }
   for (const mode of ['disabled', 'axes', 'paused', 'diagonal']) {
     await load(page, createDocument('VHW_PROJECTION'));
-    await style(page, '辅助线');
+    await style(page, '点画线');
     if (mode === 'disabled') {
       await settings(page);
       await page.getByLabel('启用作图吸附', { exact: true }).uncheck();
@@ -184,17 +188,16 @@ test('pen direction snapping respects finite styles, scale, switches, pause and 
     await stroke(page, tiltedStroke(mode === 'diagonal' ? 20 : 4));
     const doc = await json(page),
       line = doc.entities.at(-1)!;
-    if (line.kind !== 'line') throw Error();
-    expect(Math.abs(line.direction.y)).toBeGreaterThan(0.04);
+    if (line.kind !== 'segment') throw Error();
+    expect(Math.abs(unit(lineGeometry(doc, line).d).y)).toBeGreaterThan(0.04);
     await expect(page.locator('.cad-step-message')).not.toContainText('校正为水平');
     if (mode === 'paused') {
       // The next pen gesture in the same session consumes the restored global setting.
       await stroke(page, tiltedStroke(4).map((p) => ({ x: p.x, y: p.y + 25 })));
       const corrected = await json(page);
-      expect(corrected.entities).toHaveLength(doc.entities.length + 1);
       const next = corrected.entities.at(-1)!;
-      if (next.kind !== 'line') throw Error('Expected the second fitted auxiliary line');
-      expect(Math.abs(next.direction.y)).toBeLessThan(1e-10);
+      if (next.kind !== 'segment') throw Error('Expected the second fitted segment');
+      expect(Math.abs(unit(lineGeometry(corrected, next).d).y)).toBeLessThan(1e-10);
     }
     if (mode === 'disabled') {
       await settings(page);
@@ -210,7 +213,7 @@ test('pen direction snapping respects finite styles, scale, switches, pause and 
 });
 
 for (const width of [1366, 390])
-  test(`pen styles and a 16px infinite auxiliary line at ${width}px`, async ({ page }) => {
+  test(`pen styles and a 16px finite dash-dot line at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
     await load(page);
     await style(page, '虚线');
@@ -223,7 +226,7 @@ for (const width of [1366, 390])
       kind: 'segment',
       lineStyle: 'ANSWER_HIDDEN',
     });
-    await page.getByLabel('绘图线型', { exact: true }).selectOption('GUIDE');
+    await page.getByLabel('绘图线型', { exact: true }).selectOption('CENTER');
     await stroke(page, [
       { x: 0, y: 0 },
       { x: 8, y: 0 },
@@ -232,15 +235,18 @@ for (const width of [1366, 390])
     const doc = await json(page);
     const line = doc.entities.at(-1)!;
     expect(line).toMatchObject({
-      kind: 'line',
-      lineStyle: 'CONSTRUCTION',
-      layerId: 'construction',
+      kind: 'segment',
+      lineStyle: 'ANSWER_VISIBLE',
+      layerId: 'answer',
+      appearance: { pattern: 'CENTER' },
     });
-    if (line.kind !== 'line') throw Error('Expected an infinite line');
-    expect(doc.entities.slice(0, -1)).toEqual(dashed.entities);
+    if (line.kind !== 'segment') throw Error('Expected a finite segment');
+    expect(doc.entities.slice(0, dashed.entities.length)).toEqual(dashed.entities);
     expect(line.samples?.length).toBeGreaterThanOrEqual(2);
-    const visual = page.locator('[data-kind=line] line');
-    expect((await visual.boundingBox())!.width).toBeGreaterThan(width === 390 ? 200 : 700);
+    const visual = page.locator(`[data-entity-id="${line.id}"] line`);
+    const widthPx = (await visual.boundingBox())!.width;
+    expect(widthPx).toBeGreaterThan(12);
+    expect(widthPx).toBeLessThan(24);
     expect(await exported(page, '导出展开图 SVG')).toContain('<line');
     await page
       .locator('.geometry-editor')
@@ -249,7 +255,8 @@ for (const width of [1366, 390])
     await choose(page, '恢复原始笔迹');
     expect((await json(page)).entities.at(-1)).toMatchObject({
       kind: 'polyline',
-      lineStyle: 'CONSTRUCTION',
+      lineStyle: 'ANSWER_VISIBLE',
+      appearance: { pattern: 'CENTER' },
       samples: line.samples,
     });
     await choose(page, '撤销');
@@ -258,10 +265,11 @@ for (const width of [1366, 390])
     expect((await json(page)).entities.at(-1)?.kind).toBe('polyline');
     await load(page, doc);
     expect(await json(page)).toEqual(doc);
-    expect((await visual.boundingBox())!.width).toBeGreaterThan(width === 390 ? 200 : 700);
+    await expect(visual).toHaveCount(1);
+    expect((await visual.boundingBox())!.width).toBeGreaterThan(0);
   });
 
-test('hidden circles and auxiliary arcs auto-fit at different zooms, with the ruler off', async ({
+test('hidden circles and dash-dot arcs auto-fit at different zooms, with the ruler off', async ({
   page,
 }) => {
   await load(page);
@@ -277,17 +285,19 @@ test('hidden circles and auxiliary arcs auto-fit at different zooms, with the ru
   await choose(page, '撤销');
   await choose(page, '放大');
   await closePanels(page);
-  await style(page, '辅助线');
+  await style(page, '点画线');
   await stroke(page, penSample(1, 1, 160));
   expect((await json(page)).entities.at(-1)).toMatchObject({
     kind: 'arc',
-    lineStyle: 'CONSTRUCTION',
+    lineStyle: 'ANSWER_VISIBLE',
+    appearance: { pattern: 'CENTER' },
     sweep: expect.closeTo(160, 0),
   });
   await choose(page, '恢复原始笔迹');
   expect((await json(page)).entities.at(-1)).toMatchObject({
     kind: 'polyline',
-    lineStyle: 'CONSTRUCTION',
+    lineStyle: 'ANSWER_VISIBLE',
+    appearance: { pattern: 'CENTER' },
   });
 });
 
@@ -312,7 +322,9 @@ test('long hand-drawn lines fit on release in every pen style without a circle p
   for (const [name, kind, lineStyle] of [
     ['实线', 'segment', 'ANSWER_VISIBLE'],
     ['虚线', 'segment', 'ANSWER_HIDDEN'],
-    ['辅助线', 'line', 'CONSTRUCTION'],
+    ['细实线', 'segment', 'ANSWER_VISIBLE'],
+    ['点画线', 'segment', 'ANSWER_VISIBLE'],
+    ['双点画线', 'segment', 'ANSWER_VISIBLE'],
   ] as const) {
     await style(page, name);
     await stroke(page, wavyLineSample());

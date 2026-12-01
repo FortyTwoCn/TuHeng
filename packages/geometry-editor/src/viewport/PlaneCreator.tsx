@@ -2,7 +2,7 @@
 import { createId } from '@tuheng/contracts';
 import { useState } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { formatGeometryError, transact, planeFromPoints } from '@tuheng/geometry-core';
+import { formatGeometryError, transact, planeFromPoints, newDrawingStyle } from '@tuheng/geometry-core';
 export function PlaneCreator({
   document: doc,
   viewId,
@@ -44,10 +44,7 @@ export function PlaneCreator({
                     id: createId(),
                     kind: 'plane',
                     viewId,
-                    layerId: doc.layers.find(
-                      (l) => l.role === (role === 'teacher' ? 'PROBLEM_STEM' : 'CONSTRUCTION'),
-                    )!.id,
-                    lineStyle: role === 'teacher' ? 'PROBLEM_VISIBLE' : 'CONSTRUCTION',
+                    ...newDrawingStyle(d, role),
                     ...geometry,
                     referencePlaneId: null,
                     relation: 'ARBITRARY',

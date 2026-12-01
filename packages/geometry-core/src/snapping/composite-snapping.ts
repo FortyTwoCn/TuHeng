@@ -10,12 +10,7 @@ import { add, scale, dot, cross, distance, sub, unit } from '../vectors';
 import { directionalEndpoint } from './snap-curves';
 import { extensionIntersections } from './snap-intersections';
 import { objectSnapEnabled, type SnapCandidate, type SnapOptions } from './snap-types';
-import {
-  coincides,
-  interactionThresholds,
-  snapRadius,
-  SNAP_DIRECTION_EPSILON,
-} from './snap-tolerances';
+import { coincides, snapRadius, SNAP_DIRECTION_EPSILON } from './snap-tolerances';
 import { isPointFeature, segmentSatisfiesGuide } from './snap-ranking';
 import { snapCandidateSet } from './snapping';
 import {
@@ -28,6 +23,7 @@ import {
   type AlignmentConstraint,
 } from './snap-constraints';
 import { equalLengthSnaps } from './equal-length-snapping';
+import { gridOnDirection, snapGridSpacing } from './snap-grid';
 
 export interface DraftingSnapOptions extends SnapOptions {
   origins?: readonly Vec2[];
@@ -119,7 +115,14 @@ export function solveDraftingSnap(
     (!options.acceptsPoint || options.acceptsPoint(p)) &&
     (!ortho || !origin || Math.abs(cross(sub(p, origin), lock)) < SNAP_DIRECTION_EPSILON);
   const radius = snapRadius(pixels, options);
-  const settings = { ...options, lineRelations: true };
+  const settings = {
+    ...options,
+    lineRelations: true,
+    trackedSourceIds: new Set([
+      ...(options.trackedSourceIds ?? []),
+      ...(options.trackingBases ?? []).flatMap((base) => base.sourceIds ?? []),
+    ]),
+  };
   // Reuse the same point features whenever the draft query is at the actual pointer.
   const atPointer = position.x === pointer.x && position.y === pointer.y;
   const sets = (origins.length ? origins : [undefined]).map((anchor, i) =>
@@ -134,7 +137,7 @@ export function solveDraftingSnap(
       atPointer && i === 0 ? acceptsHoverPoint : undefined,
     ),
   );
-  const { ordinary, precise } = sets[0];
+  const { ordinary, precise, grid } = sets[0];
   const hoverFeature =
     acceptsHoverPoint && !atPointer
       ? snapCandidateSet(
@@ -200,9 +203,7 @@ export function solveDraftingSnap(
     bases,
     accepts,
   );
-  // Keep virtual crossings under the same screen radius on coarse pointers.
-  const extensionRadius = Math.min(radius, interactionThresholds.mouse.snap / pixels);
-  for (const extension of extensionIntersections(doc, viewId, pointer, extensionRadius, settings))
+  for (const extension of extensionIntersections(doc, viewId, pointer, pixels, settings))
     if (accepts(extension.position))
       candidates.push(
         ordinary.find(
@@ -222,9 +223,24 @@ export function solveDraftingSnap(
         accepts,
       ),
     );
-  const weak = (c?: SnapCandidate) =>
-    !c || c.kind === 'AXIS_DIRECTION' || c.kind === 'AXIS' || c.kind === 'GRID';
-  const intersection = bestIntersection(candidates, radius, previous);
+  const directionalGrid = options.grid
+    ? gridOnDirection(position, snapGridSpacing(doc, options), tracking, rays, accepts)
+    : undefined;
+  const discreteGrid = directionalGrid ?? grid;
+  const ordinaryFeature = ordinary.find(isPointFeature);
+  const trustedRays = active.filter((r) => !r.ray.guide?.implicit);
+  const trustedDirection = !!tracking || trustedRays.length > 0;
+  const preservesDirection = (snap: SnapCandidate) =>
+    trustedRays.some((r) => onTrack(r.track, snap.position) && acceptsRay(r, snap.position));
+  const intersection = bestIntersection(
+    candidates.filter(
+      (snap) =>
+        !snap.guide?.implicit ||
+        (!discreteGrid && !ordinaryFeature && (!trustedRays.length || preservesDirection(snap))),
+    ),
+    radius,
+    previous,
+  );
   // The analytic contact of a common tangent is also the exact root on the second circle.
   const commonContact =
     paired &&
@@ -233,11 +249,22 @@ export function solveDraftingSnap(
       coincides(intersection.position, paired.position) ||
       (intersection.guide?.kind === 'tangent' &&
         intersection.entityIds.includes(paired.entityIds[0])));
+  const ordinarySnap = ordinary.find(
+    (snap) => !snap.guide?.implicit || (!ordinaryFeature && !trustedDirection && !discreteGrid),
+  );
+  const exactObject = ordinary.find(
+    (snap) => isPointFeature(snap) || snap.kind === 'FOOT' || snap.kind === 'TANGENT',
+  );
+  const weak = (c?: SnapCandidate) =>
+    !c || c.kind === 'AXIS_DIRECTION' || c.kind === 'AXIS' || c.kind === 'GRID';
   let candidate: SnapCandidate | undefined =
-    precise ?? (commonContact ? paired : (intersection ?? ordinary[0]));
+    precise ??
+    (commonContact
+      ? paired
+      : (intersection ?? (discreteGrid ? (exactObject ?? discreteGrid) : ordinarySnap)));
   if (options.commonTangent && (weak(candidate) || candidate?.kind === 'FOOT'))
     candidate = commonTangentCandidates(doc, viewId, position, radius, settings)[0] ?? candidate;
-  if (weak(candidate))
+  if (weak(candidate) && candidate?.kind !== 'GRID')
     candidate =
       tracking ??
       nearestDraftingCandidate(doc, viewId, position, radius, settings, accepts) ??
@@ -251,7 +278,14 @@ export function solveDraftingSnap(
     if (tracking && tracking !== candidate && coincides(tracking.position, candidate.position))
       candidate = mergeFeedback(candidate, tracking);
     const { position } = candidate;
-    const ray = active.find((r) => onTrack(r.track, position) && acceptsRay(r, position));
+    const ray = active.find(
+      (r) =>
+        (!r.ray.guide?.implicit ||
+          candidate?.guide?.sourceId === r.ray.guide.sourceId ||
+          candidate?.composite === 'extension') &&
+        onTrack(r.track, position) &&
+        acceptsRay(r, position),
+    );
     if (ray)
       candidate = mergeFeedback(candidate, {
         ...ray.ray,

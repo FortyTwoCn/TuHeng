@@ -1,7 +1,12 @@
 /* 保留方向约束给复合求解，随后按屏幕距离和特征优先级为重合落点去重。 */
 import type { Vec2 } from '@tuheng/contracts';
 import { cross, distance, dot, length, scale, sub } from '../vectors';
-import { coincides, SNAP_DIRECTION_EPSILON, SNAP_POSITION_EPSILON } from './snap-tolerances';
+import {
+  coincides,
+  SNAP_DIRECTION_EPSILON,
+  SNAP_POSITION_EPSILON,
+  SNAP_RETENTION_BONUS,
+} from './snap-tolerances';
 import type { SnapCandidate, SnapGuide, SnapOptions } from './snap-types';
 
 const pointFeatureOrder: Partial<Record<SnapCandidate['kind'], number>> = {
@@ -79,9 +84,13 @@ export function rankSnapCandidates(
     const rank = priority(candidate);
     // Release a tracked line near a vertex, origin or intersection. Distances use CSS pixels.
     const preciseFeature = rank <= 0.2 && candidate.distance <= featureRadius;
-    const trackingBonus = previous?.id === candidate.id ? 0.18 : 0;
+    const trackingBonus = previous?.id === candidate.id ? SNAP_RETENTION_BONUS : 0;
     return (
-      candidate.distance / threshold + rank * 0.4 - trackingBonus - (preciseFeature ? 0.35 : 0)
+      candidate.distance / threshold +
+      rank * 0.4 +
+      (candidate.guide?.implicit ? 0.4 : 0) -
+      trackingBonus -
+      (preciseFeature ? 0.35 : 0)
     );
   };
   // Equal directions may arise from several parallel edges. Prefer the
@@ -139,5 +148,6 @@ export function rankSnapCandidates(
     sorted.find(
       (c) => c.distance <= threshold && isPointFeature(c) && acceptsHoverPoint(c.position),
     );
-  return { ordinary: result, precise, directions, alignments, hoverFeature };
+  const grid = sorted.find((c) => c.kind === 'GRID' && accepts(c.position));
+  return { ordinary: result, precise, directions, alignments, hoverFeature, grid };
 }

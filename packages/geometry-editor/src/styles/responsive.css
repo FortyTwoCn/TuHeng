@@ -153,15 +153,19 @@
     gap: 3px 4px;
   }
   .cad-history-actions {
+    flex-shrink: 0;
     padding-inline: 2px;
     border-right: 0;
   }
   .cad-top-styles {
     order: 1;
-    flex: 1 0 100%;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
   }
-  .cad-top-styles label {
-    font-size: 10px;
+  .cad-style-fields {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .cad-top-styles:empty {
     display: none;
@@ -170,6 +174,7 @@
     display: none;
   }
   .cad-sheet-control {
+    flex-shrink: 1;
     max-width: 48%;
   }
   .cad-sheet-control select {
@@ -203,11 +208,15 @@
   .geometry-editor .cad-steps .cad-action {
     padding-inline: 4px;
   }
+  .geometry-editor .cad-line-role-select,
   .geometry-editor .cad-pattern-select {
-    width: 69px;
+    width: 86px;
   }
   .geometry-editor .cad-width-select {
-    width: 100px;
+    width: 84px;
+  }
+  .cad-topbar .cad-grid-spacing {
+    font-size: 10px;
   }
   .cad-status-modes {
     flex-wrap: wrap;

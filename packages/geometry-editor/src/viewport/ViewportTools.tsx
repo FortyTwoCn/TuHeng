@@ -1,4 +1,4 @@
-import { angle, distance, sub } from '@tuheng/geometry-core';
+import { angle, distance, localToSheet, sub } from '@tuheng/geometry-core';
 import { DynamicLineInput } from './DynamicLineInput';
 import { FloatingInspector } from '../inspector/FloatingInspector';
 import { OperationRecovery } from './OperationRecovery';
@@ -37,6 +37,7 @@ export function ViewportTools({
     cancel,
     svg,
     shownCandidate,
+    candidateView,
     activeCursor,
     skippedPick,
     toggleSnapPreview,
@@ -97,6 +98,14 @@ export function ViewportTools({
       {(shownCandidate || (cad?.phase === 'points' && activeCursor && props.snapping)) && (
         <SnapFeedback
           candidate={shownCandidate}
+          cursor={shownCandidate && sheetToViewport(
+            activeCursor
+              ? localToSheet(doc, activeCursor.viewId, activeCursor.rawPosition)
+              : localToSheet(doc, candidateView, shownCandidate.position),
+            box,
+            scale,
+          ) || undefined}
+          size={size}
           paused={!!cad && skippedPick === cad.prefix}
           toggle={toggleSnapPreview}
         />

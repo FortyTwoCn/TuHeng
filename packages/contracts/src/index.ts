@@ -5,7 +5,7 @@ import { z } from 'zod';
 export * from './geometry';
 export * from './construction-animation';
 export { geometryDocumentJsonSchema } from './geometry-json-schema';
-import { GeometryDocument, GeometryEvidence, GeometryAnnotation } from './geometry';
+import { GeometryDocument, GeometryEvidence, GeometryAnnotation, isSubmissionGeometry } from './geometry';
 export const Points = z.number().int().min(0).max(100000);
 export const Role = z.enum([
   'STUDENT',
@@ -122,6 +122,7 @@ export const GradingRequest = z
       'geometry-review/1.3.0',
       'geometry-review/1.4.0',
       'geometry-review/1.5.0',
+      'geometry-review/1.6.0',
     ]),
     modelConfigId: z.string().nullable(),
     teacherRequirements: z.string().max(4000).optional(),
@@ -129,11 +130,7 @@ export const GradingRequest = z
   .refine(
     (r) =>
       r.submissionAssets.length > 0 ||
-      r.geometryEvidence?.answerDocument.entities.some(
-        (e) =>
-          r.geometryEvidence!.answerDocument.layers.find((l) => l.id === e.layerId)?.role !==
-          'PROBLEM_STEM',
-      ),
+      r.geometryEvidence?.answerDocument.entities.some(isSubmissionGeometry),
     '至少需要图片或几何作答',
   )
   .refine(
@@ -145,6 +142,7 @@ export const GradingRequest = z
         'geometry-review/1.3.0',
         'geometry-review/1.4.0',
         'geometry-review/1.5.0',
+        'geometry-review/1.6.0',
       ].includes(r.promptVersion),
     '几何证据需要新版提示词',
   )
@@ -171,7 +169,7 @@ export const GradingRequest = z
   .refine(
     (r) =>
       r.geometryEvidence?.schemaVersion !== 'tuheng.geometry/3.0.0' ||
-      r.promptVersion === 'geometry-review/1.5.0',
+      ['geometry-review/1.5.0', 'geometry-review/1.6.0'].includes(r.promptVersion),
     'CAD 作答需要包含关联标注与样条区间的评分证据版本',
   );
 export type GradingRequest = z.infer<typeof GradingRequest>;

@@ -2,7 +2,7 @@ import { resolveReference, point } from '@tuheng/geometry-core';
 import type { GeometryDocument, GeometryTargetRef } from '@tuheng/contracts';
 import type { Dispatch } from 'react';
 import type { ConstructionSession, SessionAction } from '../workspace/session';
-export function ConstructionPanel({
+export function LineRelationPanel({
   construction,
   document: doc,
   dispatch,
@@ -49,52 +49,6 @@ export function ConstructionPanel({
       <fieldset className="geo-fields" disabled={construction.phase === 'confirm'}>
         {construction.mode === 'create' ? (
           <>
-            <label>
-              几何范围
-              <select
-                value={construction.spec.geometryExtent}
-                onChange={(e) =>
-                  dispatch({
-                    type: 'patch',
-                    patch: {
-                      construction: {
-                        ...construction,
-                        spec: {
-                          ...construction.spec,
-                          geometryExtent: e.target.value as 'line' | 'segment',
-                        },
-                      },
-                    },
-                  })
-                }
-              >
-                <option value="line">无限辅助线</option>
-                <option value="segment">有限线段</option>
-              </select>
-            </label>
-            <label>
-              线型
-              <select
-                value={construction.spec.semanticStyle}
-                onChange={(e) =>
-                  dispatch({
-                    type: 'patch',
-                    patch: {
-                      construction: {
-                        ...construction,
-                        spec: {
-                          ...construction.spec,
-                          semanticStyle: e.target.value as 'visible' | 'hidden',
-                        },
-                      },
-                    },
-                  })
-                }
-              >
-                <option value="visible">实线</option>
-                <option value="hidden">虚线</option>
-              </select>
-            </label>
             <label>
               构造长度 (mm)
               <input

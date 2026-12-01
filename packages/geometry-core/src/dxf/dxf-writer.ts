@@ -79,6 +79,7 @@ export class DxfWriter {
       [dxfReferenceLayer, 8],
       [dxfLayerNames.PROBLEM_STEM, 5],
       [dxfLayerNames.STUDENT_ANSWER, 7],
+      [dxfLayerNames.AI_CORRECTION, 6],
       [dxfLayerNames.CONSTRUCTION, 8],
     ];
     layerColors.push(

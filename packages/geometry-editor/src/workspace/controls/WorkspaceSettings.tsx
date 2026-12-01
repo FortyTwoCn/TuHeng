@@ -219,9 +219,12 @@ export function WorkspaceSettings({
           />
           {
             {
-              PROBLEM_STEM: '题干图层',
-              STUDENT_ANSWER: '答案图层',
-              CONSTRUCTION: '辅助图层',
+              PROBLEM: '题目线',
+              ANSWER: '作答线',
+              AI_CORRECTION: 'AI 纠错线',
+              PROBLEM_STEM: '题目线',
+              STUDENT_ANSWER: '作答线',
+              CONSTRUCTION: '旧辅助图层',
             }[layer.role]
           }
         </label>

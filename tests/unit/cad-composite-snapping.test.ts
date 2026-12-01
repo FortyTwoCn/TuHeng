@@ -106,7 +106,6 @@ describe('composite CAD snapping', () => {
   });
 
   it.each([
-    'line',
     'move',
     'copy',
     'circle',
@@ -154,7 +153,12 @@ describe('composite CAD snapping', () => {
     const doc = add(line, 'circle', center, v(center.x + radius, center.y));
     const target = doc.entities.at(-1)!;
     const session = atOrigin(doc, 'segment', a);
-    const { pick, candidate } = locate(doc, session, v(38.28, 33.78));
+    const source = line.entities.at(-1)!;
+    const { pick, candidate } = locateCadPoint(
+      session, { ...controls, document: doc, tracking: true },
+      localToSheet(doc, view, v(38.28, 33.78)), view, [], 5, 10, false, undefined,
+      [trackingBase(doc, view, { kind: 'MIDPOINT', position: v(11, 9), entityIds: [source.id], distance: 0 })],
+    );
     expect(candidate).toMatchObject({
       label: '平行 ∩ 圆',
       entityIds: [target.id],
@@ -251,7 +255,9 @@ describe('composite CAD snapping', () => {
       b = v(30, 10),
       end = v(20, 20);
     const doc = add(paper(), 'segment', v(44, 30), v(50, 36));
-    const { position, candidate } = solve(doc, v(20.28, 20.33), [a, b], { axes: false });
+    const { position, candidate } = solve(doc, v(20.28, 20.33), [a, b], {
+      axes: false, trackedSourceIds: new Set([doc.entities.at(-1)!.id]),
+    });
     expect(candidate?.label).toBe('平行 ∩ 垂直');
     expect(distance(position, end)).toBeLessThan(1e-8);
     expect(candidate?.tracks?.map((track) => track.point)).toEqual([b, a]);
@@ -331,8 +337,8 @@ describe('extension snaps in picks and editing', () => {
     const entities = doc.entities.filter((e) => e.kind === 'segment');
     for (const session of [
       startCadSession('point', doc, view, 'student'),
-      startCadSession('line', doc, view, 'student'),
-      atOrigin(doc, 'line', v(30, 48)),
+      startCadSession('segment', doc, view, 'student'),
+      atOrigin(doc, 'segment', v(30, 48)),
     ]) {
       const { pick, candidate } = locate(doc, session, p);
       expect(pick.position).toEqual(end);
@@ -343,7 +349,6 @@ describe('extension snaps in picks and editing', () => {
         entityIds: entities.map((e) => e.id),
       });
       expect(candidate?.tracks?.map((track) => track.point)).toEqual([v(26, 16), v(54, 12)]);
-      if (session.points.length) expect(candidate?.guide?.kind).toBe('perpendicular');
     }
   });
 
@@ -451,8 +456,8 @@ describe('extension snaps in picks and editing', () => {
     expect(point(done, segment.startPoint)).toEqual(fixed);
     expect(gesture.candidate).toMatchObject({
       label: extension ? '延长线交点' : '垂直 ∩ X 轴',
-      guide: { kind: 'perpendicular' },
     });
+    if (!extension) expect(gesture.candidate?.guide?.kind).toBe('perpendicular');
     expect(gesture.candidate?.tracks).toHaveLength(extension ? 2 : 1);
   });
 

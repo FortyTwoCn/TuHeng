@@ -54,7 +54,6 @@ function run(
 const primitives: [CadCommandId, CadEvent[], GeometryEntity['kind']][] = [
   ['point', [p(0, 0)], 'point'],
   ['segment', [p(1, 1), p(4, 5)], 'segment'],
-  ['line', [p(1, 1), p(4, 5)], 'line'],
   ['rectangle', [p(2, 3), p(6, 8)], 'segment'],
   ['circle', [p(2, 3), p(6, 3)], 'circle'],
   ['arc', [p(2, 3), p(6, 3), p(2, 7)], 'arc'],
@@ -83,7 +82,7 @@ describe('shared CAD command and immutable document workflows', () => {
     const next = cadStep(anchored,doc,p(4,5)).document!;
     const line = next.entities.at(-1)!;
     expect(line.lineStyle).toBe(role==='student'?'ANSWER_HIDDEN':'PROBLEM_HIDDEN');
-    expect(next.layers.find(l=>l.id===line.layerId)?.role).toBe(role==='student'?'STUDENT_ANSWER':'PROBLEM_STEM');
+    expect(next.layers.find(l=>l.id===line.layerId)?.role).toBe(role==='student'?'ANSWER':'PROBLEM');
     expect(line.appearance?.pattern).toBe('DASHED');
   });
   it.each(primitives)(

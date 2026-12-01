@@ -4,11 +4,13 @@ import { loadGeometryDocument } from '@tuheng/geometry-core';
 import { prepareLogin } from './identity-login';
 import { choose } from './editor-controls';
 import { at } from './editor-fixture';
+import { captureCadReconstruction } from './cad-reconstruction-evidence';
 import { unjoinedBox } from '../drawing-projection-fixtures';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 const svg = (page: Page) => page.getByLabel('统一展开图绘图区');
 const preview = (page: Page) => page.getByRole('region', { name: '立体图三维预览' });
+const evidence = process.env.CAD_M15_EVIDENCE;
 async function openDrawing(page: Page) {
   const email = await prepareLogin(page, 'student', '/geometry');
   await email.fill('student@tuheng.local');
@@ -65,6 +67,7 @@ test('原始 9-28 DXF 经正式导入对话框和计算 Worker 生成实体', as
     contentType: 'application/json',
   });
   expect(ms).toBeLessThan(1500);
+  if (evidence) await captureCadReconstruction(page, '13-dxf-solid', evidence);
 });
 
 test('手工在三面绘制无名线段并显示六条投影射线', async ({ page }) => {
@@ -97,6 +100,7 @@ test('手工在三面绘制无名线段并显示六条投影射线', async ({ pa
   const canvas = preview(page).locator('canvas');
   await expect(canvas).toHaveAttribute('data-spatial-points', '2');
   await expect(canvas).toHaveAttribute('data-projection-rays', '6');
+  if (evidence) await captureCadReconstruction(page, '13-unnamed-projections', evidence);
 });
 
 test('线段夹点释放后共用目标 ID，单次撤销恢复缺口', async ({ page }) => {
@@ -135,4 +139,5 @@ test('线段夹点释放后共用目标 ID，单次撤销恢复缺口', async ({
   await choose(page, '恢复');
   await generate(page);
   await expect(preview(page)).toHaveAttribute('data-scene-kind', 'SOLID');
+  if (evidence) await captureCadReconstruction(page, '13-joined-contour', evidence);
 });

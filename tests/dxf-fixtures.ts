@@ -44,6 +44,7 @@ export const dxfLine = (a: Vec2, b: Vec2, layer = '0'): Pair[] => [
 
 export function dxfRoundTripFixture() {
   const doc = createDocument('VH_PROJECTION');
+  doc.layers.push({ id: 'construction', role: 'CONSTRUCTION' });
   const base = { viewId: 'view-0', layerId: 'answer', lineStyle: 'ANSWER_VISIBLE' } as const;
   const points: GeometryEntity[] = [
     { x: 13.123456, y: 17.987654 },

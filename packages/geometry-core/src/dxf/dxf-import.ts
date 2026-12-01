@@ -25,11 +25,12 @@ import { readDxfStyles } from './dxf-styles';
 import { validDxfShape } from './dxf-shapes';
 import { createDocument } from '../projections';
 import { upgradeGeometryDocument } from '../sheet';
+import { drawingLayer, withCorrectionLayer } from '../drafting-styles';
 
 export interface DxfImportOptions {
   document?: GeometryDocument;
   editorType?: EditorType;
-  role?: 'teacher' | 'student' | 'drawing';
+  role?: 'teacher' | 'student' | 'drawing' | 'standalone' | 'problem';
   mode?: 'merge' | 'replace';
   placement?: 'preserve' | 'center';
 }
@@ -53,11 +54,13 @@ export interface DxfImportReport {
 export function importDxfToDocument(text: string, options: DxfImportOptions = {}): DxfImportReport {
   const source = options.document ?? createDocument(options.editorType ?? 'VHW_PROJECTION');
   const requestedRole = options.role ?? (options.document ? 'student' : 'drawing');
-  const stem = source.layers.find((layer) => layer.role === 'PROBLEM_STEM');
+  const stem = drawingLayer(source, 'PROBLEM');
   const role =
-    requestedRole === 'drawing' && source.entities.some((entity) => entity.layerId === stem?.id)
-      ? 'student'
-      : requestedRole;
+    requestedRole === 'standalone'
+      ? 'drawing'
+      : requestedRole === 'drawing' && source.entities.some((e) => e.layerId === stem?.id)
+        ? 'student'
+        : requestedRole;
   const sections = parseDxfSections(text);
   const unitScale = dxfUnitScale(sections.get('HEADER') ?? []);
   const styleFor = readDxfStyles(sections.get('TABLES') ?? []);
@@ -124,11 +127,16 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
       if (shapeCount > GEOMETRY_DOCUMENT_MAX_ENTITIES) throw Error('转换图元数量超过图纸上限 2000');
       const width =
         type === 'LWPOLYLINE' ? dxfNumber(tags, 43, 0) * unitScale * (parent?.factor ?? 1) : 0;
+      const style = styleFor(tags, metadata, layer, role, width, parent);
+      if (style.layerRole === 'AI_CORRECTION' && (role === 'student' || role === 'problem')) {
+        ignore(type, '此图纸的作图权限不包含 AI 纠错线');
+        return;
+      }
       batches.push({
         type,
         sourceIndex,
         shapes,
-        style: styleFor(tags, metadata, layer, role, width, parent),
+        style,
         frameHint: parent ? undefined : dxfAppValue(metadata, 'FRAME'),
       });
       if (type === 'HATCH') warn(type, '已提取剖面边界');
@@ -144,10 +152,13 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
     createdEntityCount = 0;
   if (batches.length) {
     const current = upgradeGeometryDocument(source);
-    const base =
+    const prepared =
       options.mode === 'replace'
-        ? clearEditable(current, role === 'teacher' ? role : 'student', { preserveSurvivors: true })
+        ? clearEditable(current, role === 'student' ? 'student' : 'teacher', { preserveSurvivors: true })
         : current;
+    const base = batches.some((batch) => batch.style.layerRole === 'AI_CORRECTION')
+      ? withCorrectionLayer(prepared)
+      : prepared;
     const { added, imported } = materializeDxf(
       base,
       batches,

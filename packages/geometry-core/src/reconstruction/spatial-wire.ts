@@ -1,5 +1,5 @@
 import type { SolidPoint } from './spatial-math';
-import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
+import { lineStyleRole, type GeometryDocument, type GeometryEntity, type LayerRole, type Vec2 } from '@tuheng/contracts';
 import { pointReferences } from '../document/entity-coordinates';
 import {
   toProjectionPlane,
@@ -8,7 +8,7 @@ import {
 } from '../projection-coordinates';
 import { distance } from '../vectors';
 
-export type SpatialRole = 'PROBLEM' | 'ANSWER' | 'CONSTRUCTION';
+export type SpatialRole = LayerRole | 'CONSTRUCTION';
 export type ProjectionSource = { viewId: string; entityId: string };
 export type SpatialProjection = ProjectionSource & {
   nodeId: string;
@@ -37,7 +37,7 @@ export type ProjectionWire = ProjectionSource & {
 export function spatialRole(doc: GeometryDocument, entity: GeometryEntity): SpatialRole {
   const role = doc.layers.find(({ id }) => id === entity.layerId)?.role;
   if (role === 'CONSTRUCTION' || entity.lineStyle === 'CONSTRUCTION') return 'CONSTRUCTION';
-  return role === 'PROBLEM_STEM' ? 'PROBLEM' : 'ANSWER';
+  return lineStyleRole(entity.lineStyle) ?? 'CONSTRUCTION';
 }
 
 export function pointName(
@@ -63,6 +63,7 @@ export function projectionWire(
   const byView = new Map(views.map((v) => [v.view.id, v]));
   const controls = new Set(doc.entities.flatMap(pointReferences));
   const eligible = (e: GeometryEntity) =>
+    e.lineStyle !== 'AI_CORRECTION' &&
     e.scope !== 'SHEET' && !['CENTER', 'PHANTOM', 'GUIDE'].includes(e.appearance?.pattern ?? '');
   const endpoints = new Set(
     doc.entities.flatMap((e) =>

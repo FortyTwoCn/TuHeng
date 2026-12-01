@@ -14,6 +14,7 @@ import { clipLine, lineGeometry, type Bounds } from './primitives/line-geometry'
 import { arcSvgPath, planeOutline } from './math';
 export const semanticLineStyles = {
   CONSTRUCTION: { stroke: '#9ca3af', strokeDasharray: '5 5' },
+  AI_CORRECTION: { stroke: '#c33266' },
   ANSWER_VISIBLE: { stroke: '#17212f' },
   ANSWER_HIDDEN: { stroke: '#17212f', strokeDasharray: '7 4' },
   PROBLEM_VISIBLE: { stroke: '#2563eb' },

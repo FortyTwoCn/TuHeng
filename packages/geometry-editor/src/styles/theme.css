@@ -25,9 +25,7 @@
   --cad-spatial-axis: #25364b;
   --cad-spatial-linked: #036e7f;
   --cad-spatial-halo: #f3faff;
-  --cad-stroke-center: #d16666;
-  --cad-stroke-phantom: #c78235;
-  --cad-stroke-guide: #a37eda;
+  --cad-correction: #c33266;
   --cad-solid-front-tone: 198 47%;
   --cad-solid-back-tone: 216 47%;
   --cad-chrome: #e5eff2;
@@ -87,6 +85,7 @@
   --cad-ink: #e7f1f4;
   --cad-axis: #7c9ea9;
   --cad-stem: #8dbbff;
+  --cad-correction: #ff84ab;
   --cad-scene-center: #263f50;
   --cad-scene-edge: #10222e;
   --cad-solid-lightness: 50;

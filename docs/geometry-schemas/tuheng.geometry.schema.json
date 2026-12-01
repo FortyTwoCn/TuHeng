@@ -100,7 +100,7 @@
     },
     "layers": {
       "minItems": 3,
-      "maxItems": 3,
+      "maxItems": 4,
       "type": "array",
       "items": {
         "$ref": "#/$defs/__schema7"
@@ -562,6 +562,9 @@
         "role": {
           "type": "string",
           "enum": [
+            "PROBLEM",
+            "ANSWER",
+            "AI_CORRECTION",
             "PROBLEM_STEM",
             "STUDENT_ANSWER",
             "CONSTRUCTION"
@@ -1598,11 +1601,12 @@
     "__schema9": {
       "type": "string",
       "enum": [
-        "CONSTRUCTION",
+        "PROBLEM_VISIBLE",
+        "PROBLEM_HIDDEN",
         "ANSWER_VISIBLE",
         "ANSWER_HIDDEN",
-        "PROBLEM_VISIBLE",
-        "PROBLEM_HIDDEN"
+        "AI_CORRECTION",
+        "CONSTRUCTION"
       ]
     },
     "__schema10": {

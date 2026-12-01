@@ -19,7 +19,8 @@ import {
 import type { Hit, SessionInteraction as InteractionState } from './interaction-controller';
 import { movingIds } from './interaction-controller';
 import type { CadPick } from './cad-pointer';
-import type { Appearance } from '../workspace/controls/CadPreferences';
+import type { DrawingAppearance as Appearance } from '@tuheng/geometry-core';
+import type { LayerRole } from '@tuheng/contracts';
 import type { EditorControls, Tool } from '../workspace/types';
 import { draftingSnapControls } from './drafting-snap-controls';
 export interface Gesture {
@@ -31,6 +32,7 @@ export interface Gesture {
   subtract: boolean;
   penOwnsInput: boolean;
   appearance: Appearance;
+  lineRole?: LayerRole;
   id: number;
   start: Vec2;
   last: Vec2;

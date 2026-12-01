@@ -1,4 +1,4 @@
-import { DraftingCompass, Hash } from 'lucide-react';
+import { Hash } from 'lucide-react';
 import { FamilyTool, SelectionTool, ToolButton, ToolGroup, ToolList } from './RailToolMenu';
 import { navigateButtons } from './button-navigation';
 import type { RailControls, RailId } from './rail-tools';
@@ -23,7 +23,6 @@ const dimensions: RailId[] = [
   'radiusDimension',
   'diameterDimension',
 ];
-const construction: RailId[] = ['line', 'new-axis'];
 const symbols: RailId[] = ['datum', 'roughness', 'toleranceFrame', 'toleranceText'];
 
 export function DrawingRail(controls: RailControls) {
@@ -53,7 +52,7 @@ export function DrawingRail(controls: RailControls) {
             ),
           )}
         </div>
-        <ToolGroup label="构造" icon={DraftingCompass} ids={construction} controls={controls} />
+        <ToolButton id="new-axis" controls={controls} />
         <h3>标注</h3>
         <ToolList ids={dimensions} controls={controls} />
         <ToolGroup label="工程符号" icon={Hash} ids={symbols} controls={controls} />

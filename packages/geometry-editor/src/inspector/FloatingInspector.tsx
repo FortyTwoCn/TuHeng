@@ -135,6 +135,7 @@ export function FloatingInspector({
             document={doc}
             selected={p.selected}
             role={p.role}
+            lineRoles={p.lineRoles}
             readOnly={p.readOnly}
             commit={p.commit}
             report={p.report}

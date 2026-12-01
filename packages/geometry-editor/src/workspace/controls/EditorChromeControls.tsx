@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
-import type { GeometryDocument, EditorType } from '@tuheng/contracts';
+import type { GeometryDocument, EditorType, LayerRole } from '@tuheng/contracts';
 import { CAD_COMMANDS, editorRegistry, serializeGeometryDocument } from '@tuheng/geometry-core';
-import { DrawingAppearance } from './CadPreferences';
+import { DrawingAppearance } from './DrawingAppearance';
 import { commandRegistry } from '../../commands/commands';
 import { GridSpacing } from './GridSpacing';
 import { WorkspaceSettings } from './WorkspaceSettings';
@@ -28,6 +28,7 @@ export function EditorHeader({
   chrome,
   commands,
   role,
+  lineRoles,
   readOnly,
   locked,
   layout,
@@ -38,6 +39,7 @@ export function EditorHeader({
   fileActions,
 }: Context & {
   layout: WorkspaceLayout;
+  lineRoles: readonly LayerRole[];
   changeMode: (mode: WorkspaceMode) => void;
   standalone: boolean;
   documentName?: string;
@@ -124,31 +126,34 @@ export function EditorHeader({
           <span className="cad-sheet-title">{editorRegistry[doc.editorType].name}</span>
         )
       }
+      gridControl={
+        (!layout.playback || layout.authoring) && (
+          <GridSpacing
+            key={doc.settings.grid}
+            readOnly={locked}
+            value={doc.settings.grid}
+            report={report}
+            change={(grid) =>
+              commit({ ...doc, settings: { ...doc.settings, grid } }, '设置网格间距')
+            }
+          />
+        )
+      }
       styleControls={
         (!layout.playback || layout.authoring) && (
-          <>
-            <DrawingAppearance
-              theme={settings.theme}
-              initial={drawingDefaults}
-              doc={doc}
-              selected={selected}
-              role={role}
-              readOnly={locked}
-              commit={commit}
-              change={setDrawingDefaults}
-              report={report}
-              focusCanvas={focusCanvas}
-            />
-            <GridSpacing
-              key={doc.settings.grid}
-              readOnly={locked}
-              value={doc.settings.grid}
-              report={report}
-              change={(grid) =>
-                commit({ ...doc, settings: { ...doc.settings, grid } }, '设置网格间距')
-              }
-            />
-          </>
+          <DrawingAppearance
+            theme={settings.theme}
+            initial={drawingDefaults}
+            doc={doc}
+            selected={selected}
+            role={role}
+            lineRoles={lineRoles}
+            readOnly={locked}
+            commit={commit}
+            change={setDrawingDefaults}
+            report={report}
+            focusCanvas={focusCanvas}
+          />
         )
       }
     />

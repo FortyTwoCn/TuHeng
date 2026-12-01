@@ -14,15 +14,11 @@ import {
   sheetToLocal,
   foot,
   type PenOptions,
-  type PenStrokeStyle,
+  type DrawingStyleOptions,
 } from '@tuheng/geometry-core';
 import type { Ruler } from '../workspace/types';
 import type { EditorControls } from '../workspace/types';
-import type { Appearance } from '../workspace/controls/CadPreferences';
 export type StrokeSample = Vec2 & { pressure: number };
-export function penStrokeStyle({ pattern }: Appearance): PenStrokeStyle {
-  return pattern === 'GUIDE' ? 'construction' : pattern === 'DASHED' ? 'hidden' : 'visible';
-}
 export function rawStrokeDocument(
   base: GeometryDocument,
   viewId: string,
@@ -56,11 +52,11 @@ export function finishPen(
     role: 'teacher' | 'student';
     samples: StrokeSample[];
     scale: number;
-    penStyle?: PenStrokeStyle;
+    drawing?: DrawingStyleOptions;
   },
 ) {
   const { viewId, role, samples, scale } = options;
-  const penOptions: PenOptions = { cssPixelsPerMm: scale, style: options.penStyle };
+  const penOptions: PenOptions = { cssPixelsPerMm: scale, drawing: options.drawing };
   if (samples.length >= 4096)
     return {
       kind: 'document' as const,
@@ -79,7 +75,7 @@ export function finishPen(
     message:
       entity.kind === 'polyline'
         ? '未能可靠拟合为直线、圆、圆弧或曲线，已保留原笔迹'
-        : `已自动拟合为${{ circle: '圆', arc: '圆弧', segment: '直线', line: '无限辅助线', curve: '曲线' }[entity.kind as 'circle' | 'arc' | 'segment' | 'line' | 'curve']}，可恢复原始笔迹`,
+        : `已自动拟合为${{ circle: '圆', arc: '圆弧', segment: '直线', curve: '曲线' }[entity.kind as 'circle' | 'arc' | 'segment' | 'curve']}，可恢复原始笔迹`,
   };
 }
 
@@ -90,7 +86,7 @@ export function settlePen(
   scale: number,
   threshold: number,
   paused: boolean,
-  style: PenStrokeStyle,
+  drawing: DrawingStyleOptions,
 ) {
   const { document: doc, role } = controls;
   const guided = rulerSamples(samples, controls.ruler, scale);
@@ -98,7 +94,7 @@ export function settlePen(
     viewId,
     role,
     scale,
-    penStyle: style,
+    drawing,
     samples: guided.map((p) => ({ ...sheetToLocal(doc, viewId, p), pressure: p.pressure })),
   });
   const raw = result.document,
@@ -118,12 +114,12 @@ export function settlePen(
       threshold,
     };
     try {
-      if (entity.kind === 'line' || entity.kind === 'segment') {
+      if (entity.kind === 'segment') {
         const fit = penLinePreview(doc, raw, scale, options);
         if (fit) {
           next = applyPenLineFit(doc, raw, fit, role);
           if (fit.directionLabel)
-            message = `已自动拟合并校正为${fit.directionLabel}${entity.kind === 'line' ? '辅助线' : '直线'}，可取消本次吸附或恢复原始笔迹`;
+            message = `已自动拟合并校正为${fit.directionLabel}直线，可取消本次吸附或恢复原始笔迹`;
         }
       } else if (entity.kind === 'curve') {
         next = snapPenCurve(doc, raw, role, scale, options);

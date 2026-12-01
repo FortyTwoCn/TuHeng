@@ -12,6 +12,7 @@ import {
 import { ViewportDrawing } from './ViewportDrawing';
 import { MeasurementOverlay } from './MeasurementOverlay';
 import { RelationGuide } from './RelationGuide';
+import { SnapMarker } from './SnapMarker';
 import type { CadPick } from './cad-pointer';
 import type { SessionInteraction } from './interaction-controller';
 import type { AxisDraft } from '../commands/axis-command';
@@ -90,7 +91,7 @@ export function ViewportScene({
   const lineSheet = cad && lineEnd && localToSheet(doc, cad.viewId, lineEnd);
   const leaf = measurementDocument?.entities.at(-1);
   const measure =
-    cad && measurementDocument && ['segment', 'line', 'circle', 'arc'].includes(cad.commandId);
+    cad && measurementDocument && ['segment', 'circle', 'arc'].includes(cad.commandId);
   const grips =
     !cad && !readOnly && tool === 'select'
       ? gripDocument.entities
@@ -122,7 +123,6 @@ export function ViewportScene({
         scale={scale}
         preview={cad ? [] : path}
         steps={points}
-        candidate={snapSheet}
         axisDraft={axis?.preview ?? null}
       />
       {grips.map((grip) => {
@@ -248,6 +248,9 @@ export function ViewportScene({
             />
           );
         })}
+      {canGuide && candidate && snapSheet && (
+        <SnapMarker candidate={candidate} at={snapSheet} scale={scale} />
+      )}
       {measure && (
         <MeasurementOverlay
           doc={measurementDocument}

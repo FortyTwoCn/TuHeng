@@ -92,10 +92,13 @@
   width: 168px;
 }
 .geometry-editor .cad-pattern-select {
-  width: 76px;
+  width: 92px;
 }
 .geometry-editor .cad-width-select {
   width: 111px;
+}
+.geometry-editor .geo-fields > .cad-top-select > select {
+  width: 100%;
 }
 .geometry-editor .cad-theme-ink {
   min-height: 31px;

@@ -348,7 +348,7 @@ it.each([
     expect(review.suggestions[0].geometryHighlights[0]).toEqual([
       ...new Set([answer.entities.at(-1)!.id, ...cited.entityIds]),
     ]);
-    expect(result.versions.prompt).toBe('geometry-review/1.5.0');
+    expect(result.versions.prompt).toBe('geometry-review/1.6.0');
     expect(request.geometryEvidence?.narrative).toContain('实际测量值 10 mm');
     expect(request.geometryEvidence?.narrative).toContain('用户覆盖文字 "100"');
     expect(request.geometryEvidence?.answerDocument.entities.map((e) => e.kind)).toEqual(

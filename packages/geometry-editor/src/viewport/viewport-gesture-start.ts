@@ -83,6 +83,7 @@ export function beginViewportGesture(
     pausedSnap: e.altKey || (!!cad && skippedPick === cad.prefix),
     tool,
     appearance: props.appearance,
+    lineRole: props.lineRole,
     hit,
     ids,
     viewId: frameId,

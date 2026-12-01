@@ -1,6 +1,16 @@
-import type { GeometryDocument, GeometryEntity } from '@tuheng/contracts';
+import { createId, lineStyleRole, type GeometryDocument, type GeometryEntity, type LayerRole } from '@tuheng/contracts';
 import type { CadSession } from './session/cad-session-types';
 import { editable, transact } from '../document/document';
+import { removeUnusedControlPoints } from '../document/document-editing';
+import { mapPointReferences } from '../document/entity-coordinates';
+import {
+  canShareDrawingPoint,
+  checkedLineRole,
+  drawingLayer,
+  linePattern,
+  lineStyleForRole,
+  withCorrectionLayer,
+} from '../drafting-styles';
 import type { CadEntity } from '@tuheng/contracts';
 import { add, sub } from '../vectors';
 import { readRoughnessDetails, readToleranceRows } from './engineering-parameters';
@@ -165,6 +175,7 @@ export function setCadAppearance(
     | NonNullable<GeometryEntity['appearance']>
     | ((entity: GeometryEntity) => NonNullable<GeometryEntity['appearance']>),
   role: CadSession['role'],
+  lineRole?: LayerRole,
 ) {
   const selected = new Set(ids);
   if (
@@ -172,25 +183,47 @@ export function setCadAppearance(
     ids.some((id) => !doc.entities.some((e) => e.id === id && editable(doc, e, role)))
   )
     throw Error('选集含不可编辑对象');
+  if (lineRole) checkedLineRole(role, lineRole);
   return transact(
     doc,
     (d) => {
-      d.schemaVersion = 'tuheng.geometry/3.0.0';
+      if (lineRole === 'AI_CORRECTION') d.layers = withCorrectionLayer(d).layers;
+      const layer = lineRole && drawingLayer(d, lineRole);
       for (const e of d.entities) {
         if (!selected.has(e.id)) continue;
         const patch = typeof appearance === 'function' ? appearance(e) : appearance;
+        const pattern = patch.pattern ?? linePattern(e);
+        const styleRole = lineRole ?? lineStyleRole(e.lineStyle);
         e.appearance = { ...e.appearance, ...patch };
-        if (patch.pattern && patch.pattern !== 'GUIDE' && e.lineStyle !== 'CONSTRUCTION') {
-          const hidden = patch.pattern === 'DASHED';
-          e.lineStyle = e.lineStyle.startsWith('PROBLEM')
-            ? hidden
-              ? 'PROBLEM_HIDDEN'
-              : 'PROBLEM_VISIBLE'
-            : hidden
-              ? 'ANSWER_HIDDEN'
-              : 'ANSWER_VISIBLE';
+        if (layer) {
+          if (layer.id !== e.layerId && !('color' in patch)) delete e.appearance.color;
+          e.layerId = layer.id;
+          e.appearance.pattern = pattern;
         }
+        if (styleRole && (layer || patch.pattern)) e.lineStyle = lineStyleForRole(styleRole, pattern);
       }
+      if (!layer || !lineRole) return;
+      const clones = new Map<string, string>();
+      for (const e of d.entities.filter((entity) => selected.has(entity.id))) {
+        mapPointReferences(e, (id) => {
+          const point = d.entities.find((entity) => entity.id === id);
+          if (point?.kind !== 'point' || canShareDrawingPoint(d, layer.id, point.layerId)) return id;
+          const existing = clones.get(id);
+          if (existing) return existing;
+          const clone = createId();
+          clones.set(id, clone);
+          d.entities.push({
+            ...point,
+            id: clone,
+            layerId: layer.id,
+            lineStyle: lineStyleForRole(lineRole, linePattern(e)),
+            appearance: e.appearance,
+            labelVisible: false,
+          });
+          return clone;
+        });
+      }
+      removeUnusedControlPoints(d, new Set(clones.keys()), role);
     },
     role,
   );

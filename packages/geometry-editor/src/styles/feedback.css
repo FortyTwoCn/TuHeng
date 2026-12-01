@@ -66,6 +66,21 @@
 .geo-snap-feedback span {
   font-size: 10px;
 }
+.geo-snap-cursor {
+  position: absolute;
+  z-index: 54;
+  max-width: min(170px, 56%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 5px;
+  border: 1px solid var(--cad-active-line);
+  border-radius: 4px;
+  background: var(--cad-raised);
+  color: var(--cad-accent);
+  font-size: 11px;
+  pointer-events: none;
+}
 .geo-operation-panel {
   grid-row: 2;
   display: flex;

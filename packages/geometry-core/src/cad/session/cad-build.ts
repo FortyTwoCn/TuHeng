@@ -1,5 +1,5 @@
 /* 将已具备参数的命令求值为图纸。预览复用同一几何规则，正式写入经过文档事务。 */
-import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
+import { GEOMETRY_DOCUMENT_VERSION, type GeometryDocument, type Vec2 } from '@tuheng/contracts';
 import type { CadSession } from './cad-session-types';
 import { cadNumber } from '../cad-input';
 import { cadPrimitiveEntities } from '../cad-primitives';
@@ -7,7 +7,8 @@ import { hatchStrokes } from '../hatch';
 import { clearEditable, deleteEntities, deletionSet } from '../../document/document-editing';
 import { transact } from '../../document/document';
 import { angle, cross, distance, sub } from '../../vectors';
-import { localToSheet, viewTransform } from '../../sheet';
+import { localToSheet, upgradeGeometryDocument, viewTransform } from '../../sheet';
+import { checkedLineRole, withCorrectionLayer } from '../../drafting-styles';
 import { transformSelection } from '../cad-transforms';
 import { trimAt, trimInBox, extendAt } from '../cad-cut';
 import { cornerAt } from '../cad-corners';
@@ -88,17 +89,22 @@ export function buildCadDocument(
     case 'clear':
       return preview ? doc : clearEditable(doc, s.role);
     default: {
-      const entities = cadPrimitiveEntities(doc, s, pickedNodes);
+      const lineRole = checkedLineRole(s.role, s.lineRole);
+      const base: GeometryDocument =
+        lineRole === 'AI_CORRECTION'
+          ? { ...withCorrectionLayer(upgradeGeometryDocument(doc)), schemaVersion: GEOMETRY_DOCUMENT_VERSION }
+          : doc;
+      const entities = cadPrimitiveEntities(base, s, pickedNodes);
       if (!entities.length) return doc;
       if (entities[0].kind === 'hatch' && !preview) hatchStrokes(doc, entities[0]);
       return preview
         ? {
-            ...doc,
+            ...base,
             schemaVersion: 'tuheng.geometry/3.0.0',
             entities: [...doc.entities, ...entities],
           }
         : transact(
-            doc,
+            base,
             (d) => {
               d.schemaVersion = 'tuheng.geometry/3.0.0';
               d.entities.push(...entities);

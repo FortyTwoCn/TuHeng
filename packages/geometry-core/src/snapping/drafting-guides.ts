@@ -12,6 +12,7 @@ export interface TrackingBase {
   position: Vec2;
   direction?: Vec2;
   directions?: readonly Vec2[];
+  sourceIds?: readonly string[];
   /** Coordinates are local to this view, or to the active view if omitted. */
   viewId?: string;
 }
@@ -23,6 +24,7 @@ export function trackingBase(
   options: SnapOptions = {},
 ): TrackingBase & { viewId: string } {
   const directions: Vec2[] = [];
+  const sourceIds: string[] = [];
   for (const entry of snapIndex(doc, viewId).entries) {
     const { entity, shape } = entry;
     if (entity?.kind !== 'segment' || shape.kind !== 'line' || !visibleSnapEntry(entry, options))
@@ -32,6 +34,7 @@ export function trackingBase(
       candidate.kind === 'COINCIDENT' &&
       (coincides(candidate.position, a) || coincides(candidate.position, add(a, d)));
     if (!atEndpoint && !candidate.entityIds.includes(entity.id)) continue;
+    sourceIds.push(entity.id);
     const direction = unit(d);
     if (
       length(direction) > 0 &&
@@ -39,7 +42,7 @@ export function trackingBase(
     )
       directions.push(direction);
   }
-  return { viewId, position: candidate.position, direction: directions[0], directions };
+  return { viewId, position: candidate.position, direction: directions[0], directions, sourceIds };
 }
 
 /** 跨视图基点经局部 → 图纸 → 目标局部换算；方向只施加线性变换，去掉同轴重合导线。 */

@@ -69,9 +69,9 @@ export function createDocument(editorType: EditorType): GeometryDocument {
       signs: [1, i === 1 ? -1 : 1],
     })),
     layers: [
-      { id: 'stem', role: 'PROBLEM_STEM' },
-      { id: 'answer', role: 'STUDENT_ANSWER' },
-      { id: 'construction', role: 'CONSTRUCTION' },
+      { id: 'stem', role: 'PROBLEM' },
+      { id: 'answer', role: 'ANSWER' },
+      { id: 'ai-correction', role: 'AI_CORRECTION' },
     ],
     entities: [],
     constraints: [],

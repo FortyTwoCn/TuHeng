@@ -54,7 +54,6 @@ export async function activateCommand(editor: Locator, id: string, touch = false
     toleranceFrame: '工程符号',
     toleranceText: '工程符号',
     arc3: '圆弧工具',
-    line: '构造',
     connect: '关系',
     box: '选择方式',
     pan: '选择方式',

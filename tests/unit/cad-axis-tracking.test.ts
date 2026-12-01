@@ -176,12 +176,17 @@ describe('point feature acquisition during a CAD command', () => {
     const doc = addOnSheet(source, top, v(-80, -42), v(-77, -46));
     const drawing = beginSegment(doc, top, q2);
     const base = baseIn(doc, front, p2);
+    const edge = doc.entities.at(-1)!;
+    const sampled = trackingBase(doc, top, {
+      kind: 'MIDPOINT', entityIds: [edge.id], distance: 0,
+      position: sheetToLocal(doc, top, v(-78.5, -44)),
+    });
     for (const [near, exact] of [
       [v(-59.5, -25.4), q1],
       [v(-9.6, -74.5), v(-10, -75)],
       [v(19.7, -64.5), v(20, -65)],
     ]) {
-      const end = locate(drawing, near, [base]);
+      const end = locate(drawing, near, [base, sampled]);
       expect(end.candidate?.equalLength).toEqual({
         sourceId: source.entities.at(-1)!.id,
         length: 50,
@@ -357,7 +362,11 @@ describe('tracking on the unfolded sheet', () => {
       position: v(63, 36),
     }).session!;
     const origin = v(-33, -31);
-    const { candidate, pick } = locate(session, v(-33.3, 65.7), [baseIn(doc, top, origin)]);
+    const edge = doc.entities.at(-1)!;
+    const sampled = trackingBase(doc, front, {
+      kind: 'MIDPOINT', entityIds: [edge.id], distance: 0, position: v(57.5, 12.5),
+    });
+    const { candidate, pick } = locate(session, v(-33.3, 65.7), [baseIn(doc, top, origin), sampled]);
     expect(candidate).toMatchObject({ label: '追踪交点', guide: { kind: 'parallel' } });
     expect(localToSheet(doc, front, candidate!.tracks![0].point)).toEqual(origin);
     expect(distance(localToSheet(doc, front, pick.position), v(-33, 66))).toBeLessThan(1e-8);

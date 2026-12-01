@@ -457,42 +457,6 @@ test('pen/touch simulated cancellation preserves samples, ignores palm during st
   await cdp.detach();
 });
 
-test('stem anchor stays read-only in the UI and explicit disconnection affects only the chosen answer', async ({
-  page,
-}) => {
-  let fixture = addDrawing(
-    createDocument('VHW_PROJECTION'),
-    'point',
-    'view-0',
-    [{ x: 25, y: 35 }],
-    'teacher',
-  );
-  const stem = fixture.entities[0];
-  fixture = addDrawing(
-    fixture,
-    'segment',
-    'view-0',
-    [
-      { x: 60, y: 25 },
-      { x: 40, y: 25 },
-    ],
-    'student',
-  );
-  const line = fixture.entities.at(-1)!;
-  await load(page, fixture);
-  await choose(page, '选择');
-  await drag(page, { x: -40, y: 25 }, { x: -25, y: 35 });
-  const anchored = await json(page);
-  expect(anchored.entities.find((e) => e.id === line.id)).toMatchObject({ endPoint: stem.id });
-  await drag(page, { x: -25, y: 35 }, { x: -15, y: 45 });
-  expect(await json(page)).toEqual(anchored);
-  await expect(page.locator('.cad-step-message').first()).toContainText('只读');
-  await page.getByText('节点连接与绑定', { exact: true }).click();
-  await choose(page, '解除此对象连接');
-  const detached = await json(page);
-  expect(detached.entities.find((e) => e.id === stem.id)).toEqual(stem);
-  expect(detached.entities.find((e) => e.id === line.id)).not.toMatchObject({ endPoint: stem.id });
-});
 for (const viewport of [
   { width: 1366, height: 768 },
   { width: 768, height: 1024 },

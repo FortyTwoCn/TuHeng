@@ -18,6 +18,8 @@ export interface SnapGuide {
   origin: Vec2;
   contact: Vec2;
   direction: Vec2;
+  /** A direction without a shared start point. */
+  implicit?: boolean;
 }
 export type SnapTrack = { point: Vec2; direction: Vec2 };
 export interface SnapCandidate {
@@ -69,6 +71,7 @@ export interface SnapOptions {
   objectTypes?: readonly ObjectSnapType[];
   direction?: boolean;
   lineRelations?: boolean;
+  trackedSourceIds?: ReadonlySet<string>;
 }
 
 export type OfferSnap = (

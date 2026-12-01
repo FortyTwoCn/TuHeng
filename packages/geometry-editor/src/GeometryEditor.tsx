@@ -1,6 +1,6 @@
 'use client';
 import { forwardRef, useImperativeHandle } from 'react';
-import type { EditorType, GeometryDocument } from '@tuheng/contracts';
+import { LayerRole, type EditorType, type GeometryDocument } from '@tuheng/contracts';
 import {
   copyEntitiesFromReferenceDocument,
   editorRegistry,
@@ -43,9 +43,11 @@ export interface GeometryEditorProps {
   defaultValue?: unknown;
   onChange?: (doc: GeometryDocument) => void;
   role?: 'teacher' | 'student';
+  questionAuthoring?: boolean;
   readOnly?: boolean;
   problemDocument?: GeometryDocument;
   highlightedEntityIds?: string[];
+  correctionEntityIds?: string[];
   onExport?: (text: string, kind: DrawingTextKind) => void;
   workspaceMode?: WorkspaceMode;
   enabledModules?: WorkspaceModules;
@@ -63,10 +65,12 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
       value,
       defaultValue,
       onChange,
-      role = 'student',
+      role: hostRole = 'student',
+      questionAuthoring = false,
       readOnly = false,
       problemDocument,
       highlightedEntityIds = [],
+      correctionEntityIds,
       onExport,
       workspaceMode = 'drafting',
       enabledModules,
@@ -75,6 +79,11 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
     },
     ref,
   ) {
+    const standaloneDrawing = standalone && !problemDocument;
+    const role = standaloneDrawing ? 'teacher' : hostRole;
+    const initialLineRole = questionAuthoring && role === 'teacher' ? 'PROBLEM' : 'ANSWER';
+    const lineRoles: readonly LayerRole[] =
+      role === 'teacher' && !questionAuthoring ? LayerRole.options : [initialLineRole];
     const layout = useWorkspaceLayout(workspaceMode, enabledModules, readOnly);
     const locked = readOnly || layout.editingLocked;
     const model = useEditorDocumentSession({
@@ -106,7 +115,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
     } = model;
     const { parsed, fingerprint, revision } = drawing;
     const { expanded, tool } = session;
-    const chrome = useEditorChrome(doc);
+    const chrome = useEditorChrome(doc, initialLineRole);
     const { root, settings, appearance, fit, toggle } = chrome;
     useImperativeHandle(ref, () => ({
       getDocument: () => doc,
@@ -150,7 +159,8 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
     const { cad, runCommand, deleteSelection, copySelection } = commands;
     const files = useEditorFiles({
       drawing,
-      standaloneDrawing: standalone && !problemDocument && role === 'student',
+      standaloneDrawing,
+      questionAuthoring,
       chrome,
       role,
       readOnly,
@@ -220,6 +230,9 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
       document: doc,
       cad,
       appearance,
+      lineRole: chrome.drawingDefaults.lineRole,
+      lineRoles,
+      axisAuthorRole: standaloneDrawing ? ('student' as const) : role,
       revision,
       viewId: activeView,
       replace,
@@ -249,6 +262,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
         ...solid.linked2D,
         ...(audit.selected?.entityIds ?? []),
       ],
+      correctionEntityIds,
       playback: animation.playback.presentation,
       auditCheck: audit.selected,
       hoverEntity: layout.showSolid && solid.scene && solid.link ? solid.setEntityHover : undefined,
@@ -295,6 +309,7 @@ export const GeometryEditor = forwardRef<GeometryEditorHandle, GeometryEditorPro
           chrome={chrome}
           commands={commands}
           role={role}
+          lineRoles={lineRoles}
           readOnly={readOnly}
           locked={locked}
           layout={layout}

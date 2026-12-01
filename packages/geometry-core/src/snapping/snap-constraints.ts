@@ -17,6 +17,7 @@ import {
   coincides,
   SNAP_DIRECTION_EPSILON,
   SNAP_POSITION_EPSILON,
+  SNAP_RETENTION_BONUS,
   withinSnapRay,
 } from './snap-tolerances';
 
@@ -42,7 +43,13 @@ export const acceptsRay = (constraint: Constraint | DirectionConstraint, p: Vec2
 
 export function rayFrom(point: Vec2, snap: SnapCandidate): DirectionConstraint | undefined {
   if (coincides(snap.position, point)) return;
-  const direction = unit(sub(snap.position, point));
+  const normalized = unit(sub(snap.position, point));
+  const direction =
+    Math.abs(normalized.y) < SNAP_DIRECTION_EPSILON
+      ? { x: Math.sign(normalized.x), y: 0 }
+      : Math.abs(normalized.x) < SNAP_DIRECTION_EPSILON
+        ? { x: 0, y: Math.sign(normalized.y) }
+        : normalized;
   const label =
     snap.label && snap.kind === 'AXIS_DIRECTION'
       ? snap.label
@@ -69,8 +76,10 @@ export function retainRays(rays: DirectionConstraint[], previous?: SnapCandidate
     const current = unique.get(key);
     if (
       !current ||
-      (!current.ray.guide && ray.ray.guide) ||
-      (ray.ray.guide && ray.ray.guide.sourceId === previous?.guide?.sourceId)
+      (current.ray.guide?.implicit && !ray.ray.guide?.implicit) ||
+      (ray.ray.guide &&
+        (!ray.ray.guide.implicit || current.ray.guide?.implicit) &&
+        (!current.ray.guide || ray.ray.guide.sourceId === previous?.guide?.sourceId))
     )
       unique.set(key, ray);
   }
@@ -206,9 +215,10 @@ export function bestIntersection(
 ) {
   const score = (snap: SnapCandidate) =>
     snap.distance / radius -
-    (snap.id === previous?.id ? 0.12 : 0) -
+    (snap.id && snap.id === previous?.id ? SNAP_RETENTION_BONUS : 0) +
+    (snap.guide?.implicit ? 0.4 : 0) -
     (snap.equalLength ? 0.12 : 0) -
-    (snap.guide ? 0.06 : 0);
+    (snap.guide && !snap.guide.implicit ? 0.06 : 0);
   return candidates.sort(
     (a, b) =>
       score(a) - score(b) ||

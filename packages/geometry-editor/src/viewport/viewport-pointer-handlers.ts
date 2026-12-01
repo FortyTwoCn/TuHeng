@@ -128,12 +128,12 @@ export function useViewportPointerHandlers(
     const frameId = draft.viewId;
     hover.showCursor(p, frameId);
     setGesture(draft);
-    if (cad && !pan && !cad.points.length && ['segment', 'line'].includes(cad.commandId))
+    if (cad && !pan && !cad.points.length && cad.commandId === 'segment')
       draft.cadFirst = locate(cad, p, frameId, draft.scale, draft.snapPixels, e.altKey);
     if (
       cad?.points.length &&
       draft.state === 'pressed' &&
-      (cad.commandId === 'segment' || cad.commandId === 'line') &&
+      cad.commandId === 'segment' &&
       (e.pointerType === 'touch' || e.pointerType === 'pen')
     ) {
       // 手指和无悬停的笔在按下时就显示落点，松开才接受，第二指仍可接管导航。

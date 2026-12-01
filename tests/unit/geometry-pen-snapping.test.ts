@@ -14,7 +14,6 @@ import {
   unit,
   referenceGeometry,
   sheetDeltaToLocal,
-  type PenStrokeStyle,
 } from '@tuheng/geometry-core';
 import { applyPenLineFit } from '@tuheng/geometry-core';
 import { penSample } from '../repair-fixtures';
@@ -44,9 +43,9 @@ function apply(
 }
 
 describe('pen direction correction after fitting', () => {
-  it.each(['visible', 'hidden', 'construction'] as PenStrokeStyle[])(
+  it.each(['SOLID', 'DASHED', 'CENTER', 'PHANTOM'] as const)(
     'corrects near-orthogonal %s strokes at every scale and in both directions',
-    (style) => {
+    (pattern) => {
       for (const pixels of [2, 4, 8])
         for (const length of [20, 180, 600]) {
           for (const degrees of [4, -4, 86, 94, 176, 184, 266, 274]) {
@@ -54,7 +53,7 @@ describe('pen direction correction after fitting', () => {
             const samples = stroke(degrees, pixels, length);
             const raw = addPenStroke(base, 'view-0', samples, 'student', {
               cssPixelsPerMm: pixels,
-              style,
+              drawing: { appearance: { pattern } },
             });
             const before = structuredClone(raw);
             const { preview, next } = apply(base, raw, pixels);
@@ -65,7 +64,8 @@ describe('pen direction correction after fitting', () => {
             expect(preview.directionLabel).toBe(horizontal ? '水平' : '垂直');
             expect(dot(lineGeometry(raw, raw.entities.at(-1)!).d, d)).toBeGreaterThan(0);
             expect(e).toMatchObject({
-              kind: style === 'construction' ? 'line' : 'segment',
+              kind: 'segment',
+              appearance: { pattern },
               samples,
             });
             expect(raw).toEqual(before);
@@ -77,11 +77,11 @@ describe('pen direction correction after fitting', () => {
 
   it('preserves oblique intent outside the angular tolerance and explicit ruler directions', () => {
     const base = createDocument('VHW_PROJECTION');
-    for (const style of ['visible', 'hidden', 'construction'] as const) {
+    for (const pattern of ['SOLID', 'DASHED', 'CENTER', 'PHANTOM'] as const) {
       for (const degrees of [9, 20, 45, 78]) {
         const raw = addPenStroke(base, 'view-0', stroke(degrees), 'student', {
           cssPixelsPerMm: 4,
-          style,
+          drawing: { appearance: { pattern } },
         });
         const { next, preview } = apply(base, raw);
         expect(preview.directionLabel).toBeUndefined();

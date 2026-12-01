@@ -8,7 +8,7 @@ it('a tap in either adjacent face finds only its boundaries and excludes inner h
     base = {
       viewId: 'view-0',
       lineStyle: 'ANSWER_VISIBLE',
-      layerId: d.layers.find((l) => l.role === 'STUDENT_ANSWER')!.id,
+      layerId: d.layers.find((l) => l.role === 'ANSWER')!.id,
     } as const;
   const nodes = [
     [0, 0],

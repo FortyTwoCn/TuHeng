@@ -15,7 +15,11 @@ import {
   type SnapGuide,
   type SnapOptions,
 } from './snap-types';
-import { SNAP_DIRECTION_EPSILON, SNAP_POSITION_EPSILON } from './snap-tolerances';
+import {
+  SNAP_DIRECTION_EPSILON,
+  SNAP_POSITION_EPSILON,
+  SNAP_RETENTION_RADIUS,
+} from './snap-tolerances';
 
 export function curvedSnapPositions(
   entry: IndexEntry,
@@ -99,11 +103,12 @@ export function directionalEndpoint(
   direction: Vec2,
   pixelsPerMm: number,
   retained: boolean,
+  toleranceDegrees = 5,
 ) {
   const v = sub(pointer, anchor),
     size = length(v);
   if (size * pixelsPerMm < 5 || size < SNAP_DIRECTION_EPSILON) return;
-  const tolerance = ((retained ? 7.5 : 5) * Math.PI) / 180;
+  const tolerance = ((retained ? SNAP_RETENTION_RADIUS : 1) * toleranceDegrees * Math.PI) / 180;
   if (Math.abs(cross(v, direction)) > size * Math.sin(tolerance)) return;
   return add(anchor, scale(direction, dot(v, direction)));
 }

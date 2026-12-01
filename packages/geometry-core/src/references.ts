@@ -158,9 +158,7 @@ export function targetCapabilities(
         editable: false,
         deletable: false,
       };
-    editable =
-      !(e.kind === 'plane' && e.legacyReadOnly) &&
-      (role === 'teacher' || !e.lineStyle.startsWith('PROBLEM'));
+    editable = isGeometryEditable(doc, e, role);
     deletable = editable;
     return {
       selectable: true,
@@ -205,3 +203,4 @@ export function clipReference(reference: ReferenceGeometry, box: Bounds): [Vec2,
   if (Math.max(...t) < 0) return null;
   return ends.map((p, i) => (t[i] < 0 ? reference.anchor : p)) as [Vec2, Vec2];
 }
+import { isGeometryEditable } from './drafting-styles';

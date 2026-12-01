@@ -8,7 +8,8 @@ import { geometricIntersections } from './snap-intersections';
 import { offerObjectSnaps } from './snap-objects';
 import { offerProjectionSnaps } from './snap-projections';
 import { rankSnapCandidates } from './snap-ranking';
-import { snapRadius } from './snap-tolerances';
+import { snapRadius, SNAP_RETENTION_RADIUS } from './snap-tolerances';
+import { gridCoordinate, snapGridSpacing } from './snap-grid';
 import type { OfferSnap, SnapCandidate, SnapOptions } from './snap-types';
 
 export function snapCandidates(
@@ -46,8 +47,12 @@ export function snapCandidateSet(
     tracks,
   ) => {
     const d = distance(position, p);
+    const bearing =
+      origin && kind === 'AXIS_DIRECTION'
+        ? ':' + Math.atan2(position.y - origin.y, position.x - origin.x).toFixed(6)
+        : '';
     const feature =
-      positionOnly && ['TANGENT', 'QUADRANT', 'ENDPOINT'].includes(kind)
+      kind === 'GRID' || (positionOnly && ['TANGENT', 'QUADRANT', 'ENDPOINT'].includes(kind))
         ? ':' +
           (guide?.contact ?? position).x.toFixed(6) +
           ',' +
@@ -55,8 +60,9 @@ export function snapCandidateSet(
         : '';
     const id =
       (reference ? `${kind}:${referenceKey(reference)}` : `${kind}:${entityIds.join(',')}`) +
-      feature;
-    if (d <= threshold * (options.previous?.id === id ? 1.5 : 1))
+      feature +
+      bearing;
+    if (d <= threshold * (options.previous?.id === id ? SNAP_RETENTION_RADIUS : 1))
       candidates.push({
         id,
         position,
@@ -86,15 +92,9 @@ export function snapCandidateSet(
 
   offerObjectSnaps(doc, viewId, p, cssPixelsPerMm, threshold, origin, options, push);
   offerProjectionSnaps(doc, viewId, p, threshold, options, push);
-  const grid =
-    options.gridSpacing !== undefined &&
-    Number.isFinite(options.gridSpacing) &&
-    options.gridSpacing >= 0.1 &&
-    options.gridSpacing <= 100
-      ? options.gridSpacing
-      : doc.settings.grid;
+  const grid = snapGridSpacing(doc, options);
   if (options.grid)
-    push({ x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid }, [], 'GRID');
+    push({ x: gridCoordinate(p.x, grid), y: gridCoordinate(p.y, grid) }, [], 'GRID');
   if (origin && options.direction !== false) {
     const system = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
     for (const [i, axis] of Object.values(viewAxes(doc, viewId)).entries()) {
