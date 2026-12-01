@@ -10,11 +10,13 @@ import { Stat, Status, date } from './shared';
 import { QuestionEditor } from '../components/QuestionEditor';
 import { AssignmentEditor } from '../components/AssignmentEditor';
 import { ActionButton, ExportButton } from '../components/Actions';
+import { recentTeachingAudit } from '../../../packages/infrastructure/src/audit-queries';
 export async function TeacherDashboard({ a }: { a: Actor }) {
-  const [classes, assignments, reviews] = await Promise.all([
+  const [classes, assignments, reviews, recent] = await Promise.all([
     domain.visibleClasses(database, a),
     domain.listAssignments(database, a),
     domain.listReviews(database, a),
+    recentTeachingAudit(a),
   ]);
   const appeals = await database.list('appeal', {
     attemptId: { in: reviews.map((r) => r.attempt.id) },
@@ -100,20 +102,19 @@ export async function TeacherDashboard({ a }: { a: Actor }) {
             ))}
           </Panel>
           <Panel title="最近教学操作">
-            {(
-              await database.list(
-                'auditLog',
-                { actorId: a.id },
-                { orderBy: 'createdAt', desc: true, take: 6 },
-              )
-            ).map((log) => (
+            {recent.map((log) => (
               <div className="list-item" key={log.id}>
                 <div>
-                  <strong>{log.action}</strong>
-                  <p>{date(log.createdAt)}</p>
+                  <strong>{log.label}</strong>
+                  <p>{log.summary}</p>
+                  <small className="muted">
+                    {date(log.time)}
+                    {log.resourceRef ? ' · 编号 ' + log.resourceRef : ''}
+                  </small>
                 </div>
               </div>
             ))}
+            {!recent.length && <p className="muted">暂无教学操作。</p>}
           </Panel>
         </aside>
       </div>
@@ -293,8 +294,19 @@ export async function QuestionsView({
     </>
   );
 }
-export async function NewAssignment({ a, selectedSchool }: { a: Actor; selectedSchool?: string }) {
+export async function NewAssignment({
+  a,
+  selectedSchool,
+  classId,
+}: {
+  a: Actor;
+  selectedSchool?: string;
+  classId?: string;
+}) {
   domain.ensure(a.kind, 'IDENTITY_REQUIRED', 403);
+  const schoolId = a.schoolId ?? selectedSchool;
+  const classes = schoolId ? (await domain.teachingScope(database, a, schoolId)).classes : [];
+  const initialClassId = classes.find((cls) => cls.id === classId)?.id;
   const questions = await domain.listQuestions(database, a);
   const scope = new Map(
     (await database.list('question', { ownerId: a.id, selfTest: false })).map((q) => [
@@ -310,13 +322,11 @@ export async function NewAssignment({ a, selectedSchool }: { a: Actor; selectedS
         description="保存草稿后检查题目与发布对象，再正式发布。"
       />
       <AssignmentEditor
+        key={schoolId + ':' + initialClassId}
         identity={{ id: a.id, kind: a.kind, schoolId: a.schoolId }}
-        classes={
-          a.schoolId || selectedSchool
-            ? (await domain.teachingScope(database, a, (a.schoolId || selectedSchool)!)).classes
-            : []
-        }
+        classes={classes}
         initialSchool={selectedSchool}
+        initialClassId={initialClassId}
         questions={questions
           .filter((q) => scope.has(q.questionId))
           .map((q) => ({ ...q, schoolId: scope.get(q.questionId) ?? null }))}

@@ -2,26 +2,23 @@
 import { useConfirmation } from '@tuheng/ui';
 import { OrganizationSelect, type OrganizationOption } from './OrganizationSelect';
 import { useEffect, useRef, useState } from 'react';
-import { identityRequest } from './client';
+import type { RosterImportMapping as Mapping, RosterIssue, RosterRow } from '@tuheng/contracts';
+import { identityMessage, identityRequest } from './client';
 import { CredentialDelivery } from './CredentialDelivery';
 import { Download, FileSpreadsheet, UploadCloud } from 'lucide-react';
-type Mapping = {
-  version: number;
-  teachers: Record<string, { teacherId?: string; createName?: string; confirmed: boolean }>;
-  rowGroups: Record<string, string>;
-  classes: Record<string, string>;
-};
+import { RosterMappings } from './RosterMappings';
+import { RosterPreviewTable } from './RosterPreviewTable';
+
 type Preview = {
   id: string;
   fingerprint: string;
   status: string;
   mapping: Mapping;
   rosterVersion: number;
-  errors?: { row: number; column: string; reason: string }[];
   errorCode?: string;
   result?: { completed: number; total: number; credentialBatchId?: string };
   analysis?: {
-    errors: { row: number; column: string; reason: string }[];
+    errors: RosterIssue[];
     counts: {
       newTeachers: number;
       newClasses: number;
@@ -30,16 +27,11 @@ type Preview = {
       skipped: number;
       total: number;
     };
-    teachers: { id: string; name: string; loginId: string }[];
+    teachers: { id: string; name: string; loginId: string | null }[];
     classes: { id: string; name: string; teacherIds: string[] }[];
+    teacherMatches: { group: string; teacherId: string }[];
     plan: {
-      row: {
-        row: number;
-        teacher?: string;
-        className: string;
-        studentNumber: string;
-        name: string;
-      };
+      row: RosterRow;
       group: string;
       classKey: string;
       teacherId?: string;
@@ -48,6 +40,16 @@ type Preview = {
     }[];
   };
 };
+type FormatIssues = { rows: RosterRow[]; errors: RosterIssue[] };
+const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function download(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export function RosterImportWizard({
   schoolId,
   teacher = false,
@@ -66,15 +68,28 @@ export function RosterImportWizard({
   const [offering, setOffering] = useState(initialOffering?.id ?? ''),
     [preview, setPreview] = useState<Preview>(),
     [mapping, setMapping] = useState<Mapping>(),
+    [formatIssues, setFormatIssues] = useState<FormatIssues>(),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
-    [page, setPage] = useState(0);
+    [errorsOnly, setErrorsOnly] = useState(false),
+    [errorFocus, setErrorFocus] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const previewRegion = useRef<HTMLElement>(null);
+  const inFlight = useRef(false);
   const executing = !!preview && ['QUEUED', 'RUNNING'].includes(preview.status);
   const completed = preview?.status === 'SUCCEEDED';
-  const step = completed ? 4 : executing ? 3 : preview ? 2 : offering ? 1 : 0;
+  const hasPreflight = !!(preview?.analysis || formatIssues);
+  const step = completed ? 4 : executing ? 3 : hasPreflight ? 2 : offering ? 1 : 0;
   useEffect(() => {
-    if (!preview?.analysis) return;
+    if (!errorFocus) return;
+    previewRegion.current?.focus({ preventScroll: true });
+    previewRegion.current?.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [errorFocus]);
+  useEffect(() => {
+    if (!hasPreflight) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
@@ -114,13 +129,15 @@ export function RosterImportWizard({
       window.removeEventListener('beforeunload', warn);
       document.removeEventListener('click', follow, true);
     };
-  }, [preview?.analysis, confirmAction]);
-  function clearPreflight() {
+  }, [hasPreflight, confirmAction]);
+  function clearPreflight(clearFile = true) {
     setPreview(undefined);
     setMapping(undefined);
-    setPage(0);
+    setFormatIssues(undefined);
+    setErrorsOnly(false);
+    setErrorFocus(0);
     setMessage('');
-    if (fileInput.current) fileInput.current.value = '';
+    if (clearFile && fileInput.current) fileInput.current.value = '';
   }
   useEffect(() => {
     if (!preview?.id || !['QUEUED', 'RUNNING'].includes(preview.status)) return;
@@ -143,21 +160,115 @@ export function RosterImportWizard({
       controller.abort();
     };
   }, [preview?.id, preview?.status]);
-  async function apply(path: string, data: object) {
+  async function run(task: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setMessage('');
     try {
-      const r = await identityRequest('/api/roster/' + path, data, 'STAFF');
-      setPreview(r);
-      setMapping(r.mapping);
+      await task();
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
       setBusy(false);
+      inFlight.current = false;
     }
   }
-  const groups = [...new Set(preview?.analysis?.plan.map((p) => p.group) ?? [])],
-    classKeys = [...new Set(preview?.analysis?.plan.map((p) => p.classKey) ?? [])];
+  function accept(next: Preview) {
+    setPreview(next);
+    setMapping(next.mapping);
+  }
+  function focusIssues() {
+    setErrorsOnly(true);
+    setErrorFocus((value) => value + 1);
+  }
+  async function requestWorkbook(operation: string, file: File, id?: string) {
+    const params = new URLSearchParams({ schoolId, offeringId: offering, filename: file.name });
+    if (id) params.set('id', id);
+    if (customColumns)
+      params.set(
+        'columns',
+        JSON.stringify(
+          Object.fromEntries(columnNames.map((name, i) => [name, columns[name] ?? i + 1])),
+        ),
+      );
+    const response = await fetch('/api/roster/' + operation + '?' + params, {
+      method: 'POST',
+      headers: { 'Content-Type': xlsxMime },
+      body: file,
+    });
+    if (!response.ok) throw new Error(identityMessage((await response.json()).error));
+    return response;
+  }
+  function exportIssues() {
+    const file = fileInput.current?.files?.[0];
+    if (file)
+      void run(async () => {
+        const response = await requestWorkbook('export-issues', file, preview?.id);
+        download(await response.blob(), '导入异常行清单.xlsx');
+      });
+  }
+  async function applyMapping(commit: boolean) {
+    if (!preview?.analysis || !mapping) return;
+    await run(async () => {
+      let current = preview;
+      if (!commit || dirty) {
+        current = await identityRequest(
+          '/api/roster/map',
+          {
+            id: preview.id,
+            mapping: { ...mapping, version: preview.mapping.version + 1 },
+          },
+          'STAFF',
+        );
+        accept(current);
+      }
+      if (!current.analysis) return;
+      if (current.analysis.errors.length) {
+        focusIssues();
+        return;
+      }
+      setErrorsOnly(false);
+      if (commit)
+        accept(
+          await identityRequest(
+            '/api/roster/commit',
+            {
+              importBatchId: current.id,
+              fingerprint: current.fingerprint,
+              mappingVersion: current.mapping.version,
+              rosterVersion: current.rosterVersion,
+            },
+            'STAFF',
+          ),
+        );
+      else setMessage('复检通过，可以确认导入。');
+    });
+  }
+  const analysis = preview?.analysis;
+  const rows: { row: RosterRow; group?: string }[] = formatIssues
+    ? formatIssues.rows.map((row) => ({ row }))
+    : (analysis?.plan ?? []).map(({ row, group }) => ({
+        row,
+        group: mapping?.rowGroups[String(row.row)] ?? group,
+      }));
+  const groups = [...new Set(rows.flatMap(({ group }) => (group ? [group] : [])))];
+  const classKeys = [
+    ...new Set(
+      analysis?.plan.map((plan) =>
+        JSON.stringify([
+          mapping?.rowGroups[String(plan.row.row)] ?? plan.group,
+          plan.row.className,
+        ]),
+      ) ?? [],
+    ),
+  ];
+  const errors = formatIssues?.errors ?? analysis?.errors ?? [];
+  const dirty = !!(
+    mapping &&
+    preview &&
+    JSON.stringify(mapping) !== JSON.stringify(preview.mapping)
+  );
   return (
     <section className="identity-panel roster-wizard">
       <div className="org-section-heading">
@@ -198,7 +309,7 @@ export function RosterImportWizard({
               <br />
               学号请使用文本格式，保留前导零。
             </p>
-            <a className="button secondary" href="/api/roster/template">
+            <a className="button secondary" href="/api/roster/template" download>
               <Download size={16} aria-hidden="true" />
               下载 Excel 模板
             </a>
@@ -257,42 +368,13 @@ export function RosterImportWizard({
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                setPreview(undefined);
-                setMapping(undefined);
-                setPage(0);
-                setBusy(true);
-                setMessage('');
-                try {
-                  const params = new URLSearchParams({
-                    schoolId,
-                    offeringId: offering,
-                    filename: f.name,
-                  });
-                  if (customColumns)
-                    params.set(
-                      'columns',
-                      JSON.stringify(
-                        Object.fromEntries(columnNames.map((h, i) => [h, columns[h] ?? i + 1])),
-                      ),
-                    );
-                  const response = await fetch('/api/roster/preview?' + params, {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type':
-                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    },
-                    body: f,
-                  });
-                  const r = await response.json();
-                  if (!response.ok) throw new Error(r.error);
-                  setPreview(r.data);
-                  setMapping(r.data.mapping);
-                  setPage(0);
-                } catch (e) {
-                  setMessage((e as Error).message);
-                } finally {
-                  setBusy(false);
-                }
+                clearPreflight(false);
+                await run(async () => {
+                  const response = await requestWorkbook('preview', f);
+                  const { data } = (await response.json()) as { data: Preview | FormatIssues };
+                  if ('errors' in data) setFormatIssues(data);
+                  else accept(data);
+                });
               }}
             />
           </label>
@@ -305,200 +387,77 @@ export function RosterImportWizard({
       {preview?.status === 'PREVIEW' && preview.errorCode && !preview.analysis && (
         <p role="alert">当前导入范围已变更，无法继续确认。请检查学校和开课是否启用，再重新预检。</p>
       )}
-      {preview?.errors?.map((e, i) => (
-        <p key={i} role="alert">
-          第 {e.row} 行 · {e.column}：{e.reason}
-        </p>
-      ))}
-      {preview?.analysis && mapping && (
-        <>
+      {analysis && mapping && (
+        <fieldset className="roster-mappings" disabled={busy} aria-label="导入映射">
           <p>
-            预计新增教师 {preview.analysis.counts.newTeachers}、班级{' '}
-            {preview.analysis.counts.newClasses}、学生 {preview.analysis.counts.newStudents}
-            ；复用学生 {preview.analysis.counts.reusedStudents}；跳过重复行{' '}
-            {preview.analysis.counts.skipped}。
+            预计新增教师 {analysis.counts.newTeachers}、班级 {analysis.counts.newClasses}、 学生{' '}
+            {analysis.counts.newStudents}，复用学生 {analysis.counts.reusedStudents}， 跳过重复行{' '}
+            {analysis.counts.skipped}。
           </p>
-          {!teacher && (
-            <details open>
-              <summary>教师分组确认</summary>
-              {groups.map((g) => (
-                <div key={g} className="identity-panel">
-                  <strong>{g}</strong>
-                  <label>
-                    对应教师
-                    <select
-                      value={mapping.teachers[g]?.teacherId ?? 'NEW'}
-                      onChange={(e) =>
-                        setMapping((m) => ({
-                          ...m!,
-                          teachers: {
-                            ...m!.teachers,
-                            [g]: {
-                              ...(m!.teachers[g] ?? { createName: g, confirmed: false }),
-                              teacherId: e.target.value === 'NEW' ? undefined : e.target.value,
-                            },
-                          },
-                        }))
-                      }
-                    >
-                      <option value="NEW">新建教师（姓名可修改）</option>
-                      {preview.analysis!.teachers.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} · {t.loginId}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {!mapping.teachers[g]?.teacherId && (
-                    <label>
-                      新教师姓名
-                      <input
-                        value={mapping.teachers[g]?.createName ?? g}
-                        onChange={(e) =>
-                          setMapping((m) => ({
-                            ...m!,
-                            teachers: {
-                              ...m!.teachers,
-                              [g]: {
-                                ...m!.teachers[g],
-                                createName: e.target.value,
-                                confirmed: m!.teachers[g]?.confirmed ?? false,
-                              },
-                            },
-                          }))
-                        }
-                      />
-                    </label>
-                  )}
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={mapping.teachers[g]?.confirmed ?? false}
-                      onChange={(e) =>
-                        setMapping((m) => ({
-                          ...m!,
-                          teachers: {
-                            ...m!.teachers,
-                            [g]: { createName: g, ...m!.teachers[g], confirmed: e.target.checked },
-                          },
-                        }))
-                      }
-                    />
-                    确认该组对应同一位教师
-                  </label>
-                </div>
-              ))}
-            </details>
-          )}
-          <details>
-            <summary>班级映射（同名班级需明确选择）</summary>
-            {classKeys.map((k) => (
-              <label key={k}>
-                {JSON.parse(k)[1]}
-                <select
-                  value={mapping.classes[k] ?? ''}
-                  onChange={(e) =>
-                    setMapping((m) => ({ ...m!, classes: { ...m!.classes, [k]: e.target.value } }))
-                  }
-                >
-                  <option value="">使用唯一且获授权的同名班级</option>
-                  <option value="NEW">明确新建班级</option>
-                  {preview.analysis!.classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </details>
-          <div className="identity-table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>行</th>
-                  <th>教师组（可拆分重名）</th>
-                  <th>班级</th>
-                  <th>学号</th>
-                  <th>姓名</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.analysis.plan.slice(page * 30, (page + 1) * 30).map((p) => (
-                  <tr key={p.row.row}>
-                    <td>{p.row.row}</td>
-                    <td>
-                      {teacher ? (
-                        '本人'
-                      ) : (
-                        <input
-                          aria-label={'第 ' + p.row.row + ' 行教师组'}
-                          value={mapping.rowGroups[String(p.row.row)] ?? p.group}
-                          onChange={(e) =>
-                            setMapping((m) => ({
-                              ...m!,
-                              rowGroups: { ...m!.rowGroups, [String(p.row.row)]: e.target.value },
-                            }))
-                          }
-                        />
-                      )}
-                    </td>
-                    <td>{p.row.className}</td>
-                    <td>{p.row.studentNumber}</td>
-                    <td>{p.row.name}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="identity-inline">
-            <button disabled={!page} onClick={() => setPage((p) => p - 1)}>
-              上一页
-            </button>
-            <span>第 {page + 1} 页</span>
-            <button
-              disabled={(page + 1) * 30 >= preview.analysis.plan.length}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              下一页
-            </button>
-          </div>
-          <button
-            className="button secondary"
-            disabled={busy}
-            onClick={() =>
-              apply('map', {
-                id: preview.id,
-                mapping: { ...mapping, version: preview.mapping.version + 1 },
-              })
-            }
-          >
-            保存映射并重新预检
-          </button>
-          {preview.analysis.errors.slice(0, 50).map((e, i) => (
-            <p className="field-error" key={i}>
-              第 {e.row} 行 · {e.column}：{e.reason}
+          <RosterMappings
+            groups={groups}
+            classKeys={classKeys}
+            teachers={analysis.teachers}
+            classes={analysis.classes}
+            matches={analysis.teacherMatches}
+            mapping={mapping}
+            onChange={setMapping}
+            teacher={teacher}
+          />
+        </fieldset>
+      )}
+      {hasPreflight && (
+        <section className="roster-preview" aria-label="预检明细" tabIndex={-1} ref={previewRegion}>
+          <h3>预检明细</h3>
+          {errors.length > 0 && (
+            <p className="field-error" role="status">
+              发现 {errors.length} 处异常。
+              {formatIssues
+                ? '请在 Excel 中修正后重新上传。'
+                : '请核对下方标红单元格，再重新预检。'}
             </p>
-          ))}
-          <button
-            className="button"
-            disabled={
-              busy ||
-              preview.analysis.errors.length > 0 ||
-              JSON.stringify(mapping) !== JSON.stringify(preview.mapping)
+          )}
+          <RosterPreviewTable
+            key={errorFocus}
+            rows={rows}
+            errors={errors}
+            teacher={teacher}
+            busy={busy}
+            errorsOnly={errorsOnly}
+            onFilter={setErrorsOnly}
+            onExport={exportIssues}
+            onGroupChange={
+              analysis && mapping && !teacher
+                ? (row, group) =>
+                    setMapping({
+                      ...mapping,
+                      rowGroups: { ...mapping.rowGroups, [String(row)]: group },
+                    })
+                : undefined
             }
-            onClick={() =>
-              apply('commit', {
-                importBatchId: preview.id,
-                fingerprint: preview.fingerprint,
-                mappingVersion: preview.mapping.version,
-                rosterVersion: preview.rosterVersion,
-              })
-            }
-          >
-            确认执行导入
-          </button>
-        </>
+          />
+        </section>
+      )}
+      {analysis && mapping && (
+        <div className="roster-confirm-actions">
+          {dirty && <p role="status">映射已修改，点击下方按钮将先保存并复检。</p>}
+          <div className="row-actions">
+            <button
+              className="button secondary"
+              disabled={busy}
+              onClick={() => void applyMapping(false)}
+            >
+              仅重新预检
+            </button>
+            <button
+              className="button primary"
+              disabled={busy || (!dirty && !!errors.length)}
+              onClick={() => void applyMapping(true)}
+            >
+              {busy ? '正在处理…' : dirty ? '保存映射并确认导入' : '确认执行导入'}
+            </button>
+          </div>
+        </div>
       )}
       {preview?.result && (
         <>
@@ -509,15 +468,22 @@ export function RosterImportWizard({
           {preview.errorCode && (
             <>
               <p role="alert">{preview.errorCode}；已完成的行不会重复建号，需修复冲突后恢复。</p>
-              <button disabled={busy} onClick={() => apply('retry', { id: preview.id })}>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () =>
+                    accept(await identityRequest('/api/roster/retry', { id: preview.id }, 'STAFF')),
+                  )
+                }
+              >
                 修复后继续执行
               </button>
             </>
           )}
           <button
             type="button"
-            onClick={() => {
-              const url = URL.createObjectURL(
+            onClick={() =>
+              download(
                 new Blob(
                   [
                     JSON.stringify(
@@ -528,13 +494,9 @@ export function RosterImportWizard({
                   ],
                   { type: 'application/json' },
                 ),
-              );
-              const link = document.createElement('a');
-              link.href = url;
-              link.download = '导入结果报告.json';
-              link.click();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
-            }}
+                '导入结果报告.json',
+              )
+            }
           >
             下载结果报告
           </button>

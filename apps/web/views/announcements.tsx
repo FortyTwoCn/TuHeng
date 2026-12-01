@@ -3,7 +3,13 @@ import { Plus, Megaphone } from 'lucide-react';
 import { Badge, PageTitle } from '@tuheng/ui';
 import { AnnouncementAudience, type AnnouncementInput } from '@tuheng/contracts';
 import { database, prisma } from '@tuheng/database';
-import { announcementForRecipient, announcementScope, ensure, type Actor } from '@tuheng/domain';
+import {
+  announcementForRecipient,
+  announcementScope,
+  ensure,
+  teachingScope,
+  type Actor,
+} from '@tuheng/domain';
 import { AnnouncementEditor } from '../components/notifications/AnnouncementEditor';
 import { date } from './shared';
 
@@ -12,11 +18,15 @@ export async function AnnouncementsView({
   area,
   segment,
   cursor,
+  schoolId,
+  classId,
 }: {
   a: Actor;
   area: string;
   segment?: string;
   cursor?: string;
+  schoolId?: string;
+  classId?: string;
 }) {
   const root = `/${area}/announcements`;
   if (!segment) {
@@ -124,6 +134,13 @@ export async function AnnouncementsView({
     'NOT_FOUND',
     404,
   );
+  const requestedSchool = a.schoolId ?? (a.kind === 'SITE_ADMIN' && classId ? schoolId : undefined);
+  const initialClass =
+    !record && requestedSchool && classId
+      ? (await teachingScope(database, a, requestedSchool)).classes.find(
+          (cls) => cls.id === classId,
+        )
+      : undefined;
   const initial: AnnouncementInput = record
     ? {
         title: record.title,
@@ -134,10 +151,10 @@ export async function AnnouncementsView({
         title: '',
         body: '',
         audience: {
-          scope: { kind: 'SCHOOL', schoolId: a.schoolId ?? '' },
+          scope: { kind: 'SCHOOL', schoolId: initialClass?.schoolId ?? a.schoolId ?? '' },
           allStudents: false,
           allTeachers: false,
-          studentClassIds: [],
+          studentClassIds: initialClass ? [initialClass.id] : [],
           teacherClassIds: [],
           personIds: [],
           excludeIds: [],
@@ -156,6 +173,7 @@ export async function AnnouncementsView({
         }
       />
       <AnnouncementEditor
+        key={record?.id ?? initialClass?.id ?? 'new'}
         initial={initial}
         actorKind={a.kind}
         area={area}

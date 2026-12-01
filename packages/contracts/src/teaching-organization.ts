@@ -9,6 +9,29 @@ const instant = z.iso
 export const studentRow = z.object({ studentNumber: text, name: text });
 export type StudentRow = z.infer<typeof studentRow>;
 export const classBatchLimit = 50;
+export const organizationBatchLimit = 200;
+export const batchAccountIds = z.array(id).min(1).max(organizationBatchLimit);
+export const PeopleStatusFilter = z.enum([
+  'ALL',
+  'UNASSIGNED',
+  'PENDING_PASSWORD',
+  'UNVERIFIED_EMAIL',
+  'DISABLED',
+]);
+export type PeopleStatusFilter = z.infer<typeof PeopleStatusFilter>;
+export const PeopleExportQuery = z.object({
+  kind: z.enum(['STUDENT', 'TEACHER', 'SCHOOL_ADMIN']).default('STUDENT'),
+  q: z.string().trim().max(100).optional(),
+  statusFilter: PeopleStatusFilter.default('ALL'),
+});
+export const ClassRosterExportQuery = z.object({ classId: id });
+export type RosterIssue = { row: number; column: string; reason: string };
+export type RosterImportMapping = {
+  version: number;
+  teachers: Record<string, { teacherId?: string; createName?: string; confirmed: boolean }>;
+  rowGroups: Record<string, string>;
+  classes: Record<string, string>;
+};
 export const studentRows = z
   .array(studentRow)
   .min(1)
@@ -136,7 +159,34 @@ const organizationCommand = z.discriminatedUnion('operation', [
     operation: z.literal('batch-class-membership'),
     schoolId: id,
     classId: id,
-    studentIds: z.array(id).min(1).max(classBatchLimit),
+    studentIds: batchAccountIds,
+  }),
+  z.object({
+    operation: z.literal('batch-remove-members'),
+    schoolId: id,
+    classId: id,
+    studentIds: batchAccountIds,
+  }),
+  z.object({
+    operation: z.literal('batch-transfer-members'),
+    schoolId: id,
+    classId: id,
+    targetClassId: id,
+    studentIds: batchAccountIds,
+  }),
+  z.object({
+    operation: z.literal('batch-reset-password'),
+    schoolId: id,
+    classId: id.optional(),
+    accountIds: batchAccountIds,
+    proof: z.string().min(1).max(256),
+  }),
+  z.object({
+    operation: z.literal('batch-set-account-active'),
+    schoolId: id,
+    accountIds: batchAccountIds,
+    active: z.boolean(),
+    proof: z.string().min(1).max(256),
   }),
   z.object({
     operation: z.literal('paste-class-members'),

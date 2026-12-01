@@ -1,8 +1,14 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@tuheng/database';
-import { AccountKind } from '@tuheng/contracts';
+import { AccountKind, batchAccountIds } from '@tuheng/contracts';
 import { ensure, requireIdentityManager, requireSchoolScope, type Actor } from '@tuheng/domain';
 import { requireOpenOffering } from './teaching-catalog';
+
+export function organizationBatchIds(ids: string[]) {
+  const parsed = batchAccountIds.safeParse(ids);
+  ensure(parsed.success, 'INVALID_BATCH_SIZE');
+  return [...new Set(parsed.data)];
+}
 export async function requireActiveSchool(actor: Actor, schoolId: string) {
   requireSchoolScope(actor, schoolId);
   ensure(

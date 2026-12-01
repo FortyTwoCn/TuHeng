@@ -1,8 +1,9 @@
 import ExcelJS from 'exceljs';
 import { fromBuffer } from 'yauzl';
-import { ensure } from '@tuheng/domain';
+import { ensure, rosterIssuesByRow } from '@tuheng/domain';
 import { z } from 'zod';
-import { RosterRow } from '@tuheng/contracts';
+import { RosterRow, type RosterIssue } from '@tuheng/contracts';
+import { xlsxList } from './xlsx-list';
 
 export const rosterHeaders = (kind: 'SCHOOL' | 'TEACHER') =>
   kind === 'SCHOOL' ? ['教师名', '班级', '学号', '学生姓名'] : ['班级', '学号', '学生姓名'];
@@ -70,6 +71,41 @@ async function validateZip(bytes: Buffer) {
   });
 }
 export const RosterColumnMap = z.record(z.string(), z.number().int().min(1).max(8));
+function sourceCell(cell: ExcelJS.Cell) {
+  const value = cell.value;
+  return value === null || typeof value !== 'object' || value instanceof Date
+    ? (value ?? null)
+    : cell.formula
+      ? '=' + cell.formula
+      : cell.text;
+}
+
+export async function rosterIssueWorkbook(
+  source: Awaited<ReturnType<typeof parseRosterXlsx>>['source'],
+  issues: RosterIssue[],
+) {
+  const byRow = rosterIssuesByRow(issues);
+  return xlsxList(
+    '异常行清单',
+    [...source.headers, '错误列', '错误原因'],
+    source.rows.flatMap(({ row, values }) => {
+      const errors = byRow.get(row);
+      return errors
+        ? [
+            [
+              ...values,
+              [...new Set(errors.map((issue) => issue.column))].join('、'),
+              errors
+                .map((issue) => '第 ' + row + ' 行 · ' + issue.column + '：' + issue.reason)
+                .join('\n'),
+            ],
+          ]
+        : [];
+    }),
+    [...source.headers.map(() => 22), 20, 75],
+  );
+}
+
 export async function parseRosterXlsx(
   bytes: Buffer,
   filename: string,
@@ -83,7 +119,13 @@ export async function parseRosterXlsx(
   ensure(workbook.worksheets.length === 1, 'XLSX_ONE_SHEET_REQUIRED');
   const sheet = workbook.worksheets[0],
     headers = rosterHeaders(kind);
-  ensure(sheet.rowCount <= 5001 && sheet.columnCount <= 8, 'XLSX_ROW_OR_COLUMN_LIMIT');
+  const columnCount =
+    sheet.columnCount >= 2 &&
+    sheet.getCell(1, sheet.columnCount - 1).text === '错误列' &&
+    sheet.getCell(1, sheet.columnCount).text === '错误原因'
+      ? sheet.columnCount - 2
+      : sheet.columnCount;
+  ensure(sheet.rowCount <= 5001 && columnCount <= 8, 'XLSX_ROW_OR_COLUMN_LIMIT');
   const map = columnMap ? RosterColumnMap.parse(columnMap) : undefined;
   const columns = headers.map((h, i) => (map ? map[h] : i + 1));
   ensure(
@@ -97,11 +139,27 @@ export async function parseRosterXlsx(
       headers.every((h, i) => sheet.getCell(1, columns[i]).text.trim() === h),
       'XLSX_HEADERS_MISMATCH',
     );
-  const rows: RosterRow[] = [],
-    errors: { row: number; column: string; reason: string }[] = [];
+  const rows: RosterRow[] = [];
+  const errors: RosterIssue[] = [];
+  const source = {
+    headers: Array.from({ length: columnCount }, (_, i) => sheet.getCell(1, i + 1).text),
+    rows: [] as { row: number; values: ReturnType<typeof sourceCell>[] }[],
+  };
+  const displayRows: RosterRow[] = [];
+  const offset = kind === 'SCHOOL' ? 1 : 0;
   for (let r = 2; r <= sheet.rowCount; r++) {
     const values: string[] = [];
     if (headers.every((_h, i) => sheet.getCell(r, columns[i]).value == null)) continue;
+    const original = source.headers.map((_, i) => sourceCell(sheet.getCell(r, i + 1)));
+    source.rows.push({ row: r, values: original });
+    const display = columns.map((column) => String(original[column - 1] ?? '').slice(0, 180));
+    displayRows.push({
+      row: r,
+      teacher: kind === 'SCHOOL' ? display[0] : undefined,
+      className: display[offset],
+      studentNumber: display[offset + 1],
+      name: display[offset + 2],
+    });
     for (let c = 1; c <= headers.length; c++) {
       const cell = sheet.getCell(r, columns[c - 1]),
         v = cell.value;
@@ -130,7 +188,6 @@ export async function parseRosterXlsx(
           reason: '内容为空、过长或学号使用了科学计数法，请修正。',
         });
     }
-    const offset = kind === 'SCHOOL' ? 1 : 0;
     const parsed = RosterRow.safeParse({
       row: r,
       teacher: kind === 'SCHOOL' ? values[0] : undefined,
@@ -141,5 +198,5 @@ export async function parseRosterXlsx(
     if (parsed.success) rows.push(parsed.data);
   }
   ensure(rows.length || errors.length, 'XLSX_EMPTY');
-  return { rows, errors };
+  return { rows, errors, source, displayRows };
 }

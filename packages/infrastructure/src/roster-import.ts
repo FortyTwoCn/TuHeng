@@ -3,9 +3,16 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@tuheng/database';
-import { RosterRow, AccountKind } from '@tuheng/contracts';
-import { accountRoles, DomainError, ensure, requireSchoolScope, type Actor } from '@tuheng/domain';
-import { parseRosterXlsx, RosterColumnMap } from './roster-xlsx';
+import { RosterRow, AccountKind, type RosterIssue } from '@tuheng/contracts';
+import {
+  accountRoles,
+  DomainError,
+  ensure,
+  requireSchoolScope,
+  uniqueRosterTeacherMatches,
+  type Actor,
+} from '@tuheng/domain';
+import { parseRosterXlsx, rosterIssueWorkbook, RosterColumnMap } from './roster-xlsx';
 import {
   createAccountInTransaction,
   createDeliveryBatch,
@@ -32,7 +39,7 @@ const Scope = z.object({
   columnMap: RosterColumnMap.optional(),
 });
 type Mapping = z.infer<typeof ImportMapping>;
-export type ImportIssue = { row: number; column: string; reason: string };
+type RosterUpload = z.infer<typeof Scope> & { schoolId: string; filename: string; bytes: Buffer };
 async function scopeCheck(actor: Actor, schoolId: string, scope: z.infer<typeof Scope>) {
   await requireActiveSchool(actor, schoolId);
   ensure(['SITE_ADMIN', 'SCHOOL_ADMIN', 'TEACHER'].includes(actor.kind ?? ''), 'FORBIDDEN', 403);
@@ -76,7 +83,7 @@ export async function analyzeRoster(
       include: { grants: true },
     }),
   ]);
-  const errors: ImportIssue[] = [],
+  const errors: RosterIssue[] = [],
     seen = new Set<string>(),
     names = new Map<string, string>(),
     newStudents = new Set<string>(),
@@ -94,7 +101,7 @@ export async function analyzeRoster(
   for (const row of rows) {
     const group =
       scope.kind === 'TEACHER' ? actor.id : (mapping.rowGroups[String(row.row)] ?? row.teacher!);
-    const choice = mapping.teachers[group];
+    const choice = Object.hasOwn(mapping.teachers, group) ? mapping.teachers[group] : undefined;
     const teacherId = scope.kind === 'TEACHER' ? actor.id : choice?.teacherId;
     if (
       scope.kind === 'SCHOOL' &&
@@ -162,6 +169,13 @@ export async function analyzeRoster(
     errors,
     plan,
     teachers,
+    teacherMatches:
+      scope.kind === 'SCHOOL'
+        ? uniqueRosterTeacherMatches(
+            plan.map((row) => row.group),
+            teachers,
+          )
+        : [],
     classes: classes.map((c) => ({
       id: c.id,
       name: c.name,
@@ -177,32 +191,26 @@ export async function analyzeRoster(
     },
   };
 }
-export async function previewRosterImport(
-  actor: Actor,
-  input: {
-    schoolId: string;
-    offeringId: string;
-    kind: 'SCHOOL' | 'TEACHER';
-    filename: string;
-    bytes: Buffer;
-    columnMap?: Record<string, number>;
-  },
-) {
-  const scope = Scope.parse(input);
-  await scopeCheck(actor, input.schoolId, scope);
-  const parsed = await parseRosterXlsx(input.bytes, input.filename, input.kind, scope.columnMap);
-  if (parsed.errors.length) return { errors: parsed.errors };
+function rosterFingerprints(actor: Actor, input: RosterUpload) {
   const legacyFingerprint = createHash('sha256')
     .update(input.bytes)
-    .update(scope.columnMap ? JSON.stringify(Object.entries(scope.columnMap).sort()) : '')
+    .update(input.columnMap ? JSON.stringify(Object.entries(input.columnMap).sort()) : '')
     .digest('hex');
   const fingerprint =
     'v2:' +
     createHash('sha256')
       .update(
-        JSON.stringify([actor.id, input.schoolId, scope.offeringId, scope.kind, legacyFingerprint]),
+        JSON.stringify([actor.id, input.schoolId, input.offeringId, input.kind, legacyFingerprint]),
       )
       .digest('hex');
+  return { fingerprint, legacyFingerprint };
+}
+export async function previewRosterImport(actor: Actor, input: RosterUpload) {
+  const scope = Scope.parse(input);
+  await scopeCheck(actor, input.schoolId, scope);
+  const parsed = await parseRosterXlsx(input.bytes, input.filename, input.kind, scope.columnMap);
+  if (parsed.errors.length) return { errors: parsed.errors, rows: parsed.displayRows };
+  const { fingerprint, legacyFingerprint } = rosterFingerprints(actor, { ...input, ...scope });
   const prior = await prisma.rosterImportBatch.findUnique({
     where: {
       creatorId_schoolId_fingerprint: {
@@ -255,6 +263,51 @@ async function ownBatch(actor: Actor, id: string) {
   ensure(batch.creatorId === actor.id, 'IMPORT_FORBIDDEN', 403);
   requireSchoolScope(actor, batch.schoolId);
   return batch;
+}
+export async function exportRosterIssues(actor: Actor, input: RosterUpload, id?: string) {
+  const scope = Scope.parse(input);
+  await scopeCheck(actor, input.schoolId, scope);
+  const batch = id ? await ownBatch(actor, id) : null;
+  if (batch) {
+    const savedScope = Scope.parse(batch.scope);
+    const { fingerprint, legacyFingerprint } = rosterFingerprints(actor, { ...input, ...scope });
+    ensure(
+      batch.schoolId === input.schoolId &&
+        savedScope.kind === scope.kind &&
+        savedScope.offeringId === scope.offeringId &&
+        [fingerprint, legacyFingerprint].includes(batch.fingerprint),
+      'IMPORT_FINGERPRINT_MISMATCH',
+      403,
+    );
+    ensure(batch.status === 'PREVIEW', 'IMPORT_ALREADY_STARTED', 409);
+  }
+  const parsed = await parseRosterXlsx(input.bytes, input.filename, input.kind, scope.columnMap);
+  const issues = batch
+    ? (
+        await analyzeRoster(
+          actor,
+          batch.schoolId,
+          scope,
+          parsed.rows,
+          ImportMapping.parse(batch.mapping),
+        )
+      ).errors
+    : parsed.errors;
+  ensure(issues.length, 'NO_ROSTER_ISSUES', 409);
+  const workbook = await rosterIssueWorkbook(parsed.source, issues);
+  await prisma.auditLog.create({
+    data: {
+      actorId: actor.id,
+      action: 'ROSTER_ISSUES_EXPORTED',
+      resourceId: batch?.id ?? scope.offeringId,
+      details: {
+        schoolId: input.schoolId,
+        offeringId: scope.offeringId,
+        count: new Set(issues.map((issue) => issue.row)).size,
+      },
+    },
+  });
+  return workbook;
 }
 export async function rosterImportStatus(actor: Actor, id: string) {
   const batch = await ownBatch(actor, id);

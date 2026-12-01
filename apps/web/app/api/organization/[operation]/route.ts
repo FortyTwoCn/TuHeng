@@ -5,8 +5,13 @@ import { actor } from '../../../../lib/auth';
 import { checkOrigin, errorResponse, limitedBody } from '../../../../lib/http';
 import { listCredentialDeliveries } from '../../../../../../packages/infrastructure/src/credential-delivery';
 import * as org from '../../../../../../packages/infrastructure/src/organization';
-import { OrganizationCommand } from '@tuheng/contracts';
+import { ClassRosterExportQuery, OrganizationCommand, PeopleExportQuery } from '@tuheng/contracts';
 import * as catalog from '../../../../../../packages/infrastructure/src/teaching-catalog';
+import {
+  exportClassRoster,
+  exportPeople,
+} from '../../../../../../packages/infrastructure/src/organization-exports';
+import { xlsxDownload } from '../../../../lib/xlsx-download';
 export async function POST(request: Request, context: { params: Promise<{ operation: string }> }) {
   try {
     checkOrigin(request);
@@ -29,7 +34,7 @@ export async function POST(request: Request, context: { params: Promise<{ operat
       a.kind === 'SITE_ADMIN'
     )
       ensure('schoolId' in input && input.schoolId, 'SELECT_SCHOOL_REQUIRED');
-    if ('classId' in input && input.schoolId)
+    if ('classId' in input && input.classId && input.schoolId)
       ensure(
         (await org.requireManagedClass(a, input.classId, prisma, true)).schoolId === input.schoolId,
         'SCOPE_MISMATCH',
@@ -85,6 +90,16 @@ export async function POST(request: Request, context: { params: Promise<{ operat
       case 'batch-class-membership':
         data = await org.batchClassMembership(a, input);
         break;
+      case 'batch-remove-members':
+      case 'batch-transfer-members':
+        data = await org.batchChangeClassMembers(a, input);
+        break;
+      case 'batch-reset-password':
+        data = await org.batchResetAccountPasswords(a, input);
+        break;
+      case 'batch-set-account-active':
+        data = await org.batchSetAccountActive(a, input);
+        break;
       case 'paste-class-members':
         data = await org.pasteClassMembers(a, input);
         break;
@@ -125,6 +140,16 @@ export async function GET(request: Request, context: { params: Promise<{ operati
     if (operation === 'schools') return result(await queries.searchSchools(a, search));
     const schoolId = queries.selectedSchool(a, search.schoolId);
     switch (operation) {
+      case 'export-people':
+        return xlsxDownload(
+          await exportPeople(a, schoolId, PeopleExportQuery.parse(search)),
+          '人员名单.xlsx',
+        );
+      case 'export-class-roster':
+        return xlsxDownload(
+          await exportClassRoster(a, schoolId, ClassRosterExportQuery.parse(search).classId),
+          '班级花名册.xlsx',
+        );
       case 'scope':
         return result(await queries.organizationSchool(a, schoolId));
       case 'overview':

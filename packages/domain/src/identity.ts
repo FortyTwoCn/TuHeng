@@ -88,7 +88,28 @@ export function organizationRequiresProof(operation: string, fields: Record<stri
     'rename-school',
     'set-school-active',
     'reset-password',
+    'batch-reset-password',
+    'batch-set-account-active',
   ].includes(operation);
+}
+
+export function requireAccountActivationChange(
+  actorId: string,
+  accounts: { id: string; kind: string; active: boolean }[],
+  active: boolean,
+  activeSchoolAdmins: number,
+) {
+  if (active) return;
+  ensure(!accounts.some((account) => account.id === actorId), 'CANNOT_DISABLE_SELF', 403);
+  const disabledAdmins = accounts.filter(
+    (account) => account.kind === 'SCHOOL_ADMIN' && account.active,
+  );
+  if (disabledAdmins.length)
+    ensure(
+      schoolAdministratorPolicy(activeSchoolAdmins - disabledAdmins.length).canEnableSchool,
+      'LAST_ACTIVE_SCHOOL_ADMIN',
+      409,
+    );
 }
 
 export function requireRemainingClassTeacher(remaining: number) {

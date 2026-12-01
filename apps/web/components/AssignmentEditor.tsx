@@ -10,12 +10,14 @@ import { action } from './Actions';
 export function AssignmentEditor({
   classes,
   initialSchool,
+  initialClassId,
   questions,
   identity,
 }: {
   identity: { id: string; kind: AccountKind; schoolId?: string | null };
   classes: { id: string; name: string }[];
   initialSchool?: string;
+  initialClassId?: string;
   questions: {
     id: string;
     title: string;
@@ -36,7 +38,7 @@ export function AssignmentEditor({
     schoolId: identity.schoolId ?? initialSchool ?? '',
     include: {
       allEligibleInScope: false,
-      classIds: classes.length === 1 ? [classes[0].id] : [],
+      classIds: initialClassId ? [initialClassId] : classes.length === 1 ? [classes[0].id] : [],
       studentIds: [],
     },
     exclude: { studentIds: [] },

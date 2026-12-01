@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { JobsConsole } from '../components/identity/JobsConsole';
 import { AICenter } from '../components/identity/AICenter';
-import { prisma, database } from '@tuheng/database';
+import { prisma } from '@tuheng/database';
 import { requireRole, type Actor } from '@tuheng/domain';
 import { storageHealth } from '@tuheng/infrastructure';
 import { Panel, PageTitle, Badge } from '@tuheng/ui';
 import { OrganizationShortcuts } from './organization/shortcuts';
 import { Stat, date } from './shared';
+import { adminAudit } from '../../../packages/infrastructure/src/audit-queries';
+import { auditCategories } from '../../../packages/infrastructure/src/audit-presentation';
+import { href, Pagination, SearchForm, type Params } from './organization/navigation';
 export async function AdminDashboard({ a }: { a: Actor }) {
   requireRole(a, 'ADMIN', 'PLATFORM_OPERATOR');
   const [users, jobs, failed, classes] = await Promise.all([
@@ -85,41 +88,64 @@ export async function JobsView({
   requireRole(a, 'ADMIN', 'PLATFORM_OPERATOR');
   return <JobsConsole key={JSON.stringify(search)} initialSearch={search} />;
 }
-export async function AuditView({ a }: { a: Actor }) {
-  requireRole(a, 'ADMIN', 'PLATFORM_OPERATOR');
-  const logs = await database.list('auditLog', {}, { orderBy: 'createdAt', desc: true, take: 100 });
+export async function AuditView({ a, search }: { a: Actor; search: Params }) {
+  const logs = await adminAudit(a, search);
+  const path = '/admin/audit';
+  const filters = { category: logs.category, q: logs.q };
   return (
-    <>
-      <PageTitle
-        eyebrow="AUDIT TRAIL"
-        title="操作审计"
-        description="记录业务状态变更，不记录密码、密钥、图像或完整模型响应。"
-      />
-      <Panel title="最近100条审计">
+    <div className="organization-workspace audit-workspace">
+      <PageTitle title="操作审计" />
+      <Panel title="操作记录">
+        <SearchForm path={path} search={filters} label="搜索操作人、动作或业务对象" />
+        <nav className="org-filter-pills" aria-label="审计操作类别">
+          {Object.entries(auditCategories).map(([category, label]) => (
+            <Link
+              key={category}
+              href={href(path, { ...filters, category })}
+              aria-current={logs.category === category ? 'page' : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
         <div className="table-scroll">
           <table className="score-table">
             <thead>
               <tr>
                 <th>时间</th>
-                <th>操作</th>
-                <th>操作者</th>
-                <th>资源编号</th>
+                <th>操作人</th>
+                <th>操作类型</th>
+                <th>事件摘要</th>
               </tr>
             </thead>
             <tbody>
-              {logs.map((l) => (
+              {logs.items.map((l) => (
                 <tr key={l.id}>
-                  <td>{date(l.createdAt)}</td>
-                  <td>{l.action}</td>
-                  <td className="code-ref">{l.actorId}</td>
-                  <td className="code-ref">{l.resourceId}</td>
+                  <td>{date(l.time)}</td>
+                  <td>
+                    <strong>{l.actorName}</strong>
+                    <small className="muted audit-secondary">{l.actorRole}</small>
+                  </td>
+                  <td>{l.label}</td>
+                  <td>
+                    {l.summary}
+                    {l.resourceRef && (
+                      <small className="muted audit-secondary">编号 {l.resourceRef}</small>
+                    )}
+                  </td>
                 </tr>
               ))}
+              {!logs.items.length && (
+                <tr>
+                  <td colSpan={4}>没有匹配的操作记录。</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+        <Pagination path={path} search={filters} {...logs} />
       </Panel>
-    </>
+    </div>
   );
 }
 export async function SystemView({ a }: { a: Actor }) {

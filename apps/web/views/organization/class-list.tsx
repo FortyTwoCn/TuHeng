@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ensure, type Actor } from '@tuheng/domain';
-import { PageTitle } from '@tuheng/ui';
+import { Badge, PageTitle } from '@tuheng/ui';
 import {
   classList,
   studentClassDetail,
@@ -13,6 +13,7 @@ import {
 } from '../../components/organization/OrganizationPresentation';
 import { TermPeriod, TermSummary } from '../../components/organization/TermPresentation';
 import { href, Pagination, SearchForm, type Params } from './navigation';
+import { date } from '../shared';
 
 export async function ClassRows({
   a,
@@ -93,12 +94,68 @@ export async function StudentClasses({ a, id, search }: { a: Actor; id?: string;
           c.offering.course.title + ' · ' + c.offering.term + (archived ? ' · 已归档' : '')
         }
         action={
-          <Link className="button secondary" href={href('/student/assignments', { classId: c.id })}>
+          <Link className="button secondary" href="#class-assignments">
             查看班级作业
           </Link>
         }
       />
       <TermSummary {...c} />
+      <div className="org-learning-overview">
+        <OrganizationPanel title="授课教师">
+          {c.teachers.length ? (
+            <p className="org-learning-names">
+              {c.teachers.map((teacher) => teacher.name).join('、')}
+            </p>
+          ) : (
+            <OrganizationEmpty>暂无授课教师。</OrganizationEmpty>
+          )}
+        </OrganizationPanel>
+        <OrganizationPanel title="本班近期公告">
+          {c.announcements.map((announcement) => (
+            <Link
+              className="org-learning-row"
+              href={'/student/announcements/' + announcement.id}
+              key={announcement.id}
+            >
+              <strong>{announcement.title}</strong>
+              <small>{date(announcement.publishedAt)}</small>
+            </Link>
+          ))}
+          {!c.announcements.length && <OrganizationEmpty>暂无可查看的公告。</OrganizationEmpty>}
+        </OrganizationPanel>
+      </div>
+      <div id="class-assignments">
+        <OrganizationPanel title="本班作业与完成进度" count={c.assignments.length}>
+          {c.assignments.map((assignment) => (
+            <div className="org-learning-row" key={assignment.id}>
+              <div>
+                <strong>{assignment.title}</strong>
+                <small>截止 {date(assignment.dueAt)}</small>
+              </div>
+              <div className="row-actions">
+                <Badge tone={assignment.submitted ? 'green' : 'gray'}>
+                  {assignment.submitted
+                    ? `已提交 ${assignment.submitted}/${assignment.questions} 题`
+                    : '未提交'}
+                </Badge>
+                {assignment.graded > 0 && (
+                  <Link href={'/student/results/' + assignment.resultId}>
+                    已发布成绩 {assignment.graded}/{assignment.questions} 题 · 查看成绩
+                  </Link>
+                )}
+                <Link href={'/student/assignments/' + assignment.id}>
+                  {assignment.canSubmit
+                    ? assignment.submitted
+                      ? '继续作答'
+                      : '前往作答'
+                    : '查看作业'}
+                </Link>
+              </div>
+            </div>
+          ))}
+          {!c.assignments.length && <OrganizationEmpty>暂无开放的班级作业。</OrganizationEmpty>}
+        </OrganizationPanel>
+      </div>
     </div>
   );
 }

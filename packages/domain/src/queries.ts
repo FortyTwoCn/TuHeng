@@ -78,16 +78,36 @@ export async function assignmentDetails(
     ensure(schoolId === selectedSchool, 'NOT_FOUND', 404);
   }
   const teacher = await isAssignmentReviewer(db, a, assignment);
+  // Legacy published work has no audience object. Grant scoped school admins read access
+  // to the assignment only, without reviewer permissions or authority to publish grades.
+  const legacyClass =
+    !assignment.audience &&
+    !assignment.audienceRevision &&
+    assignment.status === 'PUBLISHED' &&
+    assignment.classId &&
+    (a.kind === 'SCHOOL_ADMIN' || (a.kind === 'SITE_ADMIN' && selectedSchool))
+      ? await db.get('teachingClass', assignment.classId)
+      : null;
+  const legacySchool = a.kind === 'SITE_ADMIN' ? selectedSchool : a.schoolId;
+  const legacyViewer =
+    legacyClass &&
+    legacySchool &&
+    legacyClass.schoolId === legacySchool &&
+    (!assignment.schoolId || assignment.schoolId === legacySchool) &&
+    (await db.get('school', legacySchool))?.active;
   const manager =
     (assignment.creatorId === a.id && hasRole(a, 'TEACHER', 'ADMIN', 'SCHOOL_ADMIN')) ||
     (!!assignment.audience &&
       !!assignment.schoolId &&
       (a.kind === 'SITE_ADMIN' ||
         (a.kind === 'SCHOOL_ADMIN' && a.schoolId === assignment.schoolId)));
-  if (!teacher && !manager) await requireAssignmentRecipient(db, a, assignment);
+  if (!teacher && !manager && !legacyViewer) await requireAssignmentRecipient(db, a, assignment);
   if (manager) await requireAssignmentManager(db, a, assignment);
   ensure(
-    teacher || manager || (assignment.status === 'PUBLISHED' && new Date() >= assignment.startsAt),
+    teacher ||
+      manager ||
+      legacyViewer ||
+      (assignment.status === 'PUBLISHED' && new Date() >= assignment.startsAt),
     'NOT_AVAILABLE',
     403,
   );
@@ -95,7 +115,7 @@ export async function assignmentDetails(
   return {
     assignment: a.kind === 'STUDENT' ? { ...assignment, audience: undefined } : assignment,
     teacher,
-    manager,
+    manager: manager || !!legacyViewer,
     items: await Promise.all(
       items.map(async (item) => {
         const q = await db.get('questionVersion', item.questionVersionId);

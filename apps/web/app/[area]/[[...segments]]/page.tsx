@@ -220,7 +220,14 @@ async function workspaceView(
       </>
     );
   if (section === 'announcements')
-    return AnnouncementsView({ a, area, segment: segments[1], cursor: search.before });
+    return AnnouncementsView({
+      a,
+      area,
+      segment: segments[1],
+      cursor: search.before,
+      schoolId: search.schoolId,
+      classId: search.classId,
+    });
   if (
     area === 'admin' &&
     section === 'questions' &&
@@ -235,7 +242,7 @@ async function workspaceView(
     if (section === 'assignments')
       view =
         segments[1] === 'new'
-          ? await NewAssignment({ a })
+          ? await NewAssignment({ a, classId: search.classId })
           : segments[1]
             ? await AssignmentDetails({ a, id: segments[1] })
             : await AssignmentList({ a, area, search });
@@ -260,7 +267,7 @@ async function workspaceView(
     else if (section === 'assignments')
       view =
         segments[1] === 'new'
-          ? await NewAssignment({ a })
+          ? await NewAssignment({ a, classId: search.classId })
           : segments[1]
             ? await AssignmentDetails({ a, id: segments[1] })
             : await AssignmentList({ a, area, search });
@@ -278,7 +285,7 @@ async function workspaceView(
     else if (section === 'assignments')
       view =
         segments[1] === 'new'
-          ? await NewAssignment({ a, selectedSchool: search.schoolId })
+          ? await NewAssignment({ a, selectedSchool: search.schoolId, classId: search.classId })
           : segments[1]
             ? await AssignmentDetails({ a, id: segments[1], selectedSchool: search.schoolId })
             : await AssignmentList({ a, area: 'admin', search });
@@ -286,7 +293,7 @@ async function workspaceView(
       view = await QuestionsView({ a, segments, selectedSchool: search.schoolId });
     else if (section === 'models') view = await ModelsView({ a, search });
     else if (section === 'jobs') view = await JobsView({ a, search });
-    else if (section === 'audit') view = await AuditView({ a });
+    else if (section === 'audit') view = await AuditView({ a, search });
     else if (section === 'system') view = await SystemView({ a });
     else notFound();
   }

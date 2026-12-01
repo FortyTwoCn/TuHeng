@@ -7,6 +7,7 @@ export * from './learning';
 export * from './queries';
 
 export * from './identity';
+export * from './roster-preview';
 
 export * from './audience';
 

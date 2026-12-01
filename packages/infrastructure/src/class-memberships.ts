@@ -1,9 +1,13 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@tuheng/database';
-import { studentRows, classBatchLimit, type StudentRow } from '@tuheng/contracts';
+import { studentRows, type StudentRow } from '@tuheng/contracts';
 import { ensure, planStudentAdmissions, requireIdentityManager, type Actor } from '@tuheng/domain';
 import { lockOrganization } from './teaching-catalog';
-import { requireManagedAccount, requireManagedClass } from './organization-access';
+import {
+  organizationBatchIds,
+  requireManagedAccount,
+  requireManagedClass,
+} from './organization-access';
 import { createAccountInTransaction, createDeliveryBatch } from './organization-provisioning';
 
 type Tx = Prisma.TransactionClient;
@@ -94,8 +98,7 @@ export async function batchClassMembership(
   actor: Actor,
   { schoolId, classId, studentIds }: { schoolId: string; classId: string; studentIds: string[] },
 ) {
-  const ids = [...new Set(studentIds)];
-  ensure(ids.length > 0 && studentIds.length <= classBatchLimit, 'INVALID_BATCH_SIZE');
+  const ids = organizationBatchIds(studentIds);
   return prisma.$transaction(async (tx) => {
     await lockClasses(tx, actor, schoolId, [classId]);
     const count = await tx.user.count({
@@ -125,23 +128,82 @@ export async function transferStudent(
     targetClassId,
   }: { schoolId: string; studentId: string; classId: string; targetClassId: string },
 ) {
-  ensure(classId !== targetClassId, 'TRANSFER_SAME_CLASS');
-  return prisma.$transaction(async (tx) => {
-    await lockClasses(tx, actor, schoolId, [classId, targetClassId]);
-    const student = await requireManagedAccount(actor, studentId, tx, schoolId);
-    ensure(student.kind === 'STUDENT' && student.active, 'ACCOUNT_FORBIDDEN', 403);
-    const removed = await tx.enrollment.deleteMany({ where: { classId, userId: studentId } });
-    ensure(removed.count === 1, 'MEMBERSHIP_CHANGED', 409);
-    await tx.enrollment.upsert({
-      where: { userId_classId: { userId: studentId, classId: targetClassId } },
-      create: { userId: studentId, classId: targetClassId },
-      update: {},
-    });
-    await recordChange(tx, actor, schoolId, 'STUDENT_TRANSFERRED', studentId, {
+  await batchChangeClassMembers(
+    actor,
+    { schoolId, classId, targetClassId, studentIds: [studentId] },
+    true,
+  );
+  return { studentId, classId: targetClassId };
+}
+
+export async function requireClassMembers(
+  tx: Tx,
+  schoolId: string,
+  classId: string,
+  studentIds: string[],
+  requireActive: boolean,
+) {
+  const count = await tx.enrollment.count({
+    where: {
       classId,
-      targetClassId,
-    });
-    return { studentId, classId: targetClassId };
+      userId: { in: studentIds },
+      user: { schoolId, kind: 'STUDENT', ...(requireActive ? { active: true } : {}) },
+    },
+  });
+  ensure(count === studentIds.length, 'MEMBERSHIP_CHANGED', 409);
+}
+
+export async function batchChangeClassMembers(
+  actor: Actor,
+  {
+    schoolId,
+    classId,
+    targetClassId,
+    studentIds,
+  }: {
+    schoolId: string;
+    classId: string;
+    targetClassId?: string;
+    studentIds: string[];
+  },
+  singleTransfer = false,
+) {
+  ensure(classId !== targetClassId, 'TRANSFER_SAME_CLASS');
+  const ids = organizationBatchIds(studentIds);
+  return prisma.$transaction(async (tx) => {
+    await lockClasses(tx, actor, schoolId, targetClassId ? [classId, targetClassId] : [classId]);
+    if (singleTransfer) {
+      const student = await requireManagedAccount(actor, ids[0], tx, schoolId);
+      ensure(student.kind === 'STUDENT' && student.active, 'ACCOUNT_FORBIDDEN', 403);
+    }
+    await requireClassMembers(tx, schoolId, classId, ids, !!targetClassId);
+    const removed = await tx.enrollment.deleteMany({ where: { classId, userId: { in: ids } } });
+    ensure(removed.count === ids.length, 'MEMBERSHIP_CHANGED', 409);
+    if (targetClassId)
+      await tx.enrollment.createMany({
+        data: ids.map((userId) => ({ userId, classId: targetClassId })),
+        skipDuplicates: true,
+      });
+    if (singleTransfer)
+      await recordChange(tx, actor, schoolId, 'STUDENT_TRANSFERRED', ids[0], {
+        classId,
+        targetClassId,
+      });
+    else
+      await recordChange(
+        tx,
+        actor,
+        schoolId,
+        targetClassId ? 'CLASS_MEMBERS_TRANSFERRED' : 'CLASS_MEMBERS_REMOVED',
+        classId,
+        {
+          schoolId,
+          studentIds: ids,
+          count: ids.length,
+          ...(targetClassId ? { targetClassId } : {}),
+        },
+      );
+    return { count: ids.length };
   });
 }
 export async function changeClassMembership(

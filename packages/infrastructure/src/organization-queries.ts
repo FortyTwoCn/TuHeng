@@ -1,4 +1,5 @@
-import { TermLifecycleStatus, type TermRange } from '@tuheng/contracts';
+import type { Prisma } from '@prisma/client';
+import { PeopleStatusFilter, TermLifecycleStatus, type TermRange } from '@tuheng/contracts';
 import { prisma } from '@tuheng/database';
 import {
   ensure,
@@ -7,8 +8,13 @@ import {
   termLifecycle,
   type Actor,
 } from '@tuheng/domain';
-import { requireActiveSchool, requireManagedClass } from './organization';
+import { requireActiveSchool, requireManagedClass } from './organization-access';
 import { courseNumber } from './teaching-catalog';
+import {
+  staffClassAssignments,
+  studentClassAnnouncements,
+  studentClassAssignments,
+} from './class-learning';
 
 export const pageSize = 20;
 export type Search = {
@@ -21,6 +27,7 @@ export type Search = {
   open?: string;
   lifecycleStatus?: string;
   unassigned?: string;
+  statusFilter?: string;
 };
 function offeringTimeFilter(status: string | undefined, now: Date) {
   switch (TermLifecycleStatus.safeParse(status).data) {
@@ -132,9 +139,52 @@ export async function schoolOverview(actor: Actor, schoolId: string) {
   ]);
   return { school, teachers, students, courses, offerings, classes };
 }
-export async function people(actor: Actor, schoolId: string, search: Search) {
+export const personColumns = {
+  id: true,
+  name: true,
+  kind: true,
+  loginId: true,
+  schoolId: true,
+  studentNumber: true,
+  active: true,
+  mustChangePassword: true,
+  emailVerifiedAt: true,
+  lastLoginAt: true,
+} satisfies Prisma.UserSelect;
+
+export const peopleOrder = [
+  { name: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.UserOrderByWithRelationInput[];
+
+function peopleStatusConditions(
+  kind: string,
+  scopedClass: Prisma.TeachingClassWhereInput & { schoolId: string },
+) {
+  const activeClass = {
+    teachingClass: {
+      ...scopedClass,
+      archived: false,
+      offering: { archived: false, course: { schoolId: scopedClass.schoolId, archived: false } },
+    },
+  };
+  return {
+    ALL: {},
+    UNASSIGNED:
+      kind === 'STUDENT'
+        ? { enrollments: { none: activeClass } }
+        : kind === 'TEACHER'
+          ? { grants: { none: activeClass } }
+          : { id: { in: [] } },
+    PENDING_PASSWORD: { mustChangePassword: true },
+    UNVERIFIED_EMAIL: { emailVerifiedAt: null },
+    DISABLED: { active: false },
+  } satisfies Record<PeopleStatusFilter, Prisma.UserWhereInput>;
+}
+
+export async function peopleScope(actor: Actor, schoolId: string, search: Search) {
   await organizationSchool(actor, schoolId);
-  const { page, args, contains } = paging(search),
+  const { contains } = paging(search),
     kind = search.kind ?? 'STUDENT';
   ensure(['STUDENT', 'TEACHER', 'SCHOOL_ADMIN'].includes(kind), 'INVALID_ACCOUNT_KIND');
   if (kind === 'SCHOOL_ADMIN') ensure(actor.kind === 'SITE_ADMIN', 'FORBIDDEN', 403);
@@ -148,7 +198,9 @@ export async function people(actor: Actor, schoolId: string, search: Search) {
     schoolId,
     ...(actor.kind === 'TEACHER' ? { grants: { some: { userId: actor.id } } } : {}),
   };
-  const where = {
+  const status = PeopleStatusFilter.safeParse(search.statusFilter ?? 'ALL');
+  ensure(status.success, 'INVALID_PEOPLE_STATUS');
+  const base = {
     schoolId,
     kind,
     ...(actor.kind === 'TEACHER' && kind === 'TEACHER' ? { id: actor.id } : {}),
@@ -162,66 +214,56 @@ export async function people(actor: Actor, schoolId: string, search: Search) {
       { emailNormalized: contains },
       { loginId: contains },
     ],
-  };
-  const [items, total] = await Promise.all([
+  } satisfies Prisma.UserWhereInput;
+  const conditions = peopleStatusConditions(kind, scopedClass);
+  const forStatus = (value: PeopleStatusFilter): Prisma.UserWhereInput => ({
+    AND: [base, conditions[value]],
+  });
+  return { where: forStatus(status.data), forStatus, scopedClass, statusFilter: status.data };
+}
+
+export async function people(actor: Actor, schoolId: string, search: Search) {
+  const { page, args } = paging(search);
+  const { where, scopedClass, forStatus, statusFilter } = await peopleScope(
+    actor,
+    schoolId,
+    search,
+  );
+  const membership = {
+    where: { teachingClass: scopedClass },
+    select: {
+      classId: true,
+      teachingClass: {
+        select: {
+          name: true,
+          archived: true,
+          offering: {
+            select: {
+              archived: true,
+              term: true,
+              course: { select: { title: true, archived: true } },
+            },
+          },
+          _count: { select: { grants: true } },
+        },
+      },
+    },
+  } as const;
+  const [items, counts] = await Promise.all([
     prisma.user.findMany({
       where,
       ...args,
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        name: true,
-        kind: true,
-        loginId: true,
-        schoolId: true,
-        studentNumber: true,
-        active: true,
-        mustChangePassword: true,
-        emailVerifiedAt: true,
-        lastLoginAt: true,
-        enrollments: {
-          where: { teachingClass: scopedClass },
-          select: {
-            classId: true,
-            teachingClass: {
-              select: {
-                name: true,
-                archived: true,
-                offering: {
-                  select: {
-                    archived: true,
-                    term: true,
-                    course: { select: { title: true, archived: true } },
-                  },
-                },
-                _count: { select: { grants: true } },
-              },
-            },
-          },
-        },
-        grants: {
-          where: { teachingClass: scopedClass },
-          select: {
-            classId: true,
-            teachingClass: {
-              select: {
-                name: true,
-                archived: true,
-                offering: {
-                  select: {
-                    archived: true,
-                    term: true,
-                    course: { select: { title: true, archived: true } },
-                  },
-                },
-                _count: { select: { grants: true } },
-              },
-            },
-          },
-        },
-      },
+      orderBy: peopleOrder,
+      select: { ...personColumns, enrollments: membership, grants: membership },
     }),
-    prisma.user.count({ where }),
+    search.classId
+      ? prisma.user.count({ where }).then((total) => ({ ALL: total, [statusFilter]: total }))
+      : Promise.all(
+          PeopleStatusFilter.options.map(
+            async (status) =>
+              [status, await prisma.user.count({ where: forStatus(status) })] as const,
+          ),
+        ).then((values) => Object.fromEntries(values)),
   ]);
   return {
     items: items.map((u) => ({
@@ -231,7 +273,9 @@ export async function people(actor: Actor, schoolId: string, search: Search) {
       lastLoginAt: u.lastLoginAt?.toISOString(),
       emailVerifiedAt: u.emailVerifiedAt?.toISOString(),
     })),
-    total,
+    total: counts[statusFilter] ?? 0,
+    counts,
+    statusFilter,
     page,
   };
 }
@@ -354,19 +398,20 @@ export async function classList(actor: Actor, schoolId: string, search: Search) 
 export async function classDetail(actor: Actor, schoolId: string, id: string) {
   const row = await requireManagedClass(actor, id, prisma, true);
   ensure(row.schoolId === schoolId, 'CLASS_NOT_FOUND', 404);
-  const [grants, legacy, snapshots] = await Promise.all([
+  const [grants, legacy, snapshots, assignments] = await Promise.all([
     prisma.teachingGrant.findMany({
       where: { classId: id },
       include: { user: { select: { id: true, name: true, loginId: true } } },
     }),
     prisma.assignment.count({ where: { classId: id, status: 'PUBLISHED', audienceRevision: 0 } }),
     prisma.assignmentRecipient.findMany({
-      where: { active: true, classIds: { has: id } },
+      where: { schoolId, active: true, classIds: { has: id } },
       select: { assignmentId: true },
       distinct: ['assignmentId'],
     }),
+    staffClassAssignments(actor, schoolId, id),
   ]);
-  return { ...classWithTerm(row), grants, legacy, snapshots: snapshots.length };
+  return { ...classWithTerm(row), grants, legacy, snapshots: snapshots.length, assignments };
 }
 
 export async function studentClassDetail(actor: Actor, schoolId: string, id: string) {
@@ -377,7 +422,16 @@ export async function studentClassDetail(actor: Actor, schoolId: string, id: str
     include: { offering: { include: { course: { select: { title: true, archived: true } } } } },
   });
   ensure(row, 'CLASS_NOT_FOUND', 404);
-  return classWithTerm(row);
+  const [teachers, announcements, assignments] = await Promise.all([
+    prisma.user.findMany({
+      where: { schoolId, kind: 'TEACHER', active: true, grants: { some: { classId: id } } },
+      select: { name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    }),
+    studentClassAnnouncements(actor, schoolId, id),
+    studentClassAssignments(actor, schoolId, id),
+  ]);
+  return { ...classWithTerm(row), teachers, announcements, assignments };
 }
 
 export async function classCandidates(actor: Actor, schoolId: string, search: Search) {

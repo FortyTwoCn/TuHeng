@@ -1291,3 +1291,206 @@ body:has(.ui-drawer[open]) .org-global-feedback {
   min-width: 44px;
   justify-content: center;
 }
+
+.org-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 24px 16px;
+}
+.org-filter-pills :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: white;
+  color: var(--muted);
+  font-size: 12px;
+}
+.org-filter-pills span {
+  font-variant-numeric: tabular-nums;
+}
+.org-filter-pills :is(a:hover, button:hover, [aria-current='page'], [aria-pressed='true']) {
+  border-color: var(--teal);
+  background: var(--teal-light);
+  color: var(--teal);
+}
+.org-person-name,
+.org-selectable-heading > div,
+.org-select-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.org-select-check {
+  cursor: pointer;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 4px;
+  color: var(--text);
+  font-size: 12px;
+}
+.org-select-check input[type='checkbox'] {
+  margin: 0;
+  min-height: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--teal);
+}
+.org-person-heading.org-selectable-heading > div > span {
+  display: none;
+}
+.org-batch-toolbar {
+  position: fixed;
+  z-index: 35;
+  inset: auto 0 max(14px, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid #9bc9be;
+  border-radius: 12px;
+  background: #f3faf7;
+  box-shadow: 0 8px 32px #10383028;
+}
+.org-batch-toolbar > [role='status'] {
+  color: #175f4d;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.org-learning-overview {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+.org-learning-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--org-line);
+  font-size: 13px;
+}
+.org-learning-row:last-child {
+  border: 0;
+}
+.org-learning-row a,
+a.org-learning-row:hover {
+  color: var(--teal);
+}
+.org-learning-row :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.org-learning-row small {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.org-learning-names {
+  margin: 14px 24px 20px;
+  overflow-wrap: anywhere;
+}
+.roster-mappings {
+  min-width: 0;
+  padding: 0;
+  margin: 14px 0;
+  border: 0;
+}
+.roster-match-actions,
+.roster-preview-controls,
+.roster-confirm-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.roster-match-actions {
+  margin-block: 10px;
+}
+.roster-match-actions p,
+.roster-confirm-actions p {
+  margin: 0;
+  flex-basis: 100%;
+}
+.roster-preview {
+  scroll-margin-top: 20px;
+  margin-block: 18px;
+}
+.roster-preview:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: 6px;
+}
+.roster-preview-controls {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.roster-preview-controls .org-filter-pills {
+  padding: 0;
+}
+.roster-preview tr[data-invalid='true'] > * {
+  background: #fff5f2;
+}
+.roster-preview td[data-invalid='true'] {
+  background: #ffe9e4;
+}
+.roster-preview td > small.field-error {
+  display: block;
+  margin-top: 4px;
+  min-width: 112px;
+  white-space: normal;
+}
+.roster-confirm-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.audit-workspace .score-table {
+  min-width: 620px;
+}
+.audit-workspace .audit-secondary {
+  display: block;
+  margin-top: 4px;
+}
+@media (max-width: 800px) {
+  .org-learning-overview {
+    display: block;
+  }
+  .org-learning-row {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 1200px) {
+  .org-person-heading.org-selectable-heading {
+    display: flex;
+  }
+  .org-person-heading.org-selectable-heading > span {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .org-filter-pills {
+    padding-inline: 16px;
+  }
+  .org-selectable-heading {
+    display: flex;
+    padding-inline: 16px;
+  }
+  .org-member-heading.org-selectable-heading > span {
+    display: none;
+  }
+  .org-batch-toolbar {
+    gap: 4px 8px;
+    padding: 6px 10px;
+  }
+}

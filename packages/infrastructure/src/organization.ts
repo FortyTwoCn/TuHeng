@@ -1,5 +1,4 @@
 import { getOffering, lockOrganization, requireOpenOffering } from './teaching-catalog';
-import { hash } from 'bcryptjs';
 import { prisma } from '@tuheng/database';
 import {
   ensure,
@@ -10,12 +9,9 @@ import {
   termLifecycle,
   type Actor,
 } from '@tuheng/domain';
-import { encryptSecret } from './secret-store';
-import {
-  invalidateCredentials,
-  requireRecentAuthentication,
-  temporaryPassword,
-} from './identity-security';
+import { requireRecentAuthentication } from './identity-security';
+import { preparePasswordReset, writePasswordReset } from './organization-accounts';
+export { batchResetAccountPasswords, batchSetAccountActive } from './organization-accounts';
 
 import {
   createAccountInTransaction,
@@ -41,6 +37,7 @@ export {
   changeClassMembership,
   upsertStudentMembership,
   batchClassMembership,
+  batchChangeClassMembers,
   pasteClassMembers,
   transferStudent,
 } from './class-memberships';
@@ -201,36 +198,13 @@ export async function resetAccountPassword(
 ) {
   const initial = await requireManagedAccount(actor, id, prisma, schoolId);
   await requireRecentAuthentication(actor, proof);
-  const password = temporaryPassword(),
-    expiresAt = new Date(Date.now() + 86400000);
+  const reset = await preparePasswordReset(id);
   return prisma.$transaction(async (tx) => {
     await lockOrganization(tx, actor, initial.schoolId!);
     const target = await requireManagedAccount(actor, id, tx, schoolId);
     ensure(target.active, 'ACCOUNT_DISABLED', 403);
-    await invalidateCredentials(tx, id);
-    const user = await tx.user.update({
-      where: { id },
-      data: {
-        passwordHash: await hash(password, 12),
-        credentialVersion: { increment: 1 },
-        tokenVersion: { increment: 1 },
-        mustChangePassword: true,
-        passwordExpiresAt: new Date(Date.now() + 7 * 86400000),
-      },
-    });
     const batch = await createDeliveryBatch(tx, actor, target.schoolId!, 'PASSWORD_RESET');
-    const secret = await tx.secretRecord.create({
-      data: { ...encryptSecret(password, 'TEMPORARY_PASSWORD'), expiresAt },
-    });
-    await tx.credentialDeliveryItem.create({
-      data: {
-        batchId: batch.id,
-        accountId: id,
-        credentialVersion: user.credentialVersion,
-        secretId: secret.id,
-        expiresAt,
-      },
-    });
+    await writePasswordReset(tx, reset, batch);
     await tx.auditLog.create({
       data: { actorId: actor.id, action: 'ACCOUNT_PASSWORD_RESET', resourceId: id, details: {} },
     });

@@ -23,9 +23,18 @@ import {
   OrganizationEmpty,
   RecordHeading,
 } from '../../components/organization/OrganizationPresentation';
-import { Users, GraduationCap, ChevronRight } from 'lucide-react';
+import {
+  Users,
+  GraduationCap,
+  ChevronRight,
+  Download,
+  Megaphone,
+  ClipboardList,
+} from 'lucide-react';
 import { ClassStudents } from '../../components/organization/ClassStudents';
+import { BatchPeople, PeopleCheckbox } from '../../components/organization/BatchPeople';
 import { ClassRows } from './class-list';
+import { date, Status } from '../shared';
 type Props = { a: Actor; schoolId: string; area: string; search: Params; segments: string[] };
 function Field({ label, name, value }: { label: string; name: string; value?: string }) {
   return (
@@ -337,6 +346,33 @@ export async function Classes({ a, schoolId, area, search, segments }: Props) {
       <PageTitle
         title={c.name}
         description={c.offering.course.title + ' · ' + c.offering.term + (open ? '' : ' · 已归档')}
+        action={
+          <div className="row-actions org-heading-actions">
+            {open && (
+              <>
+                <Link
+                  className="button primary"
+                  href={href('/' + area + '/assignments/new', { schoolId, classId })}
+                >
+                  <ClipboardList size={16} aria-hidden="true" /> 布置本班作业
+                </Link>
+                <Link
+                  className="button secondary"
+                  href={href('/' + area + '/announcements/new', { schoolId, classId })}
+                >
+                  <Megaphone size={16} aria-hidden="true" /> 发本班公告
+                </Link>
+              </>
+            )}
+            <a
+              className="button secondary"
+              download
+              href={href('/api/organization/export-class-roster', { schoolId, classId })}
+            >
+              <Download size={16} aria-hidden="true" /> 导出本班花名册 (.xlsx)
+            </a>
+          </div>
+        }
       />
       <TermSummary {...c} />
       <section className="org-class-management" aria-label="班级管理">
@@ -429,43 +465,85 @@ export async function Classes({ a, schoolId, area, search, segments }: Props) {
           )}
         </div>
       </section>
-      <OrganizationPanel title="班级成员" count={list.total}>
-        <SearchForm path={path + '/' + classId} search={search} label="搜索学生" />
-        <div className="org-member-heading" aria-hidden="true">
-          <span>学生 / 学号</span>
-          <span>成员操作</span>
-        </div>
-        {list.items.map((s) => (
-          <article className="org-member" key={s.id}>
-            <div className="org-record-title">
-              <span className="org-record-icon">
-                <Users size={20} aria-hidden="true" />
-              </span>
-              <span>
-                <strong>{s.name}</strong>
-                <small>{s.studentNumber}</small>
-              </span>
+      <OrganizationPanel title="本班近期作业" count={c.assignments.length}>
+        {c.assignments.map((assignment) => (
+          <div className="org-learning-row" key={assignment.id}>
+            <div>
+              <Link
+                href={href(
+                  '/' + area + '/assignments/' + assignment.id,
+                  area === 'admin' ? { schoolId } : {},
+                )}
+              >
+                <strong>{assignment.title}</strong>
+              </Link>
+              <small>截止 {date(assignment.dueAt)}</small>
             </div>
             <div className="row-actions">
-              {open && (
-                <>
-                  <CommandForm
-                    label="移出本班"
-                    operation="membership"
-                    data={{ classId, studentId: s.id, joined: false }}
-                    confirm={'确认移出 ' + s.name + '？其他班级和学校账号保留。'}
-                  />
-                  <CommandForm
-                    label="重置临时密码"
-                    operation="reset-password"
-                    data={{ id: s.id }}
-                    confirm={'为 ' + s.name + ' 生成新临时密码并撤销旧凭据。'}
-                  />
-                </>
+              <Status status={assignment.status} />
+              <span>
+                已提交 {assignment.submitted} / {assignment.classSize} 人
+              </span>
+              {assignment.reviewId ? (
+                <Link href={'/teacher/reviews/' + assignment.reviewId}>
+                  待复核 {assignment.pending}
+                </Link>
+              ) : (
+                <span>待复核 {assignment.pending}</span>
               )}
             </div>
-          </article>
+          </div>
         ))}
+        {!c.assignments.length && <OrganizationEmpty>暂无已发布的班级作业。</OrganizationEmpty>}
+      </OrganizationPanel>
+      <OrganizationPanel title="班级成员" count={list.total}>
+        <SearchForm path={path + '/' + classId} search={search} label="搜索学生" />
+        <BatchPeople
+          key={href(path + '/' + classId, search)}
+          ids={open ? list.items.map((person) => person.id) : []}
+          classId={classId}
+          student
+        >
+          <div className={'org-member-heading' + (open ? ' org-selectable-heading' : '')}>
+            <div>
+              <PeopleCheckbox />
+              <span>学生 / 学号</span>
+            </div>
+            <span>成员操作</span>
+          </div>
+          {list.items.map((s) => (
+            <article className="org-member" key={s.id}>
+              <div className="org-record-title">
+                <PeopleCheckbox id={s.id} name={s.name} />
+                <span className="org-record-icon">
+                  <Users size={20} aria-hidden="true" />
+                </span>
+                <span>
+                  <strong>{s.name}</strong>
+                  <small>{s.studentNumber}</small>
+                </span>
+              </div>
+              <div className="row-actions">
+                {open && (
+                  <>
+                    <CommandForm
+                      label="移出本班"
+                      operation="membership"
+                      data={{ classId, studentId: s.id, joined: false }}
+                      confirm={'确认移出 ' + s.name + '？其他班级和学校账号保留。'}
+                    />
+                    <CommandForm
+                      label="重置临时密码"
+                      operation="reset-password"
+                      data={{ id: s.id }}
+                      confirm={'为 ' + s.name + ' 生成新临时密码并撤销旧凭据。'}
+                    />
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
+        </BatchPeople>
         {!list.total && <OrganizationEmpty>暂无匹配学生。</OrganizationEmpty>}
         <Pagination path={path + '/' + classId} search={search} {...list} />
       </OrganizationPanel>

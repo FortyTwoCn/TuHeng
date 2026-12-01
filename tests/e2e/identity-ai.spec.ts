@@ -400,7 +400,7 @@ test('identity: real SMTP setup, school and teacher onboarding, one-use delivery
     await expect(manager.getByText('预计新增教师', { exact: false })).toBeVisible();
     if (kind === 'SCHOOL') {
       await manager.getByLabel('确认该组对应同一位教师').check();
-      await manager.getByRole('button', { name: '保存映射并重新预检', exact: true }).click();
+      await manager.getByRole('button', { name: '仅重新预检', exact: true }).click();
     }
     await manager.getByRole('button', { name: '确认执行导入', exact: true }).click();
     await expect(manager.getByText('状态：SUCCEEDED', { exact: false })).toBeVisible({

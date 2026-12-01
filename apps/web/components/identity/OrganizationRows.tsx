@@ -4,6 +4,7 @@ import { Badge } from '@tuheng/ui';
 import { SchoolDetails } from '../organization/SchoolDetails';
 import { FormDrawer } from './FormDrawer';
 import { PersonClasses } from '../organization/PersonClasses';
+import type { ReactNode } from 'react';
 import type { OrganizationCommand, Person, School } from './organization-types';
 const fields = (form: HTMLFormElement) => Object.fromEntries(new FormData(form));
 
@@ -15,20 +16,25 @@ export function PersonRow({
   student,
   busy,
   command,
+  selection,
 }: {
   person: Person;
   schoolId: string;
   student: boolean;
   busy: boolean;
   command: OrganizationCommand;
+  selection?: ReactNode;
 }) {
   const confirmAction = useConfirmation();
   const memberships = student ? p.enrollments : p.grants;
   return (
     <article className="organization-row">
-      <div>
-        <h3>{p.name}</h3>
-        <Identifier value={p.studentNumber ?? p.loginId} />
+      <div className="org-person-name">
+        {selection}
+        <div>
+          <h3>{p.name}</h3>
+          <Identifier value={p.studentNumber ?? p.loginId} />
+        </div>
       </div>
       <div
         className="organization-memberships"
