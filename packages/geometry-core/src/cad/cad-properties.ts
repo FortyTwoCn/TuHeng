@@ -9,7 +9,6 @@ import {
   drawingLayer,
   linePattern,
   lineStyleForRole,
-  withCorrectionLayer,
 } from '../drafting-styles';
 import type { CadEntity } from '@tuheng/contracts';
 import { add, sub } from '../vectors';
@@ -187,7 +186,6 @@ export function setCadAppearance(
   return transact(
     doc,
     (d) => {
-      if (lineRole === 'AI_CORRECTION') d.layers = withCorrectionLayer(d).layers;
       const layer = lineRole && drawingLayer(d, lineRole);
       for (const e of d.entities) {
         if (!selected.has(e.id)) continue;

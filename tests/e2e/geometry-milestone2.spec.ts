@@ -156,7 +156,7 @@ test('自测两面投影锁住题干，作答导入显示忽略明细，快照�
   await expect(stem).toHaveCount(1);
   const stemId = await stem.getAttribute('data-entity-id');
   const file = dxfFixture([
-    ...dxfLine({ x: -28, y: -16 }, { x: -10, y: -26 }, 'TH_PROBLEM_STEM'),
+    ...dxfLine({ x: -28, y: -16 }, { x: -10, y: -26 }, 'TH_PROBLEM'),
     [0, '3DSOLID'],
   ]);
   const dialog = await importDxf(page, file, true);

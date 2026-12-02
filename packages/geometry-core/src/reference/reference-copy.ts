@@ -1,13 +1,12 @@
 import {
   createId,
-  GEOMETRY_DOCUMENT_VERSION,
   GeometryDocument,
   lineStyleRole,
   type GeometryEntity,
   type Vec2,
 } from '@tuheng/contracts';
 import { evaluateDependencies } from '../dependencies';
-import { drawingLayer, linePattern, lineStyleForRole, withCorrectionLayer } from '../drafting-styles';
+import { drawingLayer, linePattern, lineStyleForRole } from '../drafting-styles';
 import { appendSelectionCopies } from '../document/document-copy';
 import { pointReferences } from '../document/entity-coordinates';
 import { mapEntityCoordinates } from '../document/entity-coordinates';
@@ -24,7 +23,6 @@ import {
   localToSheet,
   sheetBounds,
   sheetToLocal,
-  upgradeGeometryDocument,
   viewTransform,
 } from '../sheet';
 
@@ -46,7 +44,6 @@ function dependencies(doc: GeometryDocument, ids: readonly string[]) {
     for (const pointId of pointReferences(entity)) selected.add(pointId);
     if (entity.kind === 'dimension') for (const ref of entity.referenceIds) selected.add(ref);
     if (entity.kind === 'hatch') for (const ref of entity.loops.flat()) selected.add(ref);
-    if (entity.kind === 'line' && entity.referenceEntityId) selected.add(entity.referenceEntityId);
     if (entity.kind === 'plane' && entity.referencePlaneId) selected.add(entity.referencePlaneId);
     for (const constraint of bindings)
       if (constraint.entityIds[0] === id) for (const ref of constraint.entityIds) selected.add(ref);
@@ -59,10 +56,8 @@ function dependencies(doc: GeometryDocument, ids: readonly string[]) {
 
 function assignLayer(target: GeometryDocument, entity: GeometryEntity, role: CopyOptions['role']) {
   const sourceRole = lineStyleRole(entity.lineStyle);
-  const permittedRole = (role === 'teacher' ? sourceRole : 'ANSWER') ?? 'ANSWER';
-  const layer = drawingLayer(target, permittedRole);
-  if (!layer) throw Error('主画框缺少可用于复制的图层');
-  entity.layerId = layer.id;
+  const permittedRole = role === 'teacher' ? sourceRole : 'ANSWER';
+  entity.layerId = drawingLayer(target, permittedRole).id;
   entity.lineStyle = lineStyleForRole(permittedRole, linePattern(entity));
 }
 
@@ -76,7 +71,7 @@ function unusedId(source: GeometryDocument, target: GeometryDocument) {
         ...doc.constraints,
         ...doc.projectionGroups,
         ...(doc.referenceRelations ?? []),
-        ...(doc.auxiliarySystems ?? []),
+        ...doc.auxiliarySystems,
       ].map(({ id }) => id),
     ),
   );
@@ -96,10 +91,7 @@ export function copyEntitiesFromReferenceDocument(
   options: CopyOptions,
 ) {
   if (!entityIds.length) throw Error('请先选择要复制的参考对象');
-  target = upgradeGeometryDocument(target);
   const original = dependencies(source, entityIds);
-  if (options.role === 'teacher' && original.some((entity) => entity.lineStyle === 'AI_CORRECTION'))
-    target = withCorrectionLayer(target);
   const byId = new Map(original.map((entity) => [entity.id, entity]));
   const frames = new Map(
     source.views.map((view) => [view.id, compatibleView(source, target, view)]),
@@ -132,23 +124,19 @@ export function copyEntitiesFromReferenceDocument(
     original.filter(({ kind }) => kind === 'circle').map(({ id }) => id),
   );
   const entities = original.map((entity) => {
-    if (entity.kind === 'line') throw Error('旧辅助线可用作参考，无法复制');
     let copy = structuredClone(entity);
-    if (copy.kind === 'plane') {
-      if (canKeepPlane(copy)) delete copy.legacyReadOnly;
-      else {
-        const { id, layerId, viewId, lineStyle, appearance } = copy;
-        copy = {
-          id,
-          layerId,
-          viewId,
-          lineStyle,
-          appearance,
-          kind: 'polyline',
-          points: planeOutline(source, copy),
-          fitStatus: 'UNFITTED',
-        };
-      }
+    if (copy.kind === 'plane' && !canKeepPlane(copy)) {
+      const { id, layerId, viewId, lineStyle, appearance } = copy;
+      copy = {
+        id,
+        layerId,
+        viewId,
+        lineStyle,
+        appearance,
+        kind: 'polyline',
+        points: planeOutline(source, copy),
+        fitStatus: 'UNFITTED',
+      };
     }
     if (!frames.get(entity.viewId)) {
       const at = (point: Vec2) =>
@@ -200,7 +188,6 @@ export function copyEntitiesFromReferenceDocument(
   };
   const next: GeometryDocument = {
     ...target,
-    schemaVersion: GEOMETRY_DOCUMENT_VERSION,
     entities: [...target.entities],
     constraints: [...target.constraints],
     projectionGroups: [...target.projectionGroups],
@@ -211,7 +198,7 @@ export function copyEntitiesFromReferenceDocument(
   evaluateDependencies(
     {
       ...next,
-      auxiliarySystems: next.auxiliarySystems?.map((axis) => ({ ...axis })),
+      auxiliarySystems: next.auxiliarySystems.map((axis) => ({ ...axis })),
       constraints: next.constraints.slice(target.constraints.length),
       referenceRelations: next.referenceRelations?.slice(target.referenceRelations?.length ?? 0),
     },

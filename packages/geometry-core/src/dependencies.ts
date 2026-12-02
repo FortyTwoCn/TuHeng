@@ -13,7 +13,7 @@ export function evaluateDependencies(
   doc: GeometryDocument,
   { resolveBindings = true }: { resolveBindings?: boolean } = {},
 ) {
-  for (const a of doc.auxiliarySystems ?? []) {
+  for (const a of doc.auxiliarySystems) {
     if (a.referenceAxis) {
       const reference = resolveReference(doc, a.referenceAxis).direction!;
       const deviation =

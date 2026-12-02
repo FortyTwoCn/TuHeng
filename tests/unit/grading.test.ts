@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { GradingRequest, GradingResult, Rubric } from '@tuheng/contracts';
+import { Annotation, GradingRequest, GradingResult, Rubric } from '@tuheng/contracts';
 import { validateEvaluation, GeometryGradingEngine } from '@tuheng/grading-core';
 import {
   MockVisionProvider,
@@ -18,25 +17,11 @@ const response = (data: unknown) => ({
   outputTokens: 20,
 });
 describe('independent grading core', () => {
-  it('continues to parse historical v1 geometry requests and their original prompt', () => {
-    const answer = JSON.parse(readFileSync('docs/geometry-examples/ISOMETRIC.json', 'utf8'));
-    const problem = { ...answer, entities: [], constraints: [], projectionGroups: [] };
-    const evidence = {
-      schemaVersion: answer.schemaVersion,
-      editorType: answer.editorType,
-      problemDocument: problem,
-      answerDocument: answer,
-      derivedRelations: [],
-      narrative: '历史快照',
-    };
-    expect(
-      GradingRequest.parse({
-        ...requestFixture(),
-        submissionAssets: [],
-        promptVersion: 'geometry-review/1.1.0',
-        geometryEvidence: evidence,
-      }).geometryEvidence?.answerDocument,
-    ).toEqual(answer);
+  it('accepts line annotations on image evidence', () => {
+    expect(Annotation.safeParse({
+      id: 'image-line', assetId: 'image', assetVersion: 'original', errorId: null,
+      kind: 'line', category: 'GUIDE', text: '', from: { x: 0.2, y: 0.3 }, to: { x: 0.8, y: 0.9 },
+    }).success).toBe(true);
   });
   it('sends pure geometry as structured text through the existing provider', async () => {
     const problem = createDocument('ISOMETRIC');
@@ -54,7 +39,7 @@ describe('independent grading core', () => {
     const request = GradingRequest.parse({
       ...requestFixture(),
       submissionAssets: [],
-      promptVersion: 'geometry-review/1.5.0',
+      promptVersion: 'geometry-review/1.6.0',
       geometryEvidence: {
         schemaVersion: answer.schemaVersion,
         editorType: answer.editorType,
@@ -64,6 +49,12 @@ describe('independent grading core', () => {
         narrative: bundle.narrative,
       },
     });
+    expect(GradingRequest.safeParse({ ...request, promptVersion: 'geometry-review/1.5.0' }).success).toBe(true);
+    for (const promptVersion of ['geometry-review/1.0.0', 'geometry-review/1.4.0'])
+      expect(GradingRequest.safeParse({ ...request, promptVersion }).success).toBe(false);
+    expect(GradingRequest.safeParse({
+      ...request, geometryEvidence: { ...request.geometryEvidence, schemaVersion: 'tuheng.geometry/2.2.0' },
+    }).success).toBe(false);
     const transport: typeof fetch = async (_url, init) => {
       const body = JSON.parse(String(init?.body));
       const parts = body.messages[1].content;

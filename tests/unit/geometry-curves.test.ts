@@ -72,9 +72,6 @@ describe('interpolating curves and common reference snapping', () => {
       expect(exportSheetSvg(doc)).toContain('C');
       expect(exportGeometryNarrative(doc)).toContain('插值曲线');
       expect(loadGeometryDocument(serializeGeometryDocument(doc))).toEqual(doc);
-      expect(
-        GeometryDocument.safeParse({ ...doc, schemaVersion: 'tuheng.geometry/2.1.0' }).success,
-      ).toBe(false);
     },
   );
 
@@ -112,10 +109,10 @@ describe('interpolating curves and common reference snapping', () => {
     ).toBe(false);
   });
 
-  it('offers actual line-axis intersections, respecting ray direction, hidden layers and zoom', () => {
+  it('offers actual segment-axis intersections, respecting ray direction, hidden layers and zoom', () => {
     const doc = addDrawing(
       createDocument('VHW_PROJECTION'),
-      'line',
+      'segment',
       'view-0',
       [
         { x: 20, y: -5 },
@@ -140,7 +137,7 @@ describe('interpolating curves and common reference snapping', () => {
       ).toBe(false);
       expect(
         snapCandidates(doc, 'view-0', { x: 20, y: 0 }, pixels, undefined, {
-          hiddenLayers: ['construction'],
+          hiddenLayers: ['answer'],
         }).some((c) => c.kind === 'INTERSECTION'),
       ).toBe(false);
     }
@@ -163,7 +160,7 @@ describe('interpolating curves and common reference snapping', () => {
     let base = createDocument('VHW_PROJECTION');
     base = addDrawing(
       base,
-      'line',
+      'segment',
       'view-0',
       [
         { x: 34, y: 5 },
@@ -173,7 +170,7 @@ describe('interpolating curves and common reference snapping', () => {
     );
     base = addDrawing(
       base,
-      'line',
+      'segment',
       'view-0',
       [
         { x: 10, y: 26 },

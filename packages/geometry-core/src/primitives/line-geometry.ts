@@ -3,12 +3,11 @@ import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { add, sub, scale, dot, cross, point, distance } from '../vectors';
 
 export function lineGeometry(doc: GeometryDocument, e: GeometryEntity) {
-  if (e.kind === 'line') return { a: e.anchor, d: e.direction, finite: false };
   if (e.kind === 'segment') {
     const a = point(doc, e.startPoint);
     return { a, d: sub(point(doc, e.endPoint), a), finite: true };
   }
-  throw new Error('请选择线段或辅助线');
+  throw new Error('请选择线段');
 }
 export type LineGeometry = ReturnType<typeof lineGeometry>;
 export function foot(p: Vec2, line: LineGeometry): Vec2 {

@@ -18,8 +18,8 @@ export function solidAuxiliaryPlanes(
   views: AuditedDrawingView[],
   tolerance: number,
 ) {
-  if (!doc.auxiliarySystems?.length) return [];
-  const nodes = doc.entities.filter((e) => e.kind === 'point' && e.scope !== 'SHEET');
+  if (!doc.auxiliarySystems.length) return [];
+  const nodes = doc.entities.filter((e) => e.kind === 'point');
   const base = views.map((v) => ({
     id: v.view.id,
     direction: v.direction!,

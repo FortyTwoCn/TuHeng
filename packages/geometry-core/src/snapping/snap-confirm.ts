@@ -76,7 +76,6 @@ export function confirmSnap(
           kind,
           entityIds: [...candidate.entityIds, segment.id],
           source: 'SNAP_CONFIRMED',
-          ...(after.schemaVersion === 'tuheng.geometry/2.0.0' ? { mode: 'POSITION' as const } : {}),
         }),
       role,
     );

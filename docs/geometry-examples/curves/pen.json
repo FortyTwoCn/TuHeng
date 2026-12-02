@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "tuheng.geometry/2.2.0",
+  "schemaVersion": "tuheng.geometry/3.0.0",
   "editorType": "VHW_PROJECTION",
   "units": "mm",
   "coordinateSystem": "VIEW_LOCAL_WITH_SHEET_TRANSFORM",
@@ -95,51 +95,115 @@
   "layers": [
     {
       "id": "stem",
-      "role": "PROBLEM_STEM"
+      "role": "PROBLEM"
     },
     {
       "id": "answer",
-      "role": "STUDENT_ANSWER"
+      "role": "ANSWER"
     },
     {
-      "id": "construction",
-      "role": "CONSTRUCTION"
+      "id": "ai-correction",
+      "role": "AI_CORRECTION"
     }
   ],
   "entities": [
     {
-      "id": "535e6b54-e1f1-4288-830a-ae8bf50257dd",
+      "id": "535e6b54-e1f1-4288-830a-ae8bf50257dd-start",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "scope": "SHEET",
-      "kind": "line",
-      "anchor": {
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
         "x": 34,
         "y": 5
       },
-      "direction": {
-        "x": 0,
-        "y": 1
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "535e6b54-e1f1-4288-830a-ae8bf50257dd-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
       },
-      "referenceEntityId": null
+      "kind": "point",
+      "position": {
+        "x": 34,
+        "y": 45
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "535e6b54-e1f1-4288-830a-ae8bf50257dd",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "535e6b54-e1f1-4288-830a-ae8bf50257dd-start",
+      "endPoint": "535e6b54-e1f1-4288-830a-ae8bf50257dd-end"
+    },
+    {
+      "id": "08e3a37c-16ec-418f-86ad-ebda3d9454be-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 10,
+        "y": 26
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "08e3a37c-16ec-418f-86ad-ebda3d9454be-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 50,
+        "y": 26
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "08e3a37c-16ec-418f-86ad-ebda3d9454be",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "scope": "SHEET",
-      "kind": "line",
-      "anchor": {
-        "x": 10,
-        "y": 26
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
       },
-      "direction": {
-        "x": 1,
-        "y": 0
-      },
-      "referenceEntityId": null
+      "kind": "segment",
+      "startPoint": "08e3a37c-16ec-418f-86ad-ebda3d9454be-start",
+      "endPoint": "08e3a37c-16ec-418f-86ad-ebda3d9454be-end"
     },
     {
       "id": "217ed9cc-ebdb-48ba-939e-0fc3aa856236",

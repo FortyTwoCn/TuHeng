@@ -43,21 +43,13 @@ export function referenceRelationGeometry(doc: GeometryDocument, r: ReferenceRel
     };
   }
   const ref = resolveReference(doc, r.reference);
-  if (r.kind === 'THROUGH_POINT' && e.kind === 'line')
-    return {
-      valid: distance(localToSheet(doc, e.viewId, e.anchor), ref.anchor) <= doc.settings.tolerance,
-      lineId: e.id,
-      anchor: sheetToLocal(doc, e.viewId, ref.anchor),
-    };
-  if (!ref.direction || !['segment', 'line'].includes(e.kind)) throw Error('方向关系需要线或轴');
+  if (!ref.direction || e.kind !== 'segment') throw Error('方向关系需要线段或轴');
   const l = lineGeometry(doc, e),
     d = unit(sheetDeltaToLocal(doc, e.viewId, ref.direction));
   const direction = r.kind === 'PERPENDICULAR' ? { x: -d.y, y: d.x } : d;
   const orient = dot(l.d, direction) < 0 ? scale(direction, -1) : direction;
   const valid = Math.abs(cross(unit(l.d), orient)) < 0.001;
-  return e.kind === 'segment'
-    ? { valid, pointId: e.endPoint, position: add(l.a, scale(orient, Math.hypot(l.d.x, l.d.y))) }
-    : { valid, lineId: e.id, direction: orient };
+  return { valid, pointId: e.endPoint, position: add(l.a, scale(orient, Math.hypot(l.d.x, l.d.y))) };
 }
 export function writeReferenceRelation(
   doc: GeometryDocument,
@@ -68,7 +60,6 @@ export function writeReferenceRelation(
   source: ReferenceRelation['source'] = 'USER',
   replacePosition = true,
 ) {
-  if (doc.schemaVersion === 'tuheng.geometry/2.0.0') doc.schemaVersion = 'tuheng.geometry/2.1.0';
   doc.referenceRelations ??= [];
   // A new explicit placement replaces the previous observation of the same kind, not unrelated bindings.
   doc.referenceRelations = doc.referenceRelations.filter(
@@ -86,21 +77,11 @@ export function applyReferenceResult(
   doc: GeometryDocument,
   result: ReturnType<typeof referenceRelationGeometry>,
 ) {
-  if ('pointId' in result) {
-    const p = doc.entities.find((e) => e.id === result.pointId);
-    if (p?.kind === 'point' && result.position) {
-      if (p.lineStyle.startsWith('PROBLEM')) throw Error('绑定不能移动题干');
-      p.position = result.position;
-      p.spatial = null;
-    }
-  }
-  if ('lineId' in result) {
-    const l = doc.entities.find((e) => e.id === result.lineId);
-    if (l?.kind === 'line') {
-      if (l.lineStyle.startsWith('PROBLEM')) throw Error('绑定不能移动题干');
-      if ('anchor' in result && result.anchor) l.anchor = result.anchor;
-      if ('direction' in result && result.direction) l.direction = result.direction;
-    }
+  const p = doc.entities.find((e) => e.id === result.pointId);
+  if (p?.kind === 'point') {
+    if (p.lineStyle.startsWith('PROBLEM')) throw Error('绑定不能移动题干');
+    p.position = result.position;
+    p.spatial = null;
   }
 }
 export function referenceDependencyIds(
@@ -121,7 +102,7 @@ export function referenceDirection(
   if (!ref.direction) throw Error('请选择线或轴作为参考');
   const e =
     reference.kind === 'entity' ? doc.entities.find((e) => e.id === reference.entityId) : undefined;
-  if (e && e.viewId !== viewId && e.scope !== 'SHEET') throw Error('方向关系不能跨投影框架');
+  if (e && e.viewId !== viewId) throw Error('方向关系不能跨投影框架');
   const d = sheetDeltaToLocal(doc, viewId, ref.direction);
   return unit(mode === 'PARALLEL' ? d : { x: -d.y, y: d.x });
 }

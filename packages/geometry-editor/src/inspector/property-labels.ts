@@ -1,7 +1,6 @@
 export const entityNames = {
   point: '点',
   segment: '线段',
-  line: '旧辅助线',
   circle: '圆',
   arc: '圆弧',
   polyline: '笔迹',

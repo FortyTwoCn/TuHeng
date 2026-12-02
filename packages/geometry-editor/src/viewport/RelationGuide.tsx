@@ -55,11 +55,11 @@ export function RelationGuide({
       ? candidate.label
       : relation;
   let sourceSpan: [Vec2, Vec2] | null = null;
-  if (source?.kind === 'line' || source?.kind === 'segment') {
+  if (source?.kind === 'segment') {
     const geometry = lineGeometry(doc, source);
     const a = localToSheet(doc, source.viewId, geometry.a);
     const b = localToSheet(doc, source.viewId, add(geometry.a, geometry.d));
-    sourceSpan = clipLine({ a, d: sub(b, a), finite: geometry.finite }, box);
+    sourceSpan = clipLine({ a, d: sub(b, a), finite: true }, box);
   }
   const center =
     source?.kind === 'circle' || source?.kind === 'arc'

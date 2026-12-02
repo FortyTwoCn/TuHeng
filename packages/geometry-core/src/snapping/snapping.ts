@@ -96,7 +96,7 @@ export function snapCandidateSet(
   if (options.grid)
     push({ x: gridCoordinate(p.x, grid), y: gridCoordinate(p.y, grid) }, [], 'GRID');
   if (origin && options.direction !== false) {
-    const system = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
+    const system = doc.auxiliarySystems.find((a) => a.newViewId === viewId);
     for (const [i, axis] of Object.values(viewAxes(doc, viewId)).entries()) {
       const d = unit(axis);
       push(

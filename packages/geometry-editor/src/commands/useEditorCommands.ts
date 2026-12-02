@@ -127,7 +127,7 @@ export function useEditorCommands({
       return;
     }
     if (id === 'new-axis') {
-      if (role === 'student' && doc.sheet?.allowAuxiliaryViews === false) {
+      if (role === 'student' && doc.sheet.allowAuxiliaryViews === false) {
         report('本题不允许新增换面轴');
         return;
       }

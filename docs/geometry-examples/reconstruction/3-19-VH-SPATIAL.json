@@ -75,15 +75,15 @@
   "layers": [
     {
       "id": "stem",
-      "role": "PROBLEM_STEM"
+      "role": "PROBLEM"
     },
     {
       "id": "answer",
-      "role": "STUDENT_ANSWER"
+      "role": "ANSWER"
     },
     {
-      "id": "construction",
-      "role": "CONSTRUCTION"
+      "id": "ai-correction",
+      "role": "AI_CORRECTION"
     }
   ],
   "entities": [
@@ -254,148 +254,378 @@
       "endPoint": "v-m"
     },
     {
+      "id": "v-1-projector-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 22.82020974049058,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
       "id": "v-1-projector",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 22.82020974049058,
-          "y": 43.665926057589765
-        },
-        {
-          "x": 22.82020974049058,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-1",
+      "endPoint": "v-1-projector-end"
+    },
+    {
+      "id": "v-a-projector-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 74,
+        "y": 25
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "v-a-projector-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 74,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "v-a-projector",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 74,
-          "y": 25
-        },
-        {
-          "x": 74,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-a-projector-start",
+      "endPoint": "v-a-projector-end"
+    },
+    {
+      "id": "v-b-projector-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 60,
+        "y": 35.5
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "v-b-projector-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 60,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "v-b-projector",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 60,
-          "y": 35.5
-        },
-        {
-          "x": 60,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-b-projector-start",
+      "endPoint": "v-b-projector-end"
+    },
+    {
+      "id": "v-c-projector-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 44,
+        "y": 38
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "v-c-projector-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 44,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "v-c-projector",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 44,
-          "y": 38
-        },
-        {
-          "x": 44,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-c-projector-start",
+      "endPoint": "v-c-projector-end"
+    },
+    {
+      "id": "v-d-projector-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 26,
+        "y": 38
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "v-d-projector-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 26,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "v-d-projector",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 26,
-          "y": 38
-        },
-        {
-          "x": 26,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-d-projector-start",
+      "endPoint": "v-d-projector-end"
+    },
+    {
+      "id": "v-e-projector-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 52.5,
+        "y": 18.5
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "v-e-projector-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 52.5,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "v-e-projector",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 52.5,
-          "y": 18.5
-        },
-        {
-          "x": 52.5,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-e-projector-start",
+      "endPoint": "v-e-projector-end"
+    },
+    {
+      "id": "v-n-projector-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 13.5,
+        "y": 31
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "v-n-projector-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 13.5,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "v-n-projector",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 13.5,
-          "y": 31
-        },
-        {
-          "x": 13.5,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-n-projector-start",
+      "endPoint": "v-n-projector-end"
+    },
+    {
+      "id": "v-cde-extension-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 26,
+        "y": 38
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "v-cde-extension-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 12.75,
+        "y": 47.75
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "v-cde-extension",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 26,
-          "y": 38
-        },
-        {
-          "x": 12.75,
-          "y": 47.75
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "v-cde-extension-start",
+      "endPoint": "v-cde-extension-end"
     },
     {
       "id": "h-1",
@@ -564,130 +794,329 @@
       "endPoint": "h-m"
     },
     {
+      "id": "h-1-projector-end",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 22.82020974049058,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
       "id": "h-1-projector",
       "viewId": "view-1",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 22.82020974049058,
-          "y": -18.396729470316387
-        },
-        {
-          "x": 22.82020974049058,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "h-1",
+      "endPoint": "h-1-projector-end"
+    },
+    {
+      "id": "h-a-projector-start",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 74,
+        "y": -23.5
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "h-a-projector-end",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 74,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "h-a-projector",
       "viewId": "view-1",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 74,
-          "y": -23.5
-        },
-        {
-          "x": 74,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "h-a-projector-start",
+      "endPoint": "h-a-projector-end"
+    },
+    {
+      "id": "h-b-projector-start",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 60,
+        "y": -23.5
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "h-b-projector-end",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 60,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "h-b-projector",
       "viewId": "view-1",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 60,
-          "y": -23.5
-        },
-        {
-          "x": 60,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "h-b-projector-start",
+      "endPoint": "h-b-projector-end"
+    },
+    {
+      "id": "h-c-projector-start",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 44,
+        "y": -33
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "h-c-projector-end",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 44,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "h-c-projector",
       "viewId": "view-1",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 44,
-          "y": -33
-        },
-        {
-          "x": 44,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "h-c-projector-start",
+      "endPoint": "h-c-projector-end"
+    },
+    {
+      "id": "h-d-projector-start",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 26,
+        "y": -13.5
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "h-d-projector-end",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 26,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "h-d-projector",
       "viewId": "view-1",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 26,
-          "y": -13.5
-        },
-        {
-          "x": 26,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "h-d-projector-start",
+      "endPoint": "h-d-projector-end"
+    },
+    {
+      "id": "h-e-projector-start",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 52.5,
+        "y": -13.5
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "h-e-projector-end",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 52.5,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "h-e-projector",
       "viewId": "view-1",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 52.5,
-          "y": -13.5
-        },
-        {
-          "x": 52.5,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "h-e-projector-start",
+      "endPoint": "h-e-projector-end"
+    },
+    {
+      "id": "h-n-projector-start",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 13.5,
+        "y": -27
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "h-n-projector-end",
+      "viewId": "view-1",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 13.5,
+        "y": 0
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
     },
     {
       "id": "h-n-projector",
       "viewId": "view-1",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "kind": "polyline",
-      "points": [
-        {
-          "x": 13.5,
-          "y": -27
-        },
-        {
-          "x": 13.5,
-          "y": 0
-        }
-      ],
-      "fitStatus": "UNFITTED"
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "h-n-projector-start",
+      "endPoint": "h-n-projector-end"
     }
   ],
   "constraints": [],

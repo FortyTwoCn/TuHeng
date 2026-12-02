@@ -1,8 +1,16 @@
 {
-  "schemaVersion": "tuheng.geometry/1.0.0",
+  "schemaVersion": "tuheng.geometry/3.0.0",
   "editorType": "THREE_VIEW",
   "units": "mm",
-  "coordinateSystem": "VIEW_LOCAL_X_RIGHT_Y_UP",
+  "coordinateSystem": "VIEW_LOCAL_WITH_SHEET_TRANSFORM",
+  "sheet": {
+    "origin": {
+      "x": 0,
+      "y": 0
+    },
+    "allowAuxiliaryViews": true
+  },
+  "auxiliarySystems": [],
   "projectionConfig": {
     "convention": "FIRST_ANGLE_LEFT",
     "axes": {
@@ -33,7 +41,21 @@
       "signs": [
         1,
         1
-      ]
+      ],
+      "transform": {
+        "origin": {
+          "x": 0,
+          "y": 0
+        },
+        "xAxis": {
+          "x": -1,
+          "y": 0
+        },
+        "yAxis": {
+          "x": 0,
+          "y": 1
+        }
+      }
     },
     {
       "id": "view-1",
@@ -45,7 +67,21 @@
       "signs": [
         1,
         -1
-      ]
+      ],
+      "transform": {
+        "origin": {
+          "x": 0,
+          "y": 0
+        },
+        "xAxis": {
+          "x": -1,
+          "y": 0
+        },
+        "yAxis": {
+          "x": 0,
+          "y": 1
+        }
+      }
     },
     {
       "id": "view-2",
@@ -57,21 +93,35 @@
       "signs": [
         1,
         1
-      ]
+      ],
+      "transform": {
+        "origin": {
+          "x": 0,
+          "y": 0
+        },
+        "xAxis": {
+          "x": 1,
+          "y": 0
+        },
+        "yAxis": {
+          "x": 0,
+          "y": 1
+        }
+      }
     }
   ],
   "layers": [
     {
       "id": "stem",
-      "role": "PROBLEM_STEM"
+      "role": "PROBLEM"
     },
     {
       "id": "answer",
-      "role": "STUDENT_ANSWER"
+      "role": "ANSWER"
     },
     {
-      "id": "construction",
-      "role": "CONSTRUCTION"
+      "id": "ai-correction",
+      "role": "AI_CORRECTION"
     }
   ],
   "entities": [

@@ -31,7 +31,7 @@ export function angleMeasurement(doc: GeometryDocument, ids: readonly string[], 
   }
   const edges = ids.map((id) => {
     const e = doc.entities.find((e) => e.id === id);
-    if (e?.kind !== 'segment' && e?.kind !== 'line') throw Error('选择两条直线测角');
+    if (e?.kind !== 'segment') throw Error('选择两条线段测角');
     return lineGeometry(doc, e);
   });
   const [a, b] = edges as [Edge, Edge];

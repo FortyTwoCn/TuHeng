@@ -152,7 +152,7 @@ export function ViewportPaper({
           if (!ends) return null;
           const axis =
             r.ref.kind === 'projectionAxis'
-              ? doc.auxiliarySystems?.find(
+              ? doc.auxiliarySystems.find(
                   (a) => a.id === (r.ref.kind === 'projectionAxis' ? r.ref.systemId : ''),
                 )
               : undefined;

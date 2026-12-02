@@ -1,15 +1,13 @@
-import { businessLayerRole, createId } from '@tuheng/contracts';
+import { createId, LineStyle, lineStyleRole } from '@tuheng/contracts';
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { editable, transact } from './document/document';
-import { distance, sub, unit, scale, add } from './vectors';
+import { distance } from './vectors';
 import { minorArc } from './math';
-import { lineGeometry } from './primitives/line-geometry';
 import { viewTransform } from './sheet';
 import { PenStrokeRecord } from '@tuheng/contracts';
 import { fitStroke, type PenOptions, type PenStrokeStyle } from './pen';
 import {
   canShareDrawingPoint,
-  legacyConstructionLayer,
   newDrawingStyle,
   type DrawingStyleOptions,
 } from './drafting-styles';
@@ -17,14 +15,8 @@ export type DrawingTool =
   | 'point'
   | 'segment'
   | 'hidden'
-  | 'line'
-  | 'parallel'
-  | 'perpendicular'
-  | 'parallel-hidden'
-  | 'perpendicular-hidden'
   | 'circle'
   | 'arc'
-  | 'connect'
   | 'curve';
 export function addDrawing(
   doc: GeometryDocument,
@@ -32,19 +24,13 @@ export function addDrawing(
   viewId: string,
   positions: Vec2[],
   role: 'teacher' | 'student',
-  referenceId?: string,
   existingIds?: string[],
   style?: DrawingStyleOptions,
 ): GeometryDocument {
   return transact(
     doc,
     (d) => {
-      const construction = ['line', 'parallel', 'perpendicular'].includes(tool);
-      const styleFields =
-        construction && role === 'student'
-          ? { layerId: legacyConstructionLayer(d).id, lineStyle: 'CONSTRUCTION' as const }
-          : newDrawingStyle(d, role, style, tool.includes('hidden') ? 'DASHED' : undefined);
-      const base = { viewId, ...styleFields };
+      const base = { viewId, ...newDrawingStyle(d, role, style, tool === 'hidden' ? 'DASHED' : undefined) };
       function makePoint(p: Vec2, index: number) {
         const existing = existingIds?.[index];
         if (existing) {
@@ -73,7 +59,6 @@ export function addDrawing(
       if (tool === 'arc' && !positions[2]) throw Error('请确定圆弧终点');
       const id = createId();
       if (tool === 'curve') {
-        if (d.schemaVersion !== 'tuheng.geometry/3.0.0') d.schemaVersion = 'tuheng.geometry/2.2.0';
         d.entities.push({
           ...base,
           id,
@@ -90,37 +75,13 @@ export function addDrawing(
         else d.entities.push({ ...base, id, kind: 'arc', center, ...minorArc(a, b, positions[2]) });
         return;
       }
-      let direction = sub(b, a);
-      if (referenceId) {
-        const reference = d.entities.find((e) => e.id === referenceId)!;
-        direction = lineGeometry(d, reference).d;
-        if (tool.startsWith('perpendicular')) direction = { x: -direction.y, y: direction.x };
-      }
-      if (construction)
-        d.entities.push({
-          ...base,
-          id,
-          kind: 'line',
-          anchor: a,
-          direction: unit(direction),
-          referenceEntityId: referenceId ?? null,
-          ...(base.lineStyle === 'CONSTRUCTION' ? { scope: 'SHEET' as const } : {}),
-        });
-      else
-        d.entities.push({
-          ...base,
-          id,
-          kind: 'segment',
-          startPoint: makePoint(a, 0),
-          endPoint: makePoint(referenceId ? add(a, scale(unit(direction), distance(a, b))) : b, 1),
-        });
-      if (referenceId)
-        d.constraints.push({
-          id: createId(),
-          kind: tool.startsWith('perpendicular') ? 'PERPENDICULAR' : 'PARALLEL',
-          entityIds: [referenceId, id],
-          source: 'USER',
-        });
+      d.entities.push({
+        ...base,
+        id,
+        kind: 'segment',
+        startPoint: makePoint(a, 0),
+        endPoint: makePoint(b, 1),
+      });
     },
     role,
   );
@@ -141,7 +102,7 @@ export function addCurve(
   existingIds?: string[],
   style: PenStrokeStyle = 'visible',
 ) {
-  const next = addDrawing(doc, 'curve', viewId, positions, role, undefined, existingIds);
+  const next = addDrawing(doc, 'curve', viewId, positions, role, existingIds);
   const existing = new Set(doc.entities.map((e) => e.id));
   return transact(
     next,
@@ -266,10 +227,7 @@ export function availableLineStyles(
   if (entities.some((e) => !e || !editable(doc, e, role))) return [];
   const layer = doc.layers.find((l) => l.id === entities[0]?.layerId);
   if (!layer || entities.some((e) => e?.layerId !== layer.id)) return [];
-  if (businessLayerRole(layer.role) === 'PROBLEM') return ['PROBLEM_VISIBLE', 'PROBLEM_HIDDEN'];
-  if (layer.role === 'AI_CORRECTION') return ['AI_CORRECTION'];
-  if (layer.role === 'CONSTRUCTION') return ['CONSTRUCTION'];
-  return ['ANSWER_VISIBLE', 'ANSWER_HIDDEN'];
+  return LineStyle.options.filter((style) => lineStyleRole(style) === layer.role);
 }
 export function setLineStyle(
   doc: GeometryDocument,

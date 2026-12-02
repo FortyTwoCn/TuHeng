@@ -20,8 +20,7 @@ export function LineRelationPanel({
   const describe = (ref: GeometryTargetRef) => {
     const r = resolveReference(doc, ref);
     const e = ref.kind === 'entity' ? doc.entities.find((e) => e.id === ref.entityId) : undefined;
-    const at =
-      e?.kind === 'segment' ? point(doc, e.startPoint) : e?.kind === 'line' ? e.anchor : undefined;
+    const at = e?.kind === 'segment' ? point(doc, e.startPoint) : undefined;
     return (
       r.name +
       (e ? ' · ' + doc.views.find((v) => v.id === e.viewId)?.name : '') +

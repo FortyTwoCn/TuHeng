@@ -18,19 +18,15 @@ export function matchProjectionNodes(
   grouped: (a: ProjectedPoint, b: ProjectedPoint) => boolean,
 ) {
   const neighbors = new Map<string, Set<string>>();
-  for (const {
-    ends: [a, b],
-    role,
-  } of wires)
-    if (role !== 'CONSTRUCTION')
-      for (const [from, to] of [
-        [a, b],
-        [b, a],
-      ]) {
-        const list = neighbors.get(from) ?? new Set<string>();
-        list.add(to);
-        neighbors.set(from, list);
-      }
+  for (const { ends: [a, b] } of wires)
+    for (const [from, to] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const list = neighbors.get(from) ?? new Set<string>();
+      list.add(to);
+      neighbors.set(from, list);
+    }
   const close = (a: number, b: number) => Math.abs(a - b) <= tolerance;
   const compatible = (a: ProjectedPoint, b: ProjectedPoint) =>
     !a.name || !b.name || a.name === b.name;
@@ -176,11 +172,7 @@ export function spatialSegments(
       } else if (direction !== 'W' || (a && b)) return [];
     }
     for (const wire of lines.values()) covered.add(wire);
-    const role = roles.includes('CONSTRUCTION')
-      ? 'CONSTRUCTION'
-      : roles.includes('ANSWER')
-        ? 'ANSWER'
-        : 'PROBLEM';
+    const role = roles.includes('ANSWER') ? 'ANSWER' : 'PROBLEM';
     return [
       {
         ends: [ends[0].id, ends[1].id],

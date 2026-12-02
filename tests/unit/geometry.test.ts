@@ -56,13 +56,30 @@ describe('versioned geometry kernel', () => {
     const ends = resized.entities.filter(e => e.kind === 'point');
     expect(ends[1].position.y).toBeCloseTo(-6e-14, 24);
   });
-  it('requires an explicit second point to commit a segment or construction line', () => {
+  it('requires an explicit second point to commit a visible or hidden segment', () => {
     const doc = createDocument('VHW_PROJECTION');
-    for (const tool of ['segment', 'hidden', 'line'] as const)
+    for (const tool of ['segment', 'hidden'] as const)
       expect(() => addDrawing(doc, tool, 'view-0', [{ x: 0, y: 0 }], 'student')).toThrow(
         /第二个点/,
       );
     expect(doc.entities).toHaveLength(0);
+  });
+  it('compares frozen stem entities after normalizing their field order', () => {
+    const stem = createDocument('ISOMETRIC');
+    stem.entities.push({
+      kind: 'point',
+      id: 'fixed-point',
+      position: { x: 0, y: 0 },
+      name: 'A',
+      spatial: null,
+      labelVisible: true,
+      viewId: 'view-0',
+      layerId: 'stem',
+      lineStyle: 'PROBLEM_VISIBLE',
+    });
+    const answer = addDrawing(stem, 'point', 'view-0', [{ x: 3, y: 5 }], 'student');
+    expect(answer.entities[0]).toEqual(stem.entities[0]);
+    expect(answer.entities).toHaveLength(2);
   });
   it('moves spatial planes by the requested projected displacement in all views', () => {
     for (const type of ['VHW_PROJECTION', 'THREE_VIEW', 'ISOMETRIC', 'OBLIQUE_DIMETRIC'] as const) {
@@ -135,7 +152,6 @@ describe('versioned geometry kernel', () => {
         { x: 20, y: 8 },
       ],
       'student',
-      undefined,
       [first.endPoint],
     );
     const ids = doc.entities.filter((e) => e.kind === 'segment').map((e) => e.id);
@@ -158,7 +174,7 @@ describe('versioned geometry kernel', () => {
       'student',
     );
     const id = doc.entities.at(-1)!.id;
-    expect(() => setLineStyle(doc, id, 'CONSTRUCTION', 'student')).toThrow(/图层/);
+    expect(() => setLineStyle(doc, id, 'PROBLEM_VISIBLE', 'student')).toThrow(/图层/);
     const answer = setLineStyle(doc, id, 'ANSWER_HIDDEN', 'student');
     expect(answer.entities).toHaveLength(doc.entities.length);
     expect(answer.entities.find((e) => e.id === id)).toMatchObject({
@@ -211,33 +227,22 @@ describe('versioned geometry kernel', () => {
       ).toBeGreaterThan(0);
   });
   it('rejects cyclic references, invalid constraints and oversized documents', () => {
-    let d = addDrawing(
-      createDocument('VHW_PROJECTION'),
-      'line',
-      'view-0',
-      [
-        { x: 0, y: 0 },
-        { x: 10, y: 0 },
-      ],
-      'student',
-    );
-    d = addDrawing(
-      d,
-      'line',
-      'view-0',
-      [
-        { x: 10, y: 0 },
-        { x: 20, y: 0 },
-      ],
-      'student',
-    );
-    if (d.entities[0].kind === 'line' && d.entities[1].kind === 'line') {
-      d.entities[0].referenceEntityId = d.entities[1].id;
-      d.entities[1].referenceEntityId = d.entities[0].id;
-    }
-    expect(GeometryDocument.safeParse(d).success).toBe(false);
+    const planes = createDocument('VHW_PROJECTION');
+    planes.entities = ['plane-a', 'plane-b'].map((id, index, ids) => ({
+      id,
+      kind: 'plane',
+      viewId: 'view-0',
+      layerId: 'answer',
+      lineStyle: 'ANSWER_VISIBLE',
+      origin: { x: 0, y: index, z: 0 },
+      normal: { x: 0, y: 0, z: 1 },
+      orientation: { x: 1, y: 0, z: 0 },
+      relation: 'PARALLEL',
+      referencePlaneId: ids[1 - index],
+    }));
+    expect(() => loadGeometryDocument(JSON.stringify(planes))).toThrow('几何引用不能循环');
     expect(() => loadGeometryDocument(' '.repeat(2_000_001))).toThrow('2MB');
-    d = addDrawing(
+    const d = addDrawing(
       createDocument('VHW_PROJECTION'),
       'segment',
       'view-0',

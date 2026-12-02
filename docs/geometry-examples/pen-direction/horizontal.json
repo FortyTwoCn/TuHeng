@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "tuheng.geometry/2.0.0",
+  "schemaVersion": "tuheng.geometry/3.0.0",
   "editorType": "VHW_PROJECTION",
   "units": "mm",
   "coordinateSystem": "VIEW_LOCAL_WITH_SHEET_TRANSFORM",
@@ -113,24 +113,66 @@
   "layers": [
     {
       "id": "stem",
-      "role": "PROBLEM_STEM"
+      "role": "PROBLEM"
     },
     {
       "id": "answer",
-      "role": "STUDENT_ANSWER"
+      "role": "ANSWER"
     },
     {
-      "id": "construction",
-      "role": "CONSTRUCTION"
+      "id": "ai-correction",
+      "role": "AI_CORRECTION"
     }
   ],
   "entities": [
     {
+      "id": "b043c060-fe91-4606-afd2-56499bff1a91-start",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "SOLID",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": 17.404508203993316,
+        "y": 21.109377685538742
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "b043c060-fe91-4606-afd2-56499bff1a91-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "SOLID",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
+        "x": -21.986000177281817,
+        "y": 21.109377685538742
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
       "id": "b043c060-fe91-4606-afd2-56499bff1a91",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "scope": "SHEET",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "SOLID",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "b043c060-fe91-4606-afd2-56499bff1a91-start",
+      "endPoint": "b043c060-fe91-4606-afd2-56499bff1a91-end",
       "sampling": {
         "cssPixelsPerMm": 4.051692687520962,
         "origin": {
@@ -146,16 +188,6 @@
           "y": 1
         }
       },
-      "kind": "line",
-      "anchor": {
-        "x": 17.404508203993316,
-        "y": 21.109377685538742
-      },
-      "direction": {
-        "x": -39.39378959476046,
-        "y": 0
-      },
-      "referenceEntityId": null,
       "samples": [
         {
           "x": 17.404305163724942,

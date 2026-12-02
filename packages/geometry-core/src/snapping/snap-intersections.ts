@@ -46,8 +46,7 @@ export function extensionIntersections(
       (entry.ray && dot(delta, direction) < -radius)
     )
       return [];
-    const transferOnly =
-      entry.entity && entry.entity.viewId !== viewId && entry.entity.scope !== 'SHEET';
+    const transferOnly = entry.entity && entry.entity.viewId !== viewId;
     return [{ entry, line, direction, transferOnly }];
   });
   const limit = 64;
@@ -186,8 +185,7 @@ function transferBoundaryEntries(
   return doc.entities.flatMap((entity): TransferEntry[] => {
     if (
       entity.viewId === viewId ||
-      entity.scope === 'SHEET' ||
-      (entity.kind !== 'segment' && entity.kind !== 'line') ||
+      entity.kind !== 'segment' ||
       options.hiddenLayers?.includes(entity.layerId) ||
       options.exclude?.includes(entity.id)
     )
@@ -197,7 +195,7 @@ function transferBoundaryEntries(
         entity,
         ref: { kind: 'entity', entityId: entity.id },
         ray: false,
-        name: entity.kind === 'segment' ? '线段' : '辅助线',
+        name: '线段',
         shape: {
           kind: 'line',
           line: lineInView(doc, lineGeometry(doc, entity), entity.viewId, viewId),

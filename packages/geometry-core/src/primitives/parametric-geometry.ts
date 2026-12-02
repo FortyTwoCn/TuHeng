@@ -108,7 +108,7 @@ function conicPieces(c: Conic): CurvePiece[] {
   });
 }
 export function boundaryShape(doc: GeometryDocument, e: GeometryEntity): BoundaryShape | undefined {
-  if (e.kind === 'segment' || e.kind === 'line')
+  if (e.kind === 'segment')
     return { kind: 'line', line: lineGeometry(doc, e) };
   if (e.kind === 'circle' || e.kind === 'arc' || e.kind === 'ellipse') {
     const c: Conic = {

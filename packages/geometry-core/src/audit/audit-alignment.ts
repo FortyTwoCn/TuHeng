@@ -42,11 +42,7 @@ export function compareProjections(
         const center = doc.entities.find((item) => item.id === entity.center);
         if (center?.kind === 'point')
           add(toProjectionPlane(s.view, s.direction, center.position), entity.id);
-      } else if (
-        entity.kind === 'segment' ||
-        entity.kind === 'line' ||
-        entity.kind === 'polyline'
-      ) {
+      } else if (entity.kind === 'segment' || entity.kind === 'polyline') {
         for (const [i, p] of points.slice(1).entries())
           if (Math.abs(p[c] - points[i][c]) <= CONTOUR_JOIN_MM)
             add({ x: (p.x + points[i].x) / 2, y: (p.y + points[i].y) / 2 }, entity.id);

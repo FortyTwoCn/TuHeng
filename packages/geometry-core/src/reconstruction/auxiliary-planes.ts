@@ -45,7 +45,7 @@ export function auxiliaryPlanes(
   points: PointFeature[],
   lines: LineFeature[],
 ): AuxiliaryPlane[] {
-  const systems = doc.auxiliarySystems ?? [];
+  const systems = doc.auxiliarySystems;
   if (!systems.length) return [];
   const bounds = bounds3([[0, 0, 0], ...positions]),
     margin = Math.max(3, ...bounds.size) * 0.17;
@@ -65,7 +65,7 @@ export function auxiliaryPlanes(
       maxY = Math.max(0, ...coords.map((p) => p.y));
     const at = (x: number, y: number) => liftLocal(frame, { x, y });
     const axisKey = referenceKey({ kind: 'projectionAxis', systemId: system.id });
-    const entities = doc.entities.filter((e) => e.viewId === viewId && e.scope !== 'SHEET');
+    const entities = doc.entities.filter((e) => e.viewId === viewId);
     const nodes = entities.filter((e) => e.kind === 'point');
     const ink = indexSurfaceInk(
       sampleContourPaths(

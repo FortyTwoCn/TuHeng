@@ -37,14 +37,14 @@ export function cadMutation(
     entities: doc.entities.map((e) => (writable.has(e.id) ? { ...e } : e)),
     constraints: doc.constraints.map((c) => ({ ...c })),
     referenceRelations: doc.referenceRelations?.map((r) => ({ ...r })),
-    auxiliarySystems: doc.auxiliarySystems?.map((s) => ({ ...s })),
+    auxiliarySystems: doc.auxiliarySystems.map((s) => ({ ...s })),
     projectionGroups: [...doc.projectionGroups],
   };
   change(draft);
   if (
     draft.constraints.length ||
     draft.referenceRelations?.length ||
-    draft.auxiliarySystems?.length
+    draft.auxiliarySystems.length
   )
     evaluateDependencies(draft);
   return draft;
@@ -136,7 +136,7 @@ export function transformSelection(
     throw Error('选集含有外部绑定，需同时选择参考对象或解除绑定');
   if (
     !copying &&
-    doc.auxiliarySystems?.some((s) => s.referenceEntityId && targets.has(s.referenceEntityId))
+    doc.auxiliarySystems.some((s) => s.referenceEntityId && targets.has(s.referenceEntityId))
   )
     throw Error('所选参考线被换面轴使用，请先处理换面关系');
   return cadMutation(doc, role, preview, targets, (d) => {

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "tuheng.geometry/2.2.0",
+  "schemaVersion": "tuheng.geometry/3.0.0",
   "editorType": "VHW_PROJECTION",
   "units": "mm",
   "coordinateSystem": "VIEW_LOCAL_WITH_SHEET_TRANSFORM",
@@ -95,15 +95,15 @@
   "layers": [
     {
       "id": "stem",
-      "role": "PROBLEM_STEM"
+      "role": "PROBLEM"
     },
     {
       "id": "answer",
-      "role": "STUDENT_ANSWER"
+      "role": "ANSWER"
     },
     {
-      "id": "construction",
-      "role": "CONSTRUCTION"
+      "id": "ai-correction",
+      "role": "AI_CORRECTION"
     }
   ],
   "entities": [

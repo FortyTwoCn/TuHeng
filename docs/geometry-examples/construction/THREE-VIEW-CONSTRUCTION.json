@@ -65,15 +65,15 @@
   "layers": [
     {
       "id": "stem",
-      "role": "PROBLEM_STEM"
+      "role": "PROBLEM"
     },
     {
       "id": "answer",
-      "role": "STUDENT_ANSWER"
+      "role": "ANSWER"
     },
     {
-      "id": "construction",
-      "role": "CONSTRUCTION"
+      "id": "ai-correction",
+      "role": "AI_CORRECTION"
     }
   ],
   "entities": [
@@ -640,7 +640,7 @@
       "layerId": "answer",
       "lineStyle": "ANSWER_VISIBLE",
       "appearance": {
-        "pattern": "GUIDE"
+        "pattern": "PHANTOM"
       },
       "position": { "x": 16, "y": 55 },
       "name": "",
@@ -654,7 +654,7 @@
       "layerId": "answer",
       "lineStyle": "ANSWER_VISIBLE",
       "appearance": {
-        "pattern": "GUIDE"
+        "pattern": "PHANTOM"
       },
       "position": { "x": 16, "y": 67 },
       "name": "",
@@ -668,7 +668,7 @@
       "layerId": "answer",
       "lineStyle": "ANSWER_VISIBLE",
       "appearance": {
-        "pattern": "GUIDE"
+        "pattern": "PHANTOM"
       },
       "startPoint": "v-overrun-p0",
       "endPoint": "v-overrun-p1"

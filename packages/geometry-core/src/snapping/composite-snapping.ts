@@ -98,7 +98,7 @@ export function solveDraftingSnap(
 ): { position: Vec2; candidate?: SnapCandidate; hoverFeature?: SnapCandidate } {
   const { origins = [], ortho, previous, acceptsHoverPoint } = options;
   const origin = origins[0];
-  const aux = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
+  const aux = doc.auxiliarySystems.find((a) => a.newViewId === viewId);
   const axes =
     aux && ortho
       ? Object.values(viewAxes(doc, viewId))

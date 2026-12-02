@@ -28,7 +28,9 @@ function fixture() {
       { x: 20, y: 40 },
     ],
   ])
-    d = addDrawing(d, 'line', 'view-0', [a, b], 'student');
+    d = addDrawing(d, 'segment', 'view-0', [a, b], 'student', undefined, {
+      appearance: { pattern: 'CENTER', widthMm: 0.25 },
+    });
   return d;
 }
 async function screen(page: Page, p: Vec2) {
@@ -138,7 +140,7 @@ test('real mouse freehand S curve snaps an interior intersection and restores th
   let base = createDocument('VHW_PROJECTION');
   base = addDrawing(
     base,
-    'line',
+    'segment',
     'view-0',
     [
       { x: 34, y: 5 },
@@ -148,7 +150,7 @@ test('real mouse freehand S curve snaps an interior intersection and restores th
   );
   base = addDrawing(
     base,
-    'line',
+    'segment',
     'view-0',
     [
       { x: 10, y: 26 },

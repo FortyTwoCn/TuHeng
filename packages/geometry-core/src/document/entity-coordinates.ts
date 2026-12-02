@@ -23,10 +23,6 @@ export function mapEntityCoordinates(
   };
   if ('position' in e) e.position = at(e.position);
   if (e.kind === 'point') e.spatial = null;
-  if (e.kind === 'line') {
-    e.anchor = at(e.anchor);
-    if (reorient) e.direction = vector(e.direction);
-  }
   if (e.kind === 'polyline') e.points = e.points.map(at);
   if (e.kind === 'dimension' && e.dimensionType === 'LINEAR' && reorient) {
     e.linearAngle = bearing(e.linearAngle ?? (e.linearAxis === 'Y' ? 90 : 0));

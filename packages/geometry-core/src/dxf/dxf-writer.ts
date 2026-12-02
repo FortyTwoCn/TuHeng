@@ -3,7 +3,6 @@ import {
   dxfAnnotationSuffix,
   dxfLayerNames,
   dxfLinePatterns,
-  dxfReferenceLayer,
 } from './dxf-styles';
 
 /** 文件句柄和所有者仅用于 DXF 结构，不暴露图衡实体 ID。 */
@@ -73,20 +72,17 @@ export class DxfWriter {
         ]),
       ]),
     );
-    const layerColors: [string, number][] = [
+    const drawingLayers = [
+      [dxfLayerNames.PROBLEM, 5],
+      [dxfLayerNames.ANSWER, 7],
+      [dxfLayerNames.AI_CORRECTION, 6],
+    ] as const;
+    const layerColors = [
       ['0', 7],
       [dxfAxisLayer, 8],
-      [dxfReferenceLayer, 8],
-      [dxfLayerNames.PROBLEM_STEM, 5],
-      [dxfLayerNames.STUDENT_ANSWER, 7],
-      [dxfLayerNames.AI_CORRECTION, 6],
-      [dxfLayerNames.CONSTRUCTION, 8],
+      ...drawingLayers,
+      ...drawingLayers.map(([name, color]) => [name + dxfAnnotationSuffix, color] as const),
     ];
-    layerColors.push(
-      ...layerColors
-        .slice(3)
-        .map(([name, color]): [string, number] => [name + dxfAnnotationSuffix, color]),
-    );
     this.table(
       'LAYER',
       layerColors.map(([name, color]) => [

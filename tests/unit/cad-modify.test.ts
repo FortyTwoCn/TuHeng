@@ -249,7 +249,7 @@ describe('geometry of cut fragments and snap targets', () => {
   it('chamfers a shared corner into two real shared tangent-point nodes without leaving the old corner', () => {
     let d = addSegment(base(), xy(0, 0), xy(10, 0));
     const a = lines(d)[0];
-    d = addDrawing(d, 'segment', view, [xy(0, 0), xy(0, 10)], 'student', undefined, [a.startPoint]);
+    d = addDrawing(d, 'segment', view, [xy(0, 0), xy(0, 10)], 'student', [a.startPoint]);
     const b = lines(d)[1];
     const out = cornerAt(
       d,
@@ -269,7 +269,7 @@ describe('geometry of cut fragments and snap targets', () => {
   it('blocks transformations and extensions that would rewrite a protected stem node', () => {
     let d = addDrawing(base(), 'point', view, [xy(5, 2)], 'teacher');
     const locked = d.entities[0].id;
-    d = addDrawing(d, 'segment', view, [xy(5, 2), xy(10, 2)], 'student', undefined, [locked]);
+    d = addDrawing(d, 'segment', view, [xy(5, 2), xy(10, 2)], 'student', [locked]);
     const a = lines(d)[0];
     d = addSegment(d, xy(2, 0), xy(2, 6));
     expect(() => extendAt(d, [lines(d)[1].id], a.id, xy(5, 2), 'student')).toThrow(/只读/);

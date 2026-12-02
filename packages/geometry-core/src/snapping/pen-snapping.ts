@@ -22,14 +22,11 @@ export function penLinePreview(
   options: Options,
 ) {
   const entity = raw.entities.at(-1);
-  if (!entity || (entity.kind !== 'segment' && entity.kind !== 'line') || !entity.samples?.length)
-    return;
+  if (entity?.kind !== 'segment' || !entity.samples?.length) return;
   const geometry = lineGeometry(raw, entity);
   const direction = unit(geometry.d);
-  const span = geometry.finite
-    ? Math.hypot(geometry.d.x, geometry.d.y)
-    : Math.abs(dot(sub(entity.samples.at(-1)!, entity.samples[0]), direction));
-  const original = [geometry.a, add(geometry.a, scale(direction, span))];
+  const span = Math.hypot(geometry.d.x, geometry.d.y);
+  const original = [geometry.a, add(geometry.a, geometry.d)];
   const near = (p: Vec2, origin?: Vec2) =>
     snapCandidates(base, entity.viewId, p, pixels, origin, options);
   const candidates: (SnapCandidate | undefined)[] = original.map((p) => near(p)[0]);
@@ -90,13 +87,6 @@ export function penLinePreview(
   }
 
   const start = candidates[0]?.position ?? original[0];
-  if (!geometry.finite) {
-    // An oblique auxiliary line keeps its fitted direction when only its anchor snaps.
-    return {
-      points: [start, add(start, scale(direction, span))],
-      candidates: [candidates[0], undefined],
-    };
-  }
   candidates[1] = near(original[1], start).find((c) => c.kind !== 'AXIS_DIRECTION');
   return { points: [start, candidates[1]?.position ?? original[1]], candidates };
 }
@@ -109,32 +99,25 @@ export function applyPenLineFit(
   role: 'teacher' | 'student',
 ) {
   const entity = raw.entities.at(-1);
-  if (!entity || (entity.kind !== 'line' && entity.kind !== 'segment'))
-    throw Error('笔迹不是拟合直线');
+  if (entity?.kind !== 'segment') throw Error('笔迹不是拟合线段');
+  const endpoints = [entity.startPoint, entity.endPoint];
   let next = transact(
     raw,
     (draft) => {
-      const line = draft.entities.find((e) => e.id === entity.id);
-      if (line?.kind === 'line') {
-        line.anchor = fit.points[0];
-        line.direction = sub(fit.points[1], fit.points[0]);
-      }
-      if (line?.kind === 'segment')
-        [line.startPoint, line.endPoint].forEach((id, i) => {
-          const point = draft.entities.find((e) => e.id === id);
-          if (point?.kind === 'point') {
-            point.position = fit.points[i];
-            point.spatial = null;
-          }
-        });
+      endpoints.forEach((id, i) => {
+        const point = draft.entities.find((e) => e.id === id);
+        if (point?.kind === 'point') {
+          point.position = fit.points[i];
+          point.spatial = null;
+        }
+      });
     },
     role,
   );
-  if (entity.kind === 'segment')
-    for (const [i, id] of [entity.startPoint, entity.endPoint].entries()) {
-      const candidate = fit.candidates[i];
-      if (candidate) next = confirmSnap(doc, next, candidate, id, role);
-    }
+  for (const [i, id] of endpoints.entries()) {
+    const candidate = fit.candidates[i];
+    if (candidate) next = confirmSnap(doc, next, candidate, id, role);
+  }
 
   return next;
 }

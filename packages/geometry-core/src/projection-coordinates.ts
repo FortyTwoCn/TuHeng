@@ -24,18 +24,22 @@ export type ProjectionDirection = keyof typeof projectionPlaneAxes;
 export const orthographic = (doc: GeometryDocument) =>
   geometryEditorTopology[doc.editorType].orthographic;
 
-export function defaultTransform(doc: GeometryDocument, view: DrawingView) {
+export function defaultTransform(
+  editorType: GeometryDocument['editorType'],
+  view: Pick<DrawingView, 'mapping' | 'signs'>,
+) {
+  const { orthographic } = geometryEditorTopology[editorType];
   return {
     origin: { x: 0, y: 0 },
-    xAxis: { x: orthographic(doc) && view.mapping[0] === 'x' ? -view.signs[0] : 1, y: 0 },
-    yAxis: { x: 0, y: orthographic(doc) ? (view.mapping[1] === 'y' ? -1 : 1) * view.signs[1] : 1 },
+    xAxis: { x: orthographic && view.mapping[0] === 'x' ? -view.signs[0] : 1, y: 0 },
+    yAxis: { x: 0, y: orthographic ? (view.mapping[1] === 'y' ? -1 : 1) * view.signs[1] : 1 },
   };
 }
 
 export function viewTransform(doc: GeometryDocument, viewId: string) {
   const view = doc.views.find((v) => v.id === viewId);
   if (!view) throw new Error('投影框架不存在');
-  return view.transform ?? defaultTransform(doc, view);
+  return view.transform;
 }
 
 export function directionOf(view: DrawingView) {
@@ -50,7 +54,7 @@ export function projectionFamily(doc: GeometryDocument, viewId: string): Project
   let id = viewId;
   while (!visited.has(id)) {
     visited.add(id);
-    const parent = doc.auxiliarySystems?.find((axis) => axis.newViewId === id);
+    const parent = doc.auxiliarySystems.find((axis) => axis.newViewId === id);
     if (!parent) break;
     id = parent.replacedViewId;
   }

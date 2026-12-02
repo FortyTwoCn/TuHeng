@@ -1,6 +1,6 @@
 import { projectLocal, projectionFrames } from './projection-frames';
 import { dot } from './vectors';
-import { defaultTransform, orthographic } from './projection-coordinates';
+import { defaultTransform, orthographic, type DrawingView } from './projection-coordinates';
 import {
   GEOMETRY_DOCUMENT_VERSION,
   type EditorType,
@@ -19,11 +19,11 @@ export const radians = (degrees: number) => (degrees * Math.PI) / 180;
 export function viewAxes(doc: GeometryDocument, viewId: string): Record<string, Vec2> {
   if (!orthographic(doc)) return projectionAxes(doc);
   const view = doc.views.find((v) => v.id === viewId)!;
-  const axis = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
-  if (axis && view.transform) {
+  const axis = doc.auxiliarySystems.find((a) => a.newViewId === viewId);
+  if (axis) {
     const local = (d: Vec2) => ({
-      x: dot(d, view.transform!.xAxis),
-      y: dot(d, view.transform!.yAxis),
+      x: dot(d, view.transform.xAxis),
+      y: dot(d, view.transform.yAxis),
     });
     return {
       [view.mapping[0]]: local(axis.tangent),
@@ -37,7 +37,7 @@ export function viewAxes(doc: GeometryDocument, viewId: string): Record<string, 
 }
 export function createDocument(editorType: EditorType): GeometryDocument {
   const def = editorRegistry[editorType];
-  const doc: GeometryDocument = {
+  return {
     schemaVersion: GEOMETRY_DOCUMENT_VERSION,
     editorType,
     units: 'mm',
@@ -54,20 +54,16 @@ export function createDocument(editorType: EditorType): GeometryDocument {
         z: { angle: 90, scale: 1 },
       },
     },
-    views: def.views.map((name, i) => ({
-      id: `view-${i}`,
-      name,
-      mapping: [
-        ...(
-          [
-            ['x', 'z'],
-            ['x', 'y'],
-            ['y', 'z'],
-          ] as const
-        )[i],
-      ],
-      signs: [1, i === 1 ? -1 : 1],
-    })),
+    views: def.views.map((name, i) => {
+      const axes: DrawingView['mapping'][] = [['x', 'z'], ['x', 'y'], ['y', 'z']];
+      const view: Omit<DrawingView, 'transform'> = {
+        id: `view-${i}`,
+        name,
+        mapping: axes[i],
+        signs: [1, i === 1 ? -1 : 1],
+      };
+      return { ...view, transform: defaultTransform(editorType, view) };
+    }),
     layers: [
       { id: 'stem', role: 'PROBLEM' },
       { id: 'answer', role: 'ANSWER' },
@@ -79,14 +75,12 @@ export function createDocument(editorType: EditorType): GeometryDocument {
     settings: { grid: 5, tolerance: 0.05, labels: def.labels },
     metadata: { title: '' },
   };
-  doc.views = doc.views.map((v) => ({ ...v, transform: defaultTransform(doc, v) }));
-  return doc;
 }
 export function projectPoint(doc: GeometryDocument, point: Vec3, viewId: string): Vec2 {
   if (orthographic(doc)) {
     const view = doc.views.find((v) => v.id === viewId);
     if (!view) throw new Error('视图不存在');
-    if (doc.auxiliarySystems?.some((a) => a.newViewId === viewId))
+    if (doc.auxiliarySystems.some((a) => a.newViewId === viewId))
       return projectLocal(projectionFrames(doc).get(viewId)!, [point.x, point.y, point.z]);
     return { x: point[view.mapping[0]] * view.signs[0], y: point[view.mapping[1]] * view.signs[1] };
   }
@@ -100,7 +94,7 @@ export function projectPoint(doc: GeometryDocument, point: Vec3, viewId: string)
 }
 // Choose the smallest spatial translation with this screen projection; view depth is preserved.
 export function spatialTranslation(doc: GeometryDocument, viewId: string, delta: Vec2): Vec3 {
-  if (doc.auxiliarySystems?.some((a) => a.newViewId === viewId)) {
+  if (doc.auxiliarySystems.some((a) => a.newViewId === viewId)) {
     const { u, v } = projectionFrames(doc).get(viewId)!;
     return {
       x: u[0] * delta.x + v[0] * delta.y,

@@ -170,12 +170,11 @@ export function solidSurfaces(
       paths: [...view.boundary, ...view.hidden],
     };
   });
-  for (const system of doc.auxiliarySystems ?? []) {
+  for (const system of doc.auxiliarySystems) {
     const frame = frames.get(system.newViewId)!;
     const entities = doc.entities.filter(
       (e) =>
         e.viewId === system.newViewId &&
-        e.scope !== 'SHEET' &&
         isContourEntity(e) &&
         ['VISIBLE', 'HIDDEN'].includes(contourLineRole(e)),
     );
@@ -197,7 +196,7 @@ export function solidSurfaces(
       surfaces,
       owners,
       projections,
-      doc.entities.filter((e) => e.kind === 'point').filter((e) => e.scope !== 'SHEET'),
+      doc.entities.filter((e) => e.kind === 'point'),
       tolerance,
     ),
   };

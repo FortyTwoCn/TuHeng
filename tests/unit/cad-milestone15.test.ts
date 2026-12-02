@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GeometryDocument, type Vec2 } from '@tuheng/contracts';
 import {
@@ -11,13 +10,11 @@ import {
   exportGeometryBundle,
   importDxfToDocument,
   inspectDrawing,
-  loadGeometryDocument,
   point,
   setCadAppearance,
   snapCandidates,
   solveDraftingSnap,
   startCadSession,
-  targetCapabilities,
   trackingBase,
   type DraftingSnapOptions,
 } from '@tuheng/geometry-core';
@@ -186,17 +183,7 @@ describe('business line roles', () => {
     expect(student.warnings.some((warning) => warning.message.includes('AI 纠错线'))).toBe(true);
   });
 
-  it('keeps the legacy JSON unchanged and prevents changes to legacy infinite lines and frozen layers', () => {
-    const raw = readFileSync('docs/geometry-examples/pen-repair/auxiliary-1366.json', 'utf8');
-    const legacy = loadGeometryDocument(raw);
-    expect(legacy).toEqual(JSON.parse(raw));
-    const line = legacy.entities.find((e) => e.kind === 'line')!;
-    expect(line).toBeDefined();
-    expect(() => startCadSession('xl', legacy, view, 'teacher')).toThrow('未识别的 CAD 命令');
-    expect(
-      targetCapabilities(legacy, { kind: 'entity', entityId: line.id }, 'teacher'),
-    ).toMatchObject({ editable: false, referenceable: true, snappable: true });
-    expect(() => setCadAppearance(legacy, [line.id], { pattern: 'CENTER' }, 'teacher')).toThrow();
+  it('prevents students from creating objects on locked layers or submitting AI corrections', () => {
     const doc = add(sheet(), v(10, 15), v(24, 15));
     const id = doc.entities.at(-1)!.id;
     expect(() => setCadAppearance(doc, [id], {}, 'student', 'PROBLEM')).toThrow(/学生/);

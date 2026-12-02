@@ -24,7 +24,7 @@
 
 三维预览可由 V/H 投影还原画法几何点、线和面，也可结合三视图实线和虚线重建斜面、盲槽及贯穿孔。复杂实体仅有两视图时会提示内部结构多解。轴测图支持基础格式审核。[编辑器操作指南](docs/GEOMETRY_EDITOR_INTERACTION.md) · [3-19 与 7-24 示例及验收](docs/evidence/cad-modular-3d/README.md)
 
-顶栏和对象属性共用五种 CAD 线型。水平与竖直追踪可按网格刻度取点，画布显示捕捉符号和落点来源。历史无限辅助线可作为只读参考打开。[里程碑 13–15 验收](docs/evidence/cad-v2-fixes/README.md)
+顶栏和对象属性共用五种 CAD 线型。水平与竖直追踪可按网格刻度取点，画布显示捕捉符号和落点来源。图纸 JSON 采用 `tuheng.geometry/3.0.0`，辅助作图可使用有限线段、追踪和投影轴。[图纸契约](docs/GEOMETRY_EDITOR_SCHEMA.md)
 
 ## 界面预览
 

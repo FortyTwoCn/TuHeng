@@ -59,8 +59,6 @@ export function appendSelectionCopies(
         );
     }
     if (e.kind === 'curve') e.pointIds = e.pointIds.map((id) => mapping.get(id)!);
-    if (e.kind === 'line' && e.referenceEntityId)
-      e.referenceEntityId = mapping.get(e.referenceEntityId) ?? e.referenceEntityId;
     if (e.kind === 'plane' && e.referencePlaneId)
       e.referencePlaneId = mapping.get(e.referencePlaneId) ?? e.referencePlaneId;
     d.entities.push(e);

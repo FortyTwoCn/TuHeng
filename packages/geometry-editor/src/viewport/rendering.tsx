@@ -8,7 +8,6 @@ import {
 import {
   arcSvgPath,
   curvePath,
-  clipLine,
   point,
   planeOutline,
   projectPoint,
@@ -154,23 +153,11 @@ export const EntityShape = memo(function EntityShape({
         )}
       </>
     );
-  else if (e.kind === 'segment' || e.kind === 'line') {
-    // 有限图形由 SVG 裁切。无限辅助线才按可见范围计算端点，避免缩放重建所有边。
-    const ends =
-      e.kind === 'segment'
-        ? [sheetPoints.get(e.startPoint)!, sheetPoints.get(e.endPoint)!]
-        : box && clipLine({ a: e.anchor, d: e.direction, finite: false }, box);
-    shape =
-      ends &&
-      trace(
-        <line
-          vectorEffect="non-scaling-stroke"
-          x1={ends[0].x}
-          y1={ends[0].y}
-          x2={ends[1].x}
-          y2={ends[1].y}
-        />,
-      );
+  else if (e.kind === 'segment') {
+    const a = sheetPoints.get(e.startPoint)!, b = sheetPoints.get(e.endPoint)!;
+    shape = trace(
+      <line vectorEffect="non-scaling-stroke" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />,
+    );
   } else if (e.kind === 'curve')
     shape = trace(
       <path

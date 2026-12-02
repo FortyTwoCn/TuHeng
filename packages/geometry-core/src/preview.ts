@@ -19,7 +19,7 @@ export function previewTransform(
     ...base,
     entities: base.entities.map((e) => ({ ...e })),
     constraints: base.constraints.map((c) => ({ ...c })),
-    auxiliarySystems: base.auxiliarySystems?.map((a) => ({ ...a })),
+    auxiliarySystems: base.auxiliarySystems.map((a) => ({ ...a })),
     referenceRelations: base.referenceRelations?.map((r) => ({ ...r })),
   };
   for (const e of next.entities)
@@ -48,7 +48,6 @@ export function previewTransform(
         const shift = spatialTranslation(base, e.viewId, d);
         e.origin = { x: e.origin.x + shift.x, y: e.origin.y + shift.y, z: e.origin.z + shift.z };
       }
-      if (e.kind === 'line') e.anchor = add(e.anchor, d);
       if (e.kind === 'polyline') e.points = e.points.map((p) => add(p, d));
       if ('samples' in e && e.samples)
         e.samples = e.samples.map((p) => ({ ...add(p, d), pressure: p.pressure }));

@@ -1,10 +1,5 @@
 /* 文档事务验证冻结题干、引用和衍生状态。任何正式变更先在副本上校验。 */
-import {
-  businessLayerRole,
-  GEOMETRY_DOCUMENT_VERSION,
-  GeometryDocument,
-} from '@tuheng/contracts';
-import { upgradeGeometryDocument } from '../sheet';
+import { GeometryDocument } from '@tuheng/contracts';
 import { evaluateDependencies } from '../dependencies';
 import { retainConstructionAnimationReferences } from '../animation/construction-animation';
 import { isGeometryEditable as editable } from '../drafting-styles';
@@ -13,12 +8,9 @@ export { isGeometryEditable as editable } from '../drafting-styles';
 export function combineAnswer(stem: GeometryDocument, input: unknown): GeometryDocument {
   stem = GeometryDocument.parse(stem);
   const answer = GeometryDocument.parse(input);
-  if (answer.schemaVersion !== 'tuheng.geometry/1.0.0') {
-    stem = upgradeGeometryDocument(stem);
-    // 在副本上重新校验派生状态。提交校验保留学生的实际坐标，即使绑定尚未满足。
-    evaluateDependencies(stem, { resolveBindings: false });
-    evaluateDependencies(answer, { resolveBindings: false });
-  }
+  // 在副本上重新校验派生状态。提交校验保留学生的实际坐标，即使绑定尚未满足。
+  evaluateDependencies(stem, { resolveBindings: false });
+  evaluateDependencies(answer, { resolveBindings: false });
   for (const key of [
     'editorType',
     'layers',
@@ -31,18 +23,18 @@ export function combineAnswer(stem: GeometryDocument, input: unknown): GeometryD
       throw new Error('GEOMETRY_STEM_CHANGED');
   }
   for (const key of ['views', 'auxiliarySystems'] as const) {
-    const originals = stem[key] ?? [],
-      values = answer[key] ?? [];
+    const originals = stem[key],
+      values = answer[key];
     for (const original of originals)
       if (JSON.stringify(values.find((v) => v.id === original.id)) !== JSON.stringify(original))
         throw new Error('GEOMETRY_STEM_CHANGED');
   }
-  const extraAxes = (answer.auxiliarySystems ?? []).filter(
-    (a) => !(stem.auxiliarySystems ?? []).some((b) => b.id === a.id),
+  const extraAxes = answer.auxiliarySystems.filter(
+    (a) => !stem.auxiliarySystems.some((b) => b.id === a.id),
   );
   if (
     extraAxes.some((a) => a.owner !== 'STUDENT' || a.locked) ||
-    (extraAxes.length && !stem.sheet?.allowAuxiliaryViews)
+    (extraAxes.length && !stem.sheet.allowAuxiliaryViews)
   )
     throw new Error('GEOMETRY_STEM_CHANGED');
   const extraViews = answer.views.filter((v) => !stem.views.some((w) => w.id === v.id));
@@ -69,12 +61,8 @@ export function combineAnswer(stem: GeometryDocument, input: unknown): GeometryD
     )
   )
     throw new Error('GEOMETRY_STEM_CHANGED');
-  const studentLayers = new Set(
-    answer.layers
-      .filter((l) => businessLayerRole(l.role) === 'ANSWER' || l.role === 'CONSTRUCTION')
-      .map((l) => l.id),
-  );
-  if (answer.entities.some((e) => !ids.has(e.id) && !studentLayers.has(e.layerId)))
+  const answerLayer = answer.layers.find((l) => l.role === 'ANSWER')!.id;
+  if (answer.entities.some((e) => !ids.has(e.id) && e.layerId !== answerLayer))
     throw new Error('GEOMETRY_STEM_CHANGED');
   for (const key of ['constraints', 'projectionGroups'] as const)
     for (const relation of stem[key]) {
@@ -93,9 +81,8 @@ export function transact(
   change: (draft: GeometryDocument) => void,
   role: 'teacher' | 'student' = 'teacher',
 ) {
-  doc = upgradeGeometryDocument(doc);
+  doc = GeometryDocument.parse(doc);
   const draft = structuredClone(doc);
-  draft.schemaVersion = GEOMETRY_DOCUMENT_VERSION;
   const animation = draft.constructionAnimation;
   change(draft);
   if (animation && animation === draft.constructionAnimation)
@@ -109,7 +96,7 @@ export function transact(
     }
     const frozenLayers = new Set(
       next.layers
-        .filter((l) => ['PROBLEM', 'AI_CORRECTION'].includes(businessLayerRole(l.role) ?? ''))
+        .filter((l) => l.role !== 'ANSWER')
         .map((l) => l.id),
     );
     const frozenIds = new Set(doc.entities.filter((e) => !editable(doc, e, role)).map((e) => e.id));

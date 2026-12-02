@@ -45,13 +45,6 @@ export function PrimitivePropertyFields({ e, field, values, locked, change }: Fi
           </label>
         </>
       )}
-      {e.kind === 'line' && (
-        <>
-          {field('angle', '局部角度 (°)')}
-          {field('u', '锚点 u (mm)')}
-          {field('v', '锚点 v (mm)')}
-        </>
-      )}
       {(e.kind === 'circle' || e.kind === 'arc') && <>{field('radius', '半径 (mm)')}</>}
       {e.kind === 'arc' && (
         <>

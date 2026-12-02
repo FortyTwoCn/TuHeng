@@ -13,7 +13,7 @@ export function coordinateReadout(doc: GeometryDocument, frameId: string, sheet:
   const baseVH =
     doc.editorType === 'VH_PROJECTION' &&
     view &&
-    !doc.auxiliarySystems?.some((axis) => axis.newViewId === frameId);
+    !doc.auxiliarySystems.some((axis) => axis.newViewId === frameId);
   const coords = baseVH
     ? `X ${(position.x * view.signs[0]).toFixed(4)} · ${view.mapping[1].toUpperCase()} ${(position.y * view.signs[1]).toFixed(4)}`
     : `u ${position.x.toFixed(4)} · v ${position.y.toFixed(4)}`;

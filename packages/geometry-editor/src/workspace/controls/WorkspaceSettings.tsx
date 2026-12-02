@@ -6,6 +6,7 @@ import { RelatedPlaneTools } from '../../viewport/PlaneTools';
 import { ProjectionSettings } from '../../viewport/ProjectionSettings';
 import { RulerControls } from '../../viewport/RulerControls';
 import { ObjectSnapChoices, objectSnaps } from './CadPreferences';
+import { lineRoleNames } from './LineStyleFields';
 import { entityNames } from '../../inspector/property-labels';
 import type { Ruler } from '../types';
 import type { EditorTheme } from '../theme';
@@ -217,16 +218,7 @@ export function WorkspaceSettings({
               }))
             }
           />
-          {
-            {
-              PROBLEM: '题目线',
-              ANSWER: '作答线',
-              AI_CORRECTION: 'AI 纠错线',
-              PROBLEM_STEM: '题目线',
-              STUDENT_ANSWER: '作答线',
-              CONSTRUCTION: '旧辅助图层',
-            }[layer.role]
-          }
+          {lineRoleNames[layer.role]}
         </label>
       ))}
       <button type="button" aria-pressed={skipSnap} onClick={() => setSkipSnap(true)}>
@@ -242,7 +234,7 @@ export function WorkspaceSettings({
         <label>
           <input
             type="checkbox"
-            checked={doc.sheet?.allowAuxiliaryViews ?? true}
+            checked={doc.sheet.allowAuxiliaryViews}
             onChange={(e) =>
               commit(
                 transact(

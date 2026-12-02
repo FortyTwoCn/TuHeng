@@ -184,10 +184,10 @@ describe('composite CAD snapping', () => {
   it('intersects the departing tangent with a different straight entity', () => {
     const a = v(31, 28);
     const circle = add(paper(), 'circle', v(31, 22), a);
-    const doc = add(circle, 'line', v(52, 15), v(54, 31));
+    const doc = add(circle, 'segment', v(52, 15), v(54, 31));
     const { position, candidate } = solve(doc, v(53.92, 28.2), [a]);
     expect(candidate).toMatchObject({
-      label: '相切 ∩ 辅助线',
+      label: '相切 ∩ 线段',
       guide: { kind: 'tangent', contact: a },
       entityIds: [doc.entities.at(-1)!.id],
     });

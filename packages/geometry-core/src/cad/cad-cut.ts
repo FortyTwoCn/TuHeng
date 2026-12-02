@@ -14,7 +14,6 @@ import {
 import { shapeIntersections, overlappingBoundaries } from '../primitives/boundary-intersections';
 import { cadMutation, type CadRole } from './cad-transforms';
 import { distinct } from '../primitives/curve-roots';
-import { localToSheet, sheetToLocal } from '../sheet';
 
 import { editableCutTarget, addCutNode, CUT_EPSILON } from './cad-cut-target';
 
@@ -28,16 +27,9 @@ function readBoundaries(doc: GeometryDocument, ids: string[], target: GeometryEn
   if (!ids.length || ids.includes(target.id)) throw Error('请选择其他图元作为边界');
   return [...new Set(ids)].map((id) => {
     const e = doc.entities.find((v) => v.id === id);
-    if (!e || (e.viewId !== target.viewId && e.scope !== 'SHEET'))
-      throw Error('边界必须在同一投影面或为图纸辅助线');
+    if (!e || e.viewId !== target.viewId) throw Error('边界必须在同一投影面');
     const shape = boundaryShape(doc, e);
     if (!shape) throw Error('边界需要线、圆、圆弧、椭圆或样条');
-    if (e.viewId !== target.viewId && shape.kind === 'line') {
-      const convert = (p: Vec2) => sheetToLocal(doc, target.viewId, localToSheet(doc, e.viewId, p));
-      const a = convert(shape.line.a),
-        d = sub(convert(add(shape.line.a, shape.line.d)), a);
-      return { kind: 'line' as const, line: { ...shape.line, a, d } };
-    }
     return shape;
   });
 }
@@ -137,7 +129,6 @@ function trimFragments(
   return cadMutation(doc, role, preview, new Set(targets.map((t) => t.entity.id)), (d) => {
     const nodes = new Set<string>();
     for (const { entity, kept } of targets) {
-      if (entity.kind === 'curve') d.schemaVersion = 'tuheng.geometry/3.0.0';
       const fragments = kept.map(([from, to], i) =>
         preservedFragment(d, entity, from, to, i ? createId() : entity.id),
       );

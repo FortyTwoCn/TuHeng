@@ -12,8 +12,6 @@ import type { DrawingStyleOptions } from './drafting-styles';
 export type FixedEnd = 'start' | 'end' | 'midpoint';
 export interface ConstructionSpec {
   directionMode: 'PARALLEL' | 'PERPENDICULAR';
-  geometryExtent: 'line' | 'segment';
-  semanticStyle: 'visible' | 'hidden';
   length: number;
 }
 export function constructLine(
@@ -30,32 +28,16 @@ export function constructLine(
   const d = referenceDirection(doc, viewId, ref, spec.directionMode);
   const next = addDrawing(
     doc,
-    spec.geometryExtent === 'line'
-      ? 'line'
-      : spec.semanticStyle === 'hidden'
-        ? 'hidden'
-        : 'segment',
+    'segment',
     viewId,
     [position, add(position, scale(d, spec.length))],
     role,
-    undefined,
     pointId ? [pointId] : undefined,
     style,
   );
   return transact(
     next,
-    (draft) => {
-      const created = draft.entities.at(-1)!;
-      writeReferenceRelation(draft, created.id, ref, spec.directionMode, 'POSITION');
-      if (pointId && created.kind === 'line')
-        writeReferenceRelation(
-          draft,
-          created.id,
-          { kind: 'entity', entityId: pointId },
-          'THROUGH_POINT',
-          created.lineStyle.startsWith('PROBLEM') ? 'POSITION' : 'BINDING',
-        );
-    },
+    (draft) => writeReferenceRelation(draft, draft.entities.at(-1)!.id, ref, spec.directionMode, 'POSITION'),
     role,
   );
 }
@@ -126,23 +108,12 @@ export function adjustDirection(
   role: 'teacher' | 'student',
 ) {
   const e = doc.entities.find((e) => e.id === targetId);
-  if (!e || !editable(doc, e, role) || !['segment', 'line'].includes(e.kind))
-    throw Error('待修改对象必须是可编辑线');
+  if (e?.kind !== 'segment' || !editable(doc, e, role))
+    throw Error('待修改对象必须是可编辑线段');
   let d = referenceDirection(doc, e.viewId, reference, kind);
   const l = lineGeometry(doc, e);
   if (d.x * l.d.x + d.y * l.d.y < 0) d = scale(d, -1);
-  let next = doc;
-  if (e.kind === 'segment')
-    next = setSegmentParameters(doc, e.id, length(l.d), angle(d), 'start', role);
-  else
-    next = transact(
-      doc,
-      (v) => {
-        const e = v.entities.find((e) => e.id === targetId);
-        if (e?.kind === 'line') e.direction = d;
-      },
-      role,
-    );
+  const next = setSegmentParameters(doc, e.id, length(l.d), angle(d), 'start', role);
   return transact(
     next,
     (d) => writeReferenceRelation(d, targetId, reference, kind, keep ? 'BINDING' : 'POSITION'),
@@ -182,14 +153,13 @@ function sourcePropertyValues(doc: GeometryDocument, e: GeometryEntity): Record<
   if (isCadEntity(e)) return { ...common, ...cadPropertyValues(e) };
   if (e.kind === 'point')
     return { ...common, name: e.name, u: String(e.position.x), v: String(e.position.y) };
-  if (e.kind === 'line' || e.kind === 'segment') {
+  if (e.kind === 'segment') {
     const l = lineGeometry(doc, e);
     return {
       ...common,
       angle: String(angle(l.d)),
-      ...(e.kind === 'segment'
-        ? { length: String(length(l.d)), fixed: 'start' }
-        : { u: String(l.a.x), v: String(l.a.y) }),
+      length: String(length(l.d)),
+      fixed: 'start',
     };
   }
   if (e.kind === 'circle' || e.kind === 'arc')
@@ -304,15 +274,6 @@ export function applyProperties(
               target.position = { x: number('u'), y: number('v') };
               target.name = values.name;
               if (geometryChanged) target.spatial = null;
-            }
-            if (target.kind === 'line' && geometryChanged) {
-              if (d.referenceRelations?.some((r) => r.targetId === id && r.mode === 'BINDING'))
-                throw Error('方向或锚点受绑定控制，请先解除绑定');
-              target.anchor = { x: number('u'), y: number('v') };
-              target.direction = {
-                x: Math.cos((number('angle') * Math.PI) / 180),
-                y: Math.sin((number('angle') * Math.PI) / 180),
-              };
             }
             if (target.kind === 'circle' || target.kind === 'arc') {
               const radius = number('radius');

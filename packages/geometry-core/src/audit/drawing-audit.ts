@@ -23,7 +23,7 @@ export function inspectDrawing(doc: GeometryDocument): {
   const toleranceMm = doc.settings.tolerance;
   const checks: DrawingAuditCheck[] = [];
   const isOrthographic = orthographic(doc);
-  const auxiliary = new Set(doc.auxiliarySystems?.map((system) => system.newViewId));
+  const auxiliary = new Set(doc.auxiliarySystems.map((system) => system.newViewId));
   const views: AuditedDrawingView[] = doc.views
     .filter((view) => !auxiliary.has(view.id))
     .map((view) => {

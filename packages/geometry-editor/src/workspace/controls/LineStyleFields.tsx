@@ -13,7 +13,6 @@ export const patternNames: Record<StrokePattern, string> = {
   DASHED: '虚线',
   CENTER: '点画线',
   PHANTOM: '双点画线',
-  GUIDE: '旧导引线',
 };
 
 const presets = [
@@ -37,7 +36,7 @@ export function lineStyleDescription(entity: StyleSource) {
   const pattern = linePattern(entity);
   const value = strokePreset({ ...entity.appearance, pattern });
   return [
-    role ? lineRoleNames[role] : '旧辅助线',
+    lineRoleNames[role],
     presets.find((preset) => preset.value === value)?.name ?? patternNames[pattern],
   ].join(' · ');
 }
@@ -63,7 +62,7 @@ export function LineStyleFields({
   focusCanvas?: () => void;
 }) {
   const role = commonValue(
-    entities.map((e) => lineStyleRole(e.lineStyle) ?? 'legacy'),
+    entities.map((e) => lineStyleRole(e.lineStyle)),
     defaults?.lineRole,
   );
   const pattern = commonValue(
@@ -89,12 +88,7 @@ export function LineStyleFields({
             业务线混合
           </option>
         )}
-        {role === 'legacy' && (
-          <option value={role} disabled>
-            旧辅助线
-          </option>
-        )}
-        {role && role !== 'legacy' && !lineRoles.includes(role) && (
+        {role && !lineRoles.includes(role) && (
           <option value={role} disabled>
             {lineRoleNames[role]}
           </option>
@@ -120,11 +114,6 @@ export function LineStyleFields({
         {!pattern && (
           <option value="mixed" disabled>
             线型混合
-          </option>
-        )}
-        {pattern === 'GUIDE' && (
-          <option value={pattern} disabled>
-            {patternNames.GUIDE}
           </option>
         )}
         {presets.map(({ value, name }) => (

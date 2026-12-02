@@ -2,28 +2,30 @@ import type { DxfPair, DxfTags } from './dxf-format';
 import { dxfAppValue, dxfName, dxfNumber, dxfNumeric, dxfRecords } from './dxf-format';
 import { semanticLineStyles } from '../svg';
 import { linePattern, lineStyleForRole } from '../drafting-styles';
-import type { GeometryEntity, LayerRole, StoredLayerRole } from '@tuheng/contracts';
+import type { GeometryEntity, LayerRole } from '@tuheng/contracts';
 
 type Appearance = NonNullable<GeometryEntity['appearance']>;
 type Pattern = NonNullable<Appearance['pattern']>;
 type RGB = [number, number, number];
 export const dxfLayerNames = {
-  PROBLEM: 'TH_PROBLEM_STEM',
-  ANSWER: 'TH_STUDENT_ANSWER',
+  PROBLEM: 'TH_PROBLEM',
+  ANSWER: 'TH_ANSWER',
   AI_CORRECTION: 'TH_AI_CORRECTION',
-  PROBLEM_STEM: 'TH_PROBLEM_STEM',
-  STUDENT_ANSWER: 'TH_STUDENT_ANSWER',
-  CONSTRUCTION: 'TH_CONSTRUCTION',
-} satisfies Record<StoredLayerRole, string>;
-export const dxfReferenceLayer = 'TH_REFERENCE';
+} satisfies Record<LayerRole, string>;
 export const dxfAnnotationSuffix = '_ANNOTATION';
+
+export function assertDxfLayerName(name: string) {
+  if (
+    /^(?:(?:TH_)?(?:PROBLEM_STEM|STUDENT_ANSWER|CONSTRUCTION)|TH_REFERENCE)(?:_ANNOTATION)?$/.test(name)
+  )
+    throw Error(`DXF 图层 ${name} 使用旧图层名称，请使用 TH_PROBLEM、TH_ANSWER 或 TH_AI_CORRECTION`);
+}
 
 export const dxfLinePatterns = {
   SOLID: { name: 'CONTINUOUS', dashes: [] },
   DASHED: { name: 'DASHED', dashes: [3.5, -2] },
   CENTER: { name: 'CENTER', dashes: [6, -1.5, 1, -1.5] },
   PHANTOM: { name: 'PHANTOM', dashes: [6, -1.5, 1, -1.5, 1, -1.5] },
-  GUIDE: { name: 'TH_GUIDE', dashes: [1.5, -1.5] },
 } satisfies Record<Pattern, { name: string; dashes: number[] }>;
 
 const primaryColors: RGB[] = [
@@ -117,12 +119,14 @@ export function readDxfStyles(tables: DxfTags) {
   for (const { type, tags } of dxfRecords(tables)) {
     const name = dxfName(tags, 2);
     if (!name) continue;
-    if (type === 'LAYER') layers.set(name, tags);
+    if (type === 'LAYER') {
+      assertDxfLayerName(name);
+      layers.set(name, tags);
+    }
     if (type === 'LTYPE') lineTypes.set(name, tags);
   }
   function patternFor(name: string): Pattern | undefined {
     if (name === 'CONTINUOUS') return 'SOLID';
-    if (name === dxfLinePatterns.GUIDE.name) return 'GUIDE';
     if (name.includes('PHANTOM')) return 'PHANTOM';
     if (/CENTER|CENTRE|DASHDOT/.test(name)) return 'CENTER';
     if (/DASH|HIDDEN|DOT/.test(name)) return 'DASHED';
@@ -153,6 +157,7 @@ export function readDxfStyles(tables: DxfTags) {
       declaredType === 'BYBLOCK' &&
       (inheritedType(dxfName(block.tags, 6)) ?? dxfName(blockLayer, 6));
     const name = inheritedType(declaredType) || blockType || dxfName(layer, 6) || 'CONTINUOUS';
+    if (name === 'TH_GUIDE') throw Error('DXF 旧导引线型 TH_GUIDE 已停用，请换用标准线型');
     const semanticPattern: Pattern | undefined = /双点[画划]/.test(layerName)
       ? 'PHANTOM'
       : /点[画划]|中心/.test(layerName)
@@ -165,10 +170,18 @@ export function readDxfStyles(tables: DxfTags) {
     const pattern =
       (inheritedType(declaredType) && patternFor(name)) || semanticPattern || patternFor(name);
     let layerRole: LayerRole = 'ANSWER';
-    if (/AI_CORRECTION|AI[ _-]*纠错/.test(layerName)) layerRole = 'AI_CORRECTION';
+    const layerBase = layerName.endsWith(dxfAnnotationSuffix)
+      ? layerName.slice(0, -dxfAnnotationSuffix.length)
+      : layerName;
+    if (/AI_CORRECTION|AI[ _-]*纠错/.test(layerBase))
+      layerRole = 'AI_CORRECTION';
     else if (role === 'problem') layerRole = 'PROBLEM';
-    else if (role !== 'student' && !/STUDENT_ANSWER|答案|作答/.test(layerName) &&
-             (role === 'teacher' || /PROBLEM_STEM|原题|题干|题目/.test(layerName)))
+    else if (
+      role !== 'student' &&
+      layerBase !== dxfLayerNames.ANSWER &&
+      !/答案|作答/.test(layerBase) &&
+      (role === 'teacher' || layerBase === dxfLayerNames.PROBLEM || /原题|题干|题目/.test(layerBase))
+    )
       layerRole = 'PROBLEM';
     const lineStyle = lineStyleForRole(layerRole, pattern);
     const explicit = dxfNumber(tags, 370, -1);

@@ -16,7 +16,7 @@ export function AxisPropertyFields({
   run,
 }: {
   doc: GeometryDocument;
-  axis: NonNullable<GeometryDocument['auxiliarySystems']>[number];
+  axis: GeometryDocument['auxiliarySystems'][number];
   role: 'student' | 'teacher';
   editable: boolean;
   run: InspectorAction;

@@ -30,7 +30,7 @@ export const projectOnto = (frame: ProjectionFrame, p: SolidPoint) =>
   liftLocal(frame, projectLocal(frame, p));
 
 export function projectionFrames(doc: GeometryDocument) {
-  const systems = new Map(doc.auxiliarySystems?.map((a) => [a.newViewId, a]));
+  const systems = new Map(doc.auxiliarySystems.map((a) => [a.newViewId, a]));
   const frames = new Map<string, ProjectionFrame>();
   const pending = new Set<string>();
   function resolve(viewId: string): ProjectionFrame {

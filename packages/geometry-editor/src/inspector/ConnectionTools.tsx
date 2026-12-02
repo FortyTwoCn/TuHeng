@@ -69,7 +69,6 @@ export function ConnectionTools({
             {
               {
                 POINT_ON_REFERENCE: '点落在参考上',
-                THROUGH_POINT: '通过参考点',
                 PARALLEL: '平行',
                 PERPENDICULAR: '垂直',
               }[r.kind]

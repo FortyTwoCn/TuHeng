@@ -7,7 +7,6 @@ import {
   constructionReferenceFields,
 } from '@tuheng/contracts';
 import { formatJsonIssue, type JsonIssue } from '../document/json-issues';
-import { upgradeGeometryDocument } from '../sheet';
 
 export const CONSTRUCTION_ANIMATION_MAX_BYTES = 8_000_000;
 
@@ -73,11 +72,9 @@ export function withConstructionAnimation(
   doc: GeometryDocument,
   animation?: ConstructionAnimationDocument,
 ) {
-  const next = upgradeGeometryDocument(doc);
-  if (animation) {
-    next.schemaVersion = GEOMETRY_DOCUMENT_VERSION;
-    next.constructionAnimation = normalizeConstructionAnimation(animation, next);
-  } else delete next.constructionAnimation;
+  const next = { ...doc };
+  if (animation) next.constructionAnimation = normalizeConstructionAnimation(animation, next);
+  else delete next.constructionAnimation;
   return GeometryDocument.parse(next);
 }
 

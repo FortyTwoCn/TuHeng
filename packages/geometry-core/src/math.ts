@@ -59,7 +59,7 @@ export function planeFromPoints(a: Vec3, b: Vec3, c: Vec3) {
 
 export function entityPath(doc: GeometryDocument, e: GeometryEntity, box: Bounds): Vec2[] {
   if (e.kind === 'point') return [e.position];
-  if (e.kind === 'line' || e.kind === 'segment') return clipLine(lineGeometry(doc, e), box) ?? [];
+  if (e.kind === 'segment') return clipLine(lineGeometry(doc, e), box) ?? [];
   if (e.kind === 'polyline') return e.points;
   if (e.kind === 'curve')
     return flattenCurve(

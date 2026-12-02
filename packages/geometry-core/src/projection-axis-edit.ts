@@ -14,11 +14,11 @@ export function adjustProjectionAxis(
   role: 'teacher' | 'student',
 ) {
   if (![offset, angle].every(Number.isFinite)) throw Error('请填写有效的轴偏移和角度');
-  if (!doc.auxiliarySystems?.some((a) => a.id === id)) throw Error('轴不存在');
+  if (!doc.auxiliarySystems.some((a) => a.id === id)) throw Error('轴不存在');
   return transact(
     doc,
     (d) => {
-      const axes = new Map(d.auxiliarySystems!.map((a) => [a.id, a])),
+      const axes = new Map(d.auxiliarySystems.map((a) => [a.id, a])),
         done = new Set<string>(),
         changed = new Set<string>();
       const update = (a: ProjectionAxis) => {
@@ -32,7 +32,7 @@ export function adjustProjectionAxis(
         if (a.id !== id && !deps.some((dep) => changed.has(dep))) return;
         if (
           role === 'student' &&
-          (a.locked || a.owner !== 'STUDENT' || !d.sheet?.allowAuxiliaryViews)
+          (a.locked || a.owner !== 'STUDENT' || !d.sheet.allowAuxiliaryViews)
         )
           throw Error('题干轴只读');
         const transform = (p: typeof a.anchor) =>

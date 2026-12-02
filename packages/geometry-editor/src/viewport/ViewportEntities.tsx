@@ -16,7 +16,7 @@ const paintOrder: Partial<Record<ConstructionVisualRole, number>> = {
   ACTIVE_DRAW: 3,
 };
 
-// 正式图元共用一次遍历。镜头变化只更新裁剪、屏幕尺寸和渐进描边所需的参数。
+// 正式图元共用一次遍历。镜头变化只更新屏幕尺寸和渐进描边所需的参数。
 export function ViewportEntities({
   controls: {
     document,
@@ -81,7 +81,7 @@ export function ViewportEntities({
         if (visual.role === 'ACTIVE_CONSTRUCT')
           activeGuideCount = Math.max(activeGuideCount, visual.order + 1);
     }
-    const clip: number[] = [];
+    const animated: number[] = [];
     const sized: number[] = [];
     const elements = entries.map(({ entity, visual }, index) => {
       const isSelected = !visual && active.has(entity.id);
@@ -92,7 +92,7 @@ export function ViewportEntities({
           : visual?.role === 'ACTIVE_DRAW'
             ? beatStyle('draw', visual.order, activeDrawCount, duration)
             : undefined;
-      if (entity.kind === 'line' || timing) clip.push(index);
+      if (timing) animated.push(index);
       if (
         isSelected ||
         showLabel ||
@@ -122,7 +122,7 @@ export function ViewportEntities({
     });
     return {
       elements,
-      clip,
+      animated,
       sized,
       activeGuideCount,
       entities: new Map(entries.map(({ entity }) => [entity.id, entity])),
@@ -142,9 +142,9 @@ export function ViewportEntities({
     duration,
   ]);
   const geometry = useMemo(() => {
-    if (!layer.clip.length && !layer.sized.length) return layer.elements;
+    if (!layer.animated.length && !layer.sized.length) return layer.elements;
     const elements = layer.elements.slice();
-    for (const i of layer.clip) elements[i] = cloneElement(elements[i], { box });
+    for (const i of layer.animated) elements[i] = cloneElement(elements[i], { box });
     for (const i of layer.sized) elements[i] = cloneElement(elements[i], { scale });
     return elements;
   }, [layer, box, scale]);

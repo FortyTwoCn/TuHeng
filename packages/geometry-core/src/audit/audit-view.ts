@@ -67,11 +67,8 @@ export function inspectView(
     position: direction ? fromProjectionPlane(view, direction, p) : p,
   });
   const invalidPatterns: string[] = [];
-  const nonFinite = [];
   let sampleCount = 0;
-  const entities = doc.entities.filter(
-    (e) => e.viewId === view.id && e.scope !== 'SHEET' && isContourEntity(e),
-  );
+  const entities = doc.entities.filter((e) => e.viewId === view.id && isContourEntity(e));
   const ink = entities.filter((e) => ['VISIBLE', 'HIDDEN'].includes(contourLineRole(e)));
   const centerlines = entities.filter((e) => contourLineRole(e) === 'CENTER');
   const paths = [
@@ -79,7 +76,7 @@ export function inspectView(
     ...sampleContourPaths(doc, centerlines, tolerance),
   ];
   for (const sampled of paths) {
-    const { entity } = sampled;
+    const { entity, points } = sampled;
     const semanticRole = contourLineRole(entity);
     const pattern = entity.appearance?.pattern;
     if (
@@ -87,18 +84,6 @@ export function inspectView(
       (entity.lineStyle.endsWith('_VISIBLE') && pattern === 'DASHED')
     )
       invalidPatterns.push(entity.id);
-    if (semanticRole === 'GUIDE') continue;
-    if (entity.kind === 'line' && semanticRole !== 'CENTER') {
-      nonFinite.push(entity.id);
-      continue;
-    }
-    const points =
-      entity.kind === 'line'
-        ? [
-            entity.anchor,
-            { x: entity.anchor.x + entity.direction.x, y: entity.anchor.y + entity.direction.y },
-          ]
-        : sampled.points;
     sampleCount += points.length;
     if (sampleCount > CONTOUR_SEGMENT_LIMIT * 2) throw Error('图元采样点过多，已达到审核计算上限');
     const path = {
@@ -140,15 +125,6 @@ export function inspectView(
       : '可见轮廓使用实线，不可见轮廓使用虚线。中心线与辅助线单独识别。',
     invalidPatterns,
   );
-  if (nonFinite.length)
-    check(
-      'infinite',
-      'CONTOUR',
-      'ERROR',
-      '轮廓必须有限',
-      '用有端点的几何边界替换无限直线。',
-      nonFinite,
-    );
   result.bounds = boundsOf(result.boundary);
   if (!result.bounds) return result;
   const { contours, problems } = extractDrawingContours(result.boundary, tolerance);

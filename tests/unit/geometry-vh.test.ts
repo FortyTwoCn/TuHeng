@@ -122,9 +122,6 @@ describe('两面投影', () => {
     );
     expect(result.views.map((v) => v.name)).toEqual(['V', 'H', 'H1']);
     expect(drawingViewAt(result, { x: -25, y: 10 })).toBe(result.views[2].id);
-    expect(
-      GeometryDocument.safeParse({ ...doc, schemaVersion: 'tuheng.geometry/2.2.0' }).success,
-    ).toBe(false);
     result.auxiliarySystems![0].referenceAxis = { kind: 'baseAxis', axisId: 'Z' };
     expect(GeometryDocument.safeParse(result).success).toBe(false);
   });

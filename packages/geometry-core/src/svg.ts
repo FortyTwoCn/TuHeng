@@ -13,7 +13,6 @@ import { add, sub, angle, point, distance } from './vectors';
 import { clipLine, lineGeometry, type Bounds } from './primitives/line-geometry';
 import { arcSvgPath, planeOutline } from './math';
 export const semanticLineStyles = {
-  CONSTRUCTION: { stroke: '#9ca3af', strokeDasharray: '5 5' },
   AI_CORRECTION: { stroke: '#c33266' },
   ANSWER_VISIBLE: { stroke: '#17212f' },
   ANSWER_HIDDEN: { stroke: '#17212f', strokeDasharray: '7 4' },
@@ -73,7 +72,6 @@ export function drawingStyle(
     DASHED: '7 4',
     CENTER: '12 3 2 3',
     PHANTOM: '12 3 2 3 2 3',
-    GUIDE: '3 3',
   };
   const pattern =
     e.appearance?.pattern ?? (e.kind === 'dimension' ? dimensionAppearance.pattern : undefined);
@@ -120,7 +118,7 @@ export function exportSheetSvg(doc: GeometryDocument, box: Bounds = sheetBounds(
       shape = `<circle cx="${p.x}" cy="${p.y}" r="0.65" fill="${style.stroke}"/>`;
       if (doc.settings.labels && e.labelVisible) shape += label(p.x + 1, p.y + 1, e.name);
     }
-    if (e.kind === 'line' || e.kind === 'segment') {
+    if (e.kind === 'segment') {
       const l = lineGeometry(doc, e),
         a = at(l.a),
         b = at(add(l.a, l.d)),

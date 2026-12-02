@@ -44,13 +44,14 @@ export const dxfLine = (a: Vec2, b: Vec2, layer = '0'): Pair[] => [
 
 export function dxfRoundTripFixture() {
   const doc = createDocument('VH_PROJECTION');
-  doc.layers.push({ id: 'construction', role: 'CONSTRUCTION' });
   const base = { viewId: 'view-0', layerId: 'answer', lineStyle: 'ANSWER_VISIBLE' } as const;
   const points: GeometryEntity[] = [
     { x: 13.123456, y: 17.987654 },
     { x: 21.314, y: 21.124 },
     { x: 25.493, y: 14.158 },
     { x: 32.14159, y: 23.26535 },
+    { x: 40, y: 12 },
+    { x: 42, y: 13 },
   ].map((position, i) => ({
     ...base,
     id: 'p' + i,
@@ -190,13 +191,11 @@ export function dxfRoundTripFixture() {
     },
     {
       ...base,
-      id: 'line',
-      kind: 'line',
-      layerId: 'construction',
-      lineStyle: 'CONSTRUCTION',
-      anchor: { x: 40, y: 12 },
-      direction: { x: 2, y: 1 },
-      referenceEntityId: null,
+      id: 'centerline',
+      kind: 'segment',
+      startPoint: 'p4',
+      endPoint: 'p5',
+      appearance: { pattern: 'CENTER', widthMm: 0.25 },
     },
     ...points,
   ];

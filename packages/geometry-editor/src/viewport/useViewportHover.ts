@@ -63,7 +63,7 @@ export function useViewportHover(
     const ref = props.session.construction?.reference;
     const entity =
       ref?.kind === 'entity' ? doc.entities.find((e) => e.id === ref.entityId) : undefined;
-    if (entity && entity.scope !== 'SHEET') return entity.viewId;
+    if (entity) return entity.viewId;
     // 新笔迹按落点所在图纸区域确定投影。显式引用或编辑既有对象时沿用对象的视图。
     const usesExisting =
       (cad ? cad.phase === 'selection' : tool === 'select') ||

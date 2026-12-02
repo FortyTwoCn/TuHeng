@@ -9,12 +9,10 @@ import {
   dxfAnnotationSuffix,
   dxfEntityStyle,
   dxfLayerNames,
-  dxfReferenceLayer,
 } from './dxf-styles';
 import { dxfTextTags } from './dxf-text';
 import { DxfWriter } from './dxf-writer';
-import { add, angle, cross, distance, scale, sub } from '../vectors';
-import { clipLine } from '../primitives/line-geometry';
+import { add, angle, cross, distance, scale } from '../vectors';
 import { planeOutline } from '../math';
 import { clipReference, referenceGeometry } from '../references';
 import { localToSheet, sheetBounds, viewTransform } from '../sheet';
@@ -49,7 +47,7 @@ export function exportDocumentToDxf(input: GeometryDocument, { includeAxes = tru
   if (includeAxes) {
     for (const reference of referenceGeometry(doc)) {
       const style = dxfEntityStyle({
-        lineStyle: 'CONSTRUCTION',
+        lineStyle: 'PROBLEM_VISIBLE',
         appearance: { color: '#638894', pattern: reference.direction ? 'CENTER' : 'SOLID' },
       });
       const ends = clipReference(reference, box);
@@ -103,13 +101,6 @@ export function exportDocumentToDxf(input: GeometryDocument, { includeAxes = tru
       case 'segment':
         emit('LINE', line(at(pointAt(entity.startPoint)), at(pointAt(entity.endPoint))));
         break;
-      case 'line': {
-        const a = at(entity.anchor),
-          d = sub(at(add(entity.anchor, entity.direction)), a);
-        const ends = clipLine({ a, d, finite: false }, box);
-        if (ends) emit('LINE', line(...ends), [], dxfReferenceLayer);
-        break;
-      }
       case 'circle':
         emit('CIRCLE', [
           [100, 'AcDbCircle'],

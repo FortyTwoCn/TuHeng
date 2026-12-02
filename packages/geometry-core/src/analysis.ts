@@ -37,10 +37,7 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
   ) => {
     if (relations.length < 3000 && !entityIds.some((id) => correctionIds.has(id)))
       relations.push({
-        id:
-          doc.schemaVersion === 'tuheng.geometry/3.0.0'
-            ? [kind, ...entityIds].join(':')
-            : `${kind}.${entityIds.join('.')}`,
+        id: [kind, ...entityIds].join(':'),
         kind,
         entityIds,
         source: 'COMPUTED',
@@ -49,7 +46,7 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
         description,
       });
   };
-  const lines = evidence.filter((e) => e.kind === 'segment' || e.kind === 'line');
+  const lines = evidence.filter((e) => e.kind === 'segment');
   const geometries = lines.map((e) => lineGeometry(doc, e));
   const byView = new Map<string, GeometryEntity[]>();
   for (const entity of evidence) {
@@ -96,7 +93,7 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
         if (residual <= tolerance && distance(perpendicularFoot, foot(center, a)) <= tolerance)
           record('TANGENT', [e.id, first.id], residual, '圆与线在距离容差内近似相切');
       }
-      if (e.kind === 'point' && a.finite) {
+      if (e.kind === 'point') {
         const deviation = distance(e.position, add(a.a, scale(a.d, 0.5)));
         if (deviation <= tolerance)
           record('MIDPOINT', [e.id, first.id], deviation, '点位于线段中点容差内');
@@ -125,7 +122,7 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
             : e.kind === 'segment'
               ? [point(doc, e.startPoint), point(doc, e.endPoint)]
               : [];
-        if (v.id === w.id || doc.auxiliarySystems?.some((a) => [v.id, w.id].includes(a.newViewId)))
+        if (v.id === w.id || doc.auxiliarySystems.some((a) => [v.id, w.id].includes(a.newViewId)))
           continue;
         const firstPoints = coordinates(first),
           otherPoints = coordinates(other);
@@ -154,7 +151,7 @@ export function analyzeGeometryDocument(doc: GeometryDocument): GeometryRelation
         }
       }
   }
-  for (const axis of doc.auxiliarySystems ?? [])
+  for (const axis of doc.auxiliarySystems)
     for (const group of doc.projectionGroups.filter((g) => g.kind === 'POINT')) {
       const members = group.entityIds.map((id) => doc.entities.find((e) => e.id === id)!);
       const retained = members.find((e) => e.viewId === axis.retainedViewId),
@@ -198,12 +195,12 @@ export function exportGeometryNarrative(
     );
   if (relations.length === 3000)
     lines.push('计算关系达到 3000 条上限，以下仅列出部分关系。原始几何对象完整保留。');
-  for (const a of doc.auxiliarySystems ?? [])
+  for (const a of doc.auxiliarySystems)
     lines.push(
       `换面轴 ${a.name}（${a.id}），保留 ${a.retainedViewId}，替换 ${a.replacedViewId}，新面 ${a.newViewId}，轴锚点 ${JSON.stringify(a.anchor)}，切向 ${JSON.stringify(a.tangent)}，正法向 ${JSON.stringify(a.positiveNormal)}；参考方向当前校验 ${a.referenceStatus ?? 'UNVERIFIED'}；创建轴不代表已完成投影。`,
     );
   for (const e of doc.entities) {
-    const role = lineStyleRole(e.lineStyle) ?? 'CONSTRUCTION';
+    const role = lineStyleRole(e.lineStyle);
     const width = e.appearance?.widthMm;
     const prefix = `${e.id}（${doc.views.find((v) => v.id === e.viewId)?.name}，${role}，${e.lineStyle}，${linePattern(e)}${width === undefined ? '' : `，描线宽 ${width} mm`}）`;
     if (e.kind === 'point')
@@ -216,10 +213,6 @@ export function exportGeometryNarrative(
         `${prefix} 连接 ${e.startPoint} 与 ${e.endPoint}，长 ${length(d).toFixed(3)} mm，角度 ${angle(d).toFixed(3)}°。`,
       );
     }
-    if (e.kind === 'line')
-      lines.push(
-        `${prefix} 无限辅助线，锚点 (${e.anchor.x}, ${e.anchor.y})，方向 (${e.direction.x}, ${e.direction.y})。`,
-      );
     if (e.kind === 'circle' || e.kind === 'arc')
       lines.push(
         `${prefix} ${e.kind === 'circle' ? '圆' : '圆弧'}，圆心 ${e.center}，半径 ${e.radius} mm${e.kind === 'arc' ? `，起始角 ${e.startAngle}°，有向扫角 ${e.sweep}°，弧长 ${(((Math.abs(e.sweep) * Math.PI) / 180) * e.radius).toFixed(3)} mm` : ''}。`,

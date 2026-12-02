@@ -121,13 +121,7 @@ export function hatchFaceAt(
     const shape = boundaryShape(doc, entity);
     if (!shape) continue;
     const bounds = shapeBounds(shape) ?? [-Infinity, -Infinity, Infinity, Infinity];
-    // Infinite construction lines only contribute edges between actual intersections.
-    const cuts =
-      entity.kind === 'line'
-        ? []
-        : entity.kind === 'curve'
-          ? (entity.parameterRange ?? [0, 1])
-          : [0, 1];
+    const cuts = entity.kind === 'curve' ? (entity.parameterRange ?? [0, 1]) : [0, 1];
     objects.push({ entity, shape, bounds, cuts: [...cuts] });
   }
   objects.sort((a, b) => a.bounds[0] - b.bounds[0]);

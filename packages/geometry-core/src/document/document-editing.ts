@@ -34,7 +34,6 @@ export function moveEntities(
           e.position = add(e.position, delta);
           e.spatial = null;
         }
-        if (e.kind === 'line') e.anchor = add(e.anchor, delta);
         if (e.kind === 'polyline') e.points = e.points.map((p) => add(p, delta));
         if (e.kind === 'plane') {
           const shift = spatialTranslation(doc, e.viewId, delta);
@@ -48,7 +47,7 @@ export function moveEntities(
   );
 }
 export function deletionSet(doc: GeometryDocument, ids: string[], role: 'teacher' | 'student') {
-  if (doc.auxiliarySystems?.some((a) => ids.includes(a.referenceEntityId ?? '')))
+  if (doc.auxiliarySystems.some((a) => ids.includes(a.referenceEntityId ?? '')))
     throw new Error('参考线被换面轴依赖，请先处理该轴');
   const removed = new Set(ids);
   let added = true;
@@ -66,12 +65,11 @@ export function deletionSet(doc: GeometryDocument, ids: string[], role: 'teacher
       }
   }
   if (
-    doc.auxiliarySystems?.some((a) => removed.has(a.referenceEntityId ?? '')) ||
+    doc.auxiliarySystems.some((a) => removed.has(a.referenceEntityId ?? '')) ||
     doc.entities.some(
       (e) =>
         !removed.has(e.id) &&
-        ((e.kind === 'line' && removed.has(e.referenceEntityId ?? '')) ||
-          (e.kind === 'plane' && removed.has(e.referencePlaneId ?? ''))),
+        e.kind === 'plane' && removed.has(e.referencePlaneId ?? ''),
     ) ||
     doc.constraints.some(
       (c) =>
@@ -124,7 +122,7 @@ export function clearEditable(
   { preserveSurvivors = false } = {},
 ) {
   const keep = new Set<string>(
-    doc.auxiliarySystems?.flatMap((a) => (a.referenceEntityId ? [a.referenceEntityId] : [])) ?? [],
+    doc.auxiliarySystems.flatMap((a) => (a.referenceEntityId ? [a.referenceEntityId] : [])),
   );
   const entities = new Map(doc.entities.map((e) => [e.id, e]));
   for (const e of doc.entities) if (e.kind === 'plane' || !editable(doc, e, role)) keep.add(e.id);

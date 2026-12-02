@@ -1,11 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import {
   GEOMETRY_DOCUMENT_MAX_BYTES,
+  GEOMETRY_DOCUMENT_VERSION,
   GeometryDocument,
   geometryDocumentJsonSchema,
 } from '@tuheng/contracts';
 import {
+  addDrawing,
   createDocument,
   exportGeometryBundle,
   formatGeometryError,
@@ -14,6 +17,44 @@ import {
 } from '@tuheng/geometry-core';
 
 const example = (name: string) => readFileSync(`docs/geometry-examples/${name}`, 'utf8');
+
+it.each(['1.0.0', '2.0.0', '2.1.0', '2.2.0'])('拒绝 %s 图纸版本', (version) => {
+  const input = { ...createDocument('ISOMETRIC'), schemaVersion: `tuheng.geometry/${version}` };
+  expect(GeometryDocument.safeParse(input).success).toBe(false);
+  expect(() => loadGeometryDocument(JSON.stringify(input))).toThrow(
+    `$.schemaVersion 图纸版本必须为 ${GEOMETRY_DOCUMENT_VERSION}`,
+  );
+});
+
+it.each(['PROBLEM_STEM', 'STUDENT_ANSWER', 'CONSTRUCTION'])('拒绝旧图层角色 %s', (role) => {
+  const doc = createDocument('ISOMETRIC');
+  const input = { ...doc, layers: [{ ...doc.layers[0], role }, ...doc.layers.slice(1)] };
+  expect(() => loadGeometryDocument(JSON.stringify(input))).toThrow('$.layers[0].role');
+});
+
+it.each([
+  [{ kind: 'line' }, 'kind'],
+  [{ lineStyle: 'CONSTRUCTION' }, 'lineStyle'],
+  [{ appearance: { pattern: 'GUIDE' } }, 'appearance.pattern'],
+  [{ scope: 'SHEET' }, 'scope'],
+])('拒绝旧图元字段 %j', (patch, field) => {
+  const doc = addDrawing(createDocument('ISOMETRIC'), 'segment', 'view-0', [
+    { x: 0, y: 0 }, { x: 10, y: 1 },
+  ], 'student');
+  const entities = doc.entities.map((entity) => entity.kind === 'segment' ? { ...entity, ...patch } : entity);
+  expect(() => loadGeometryDocument(JSON.stringify({ ...doc, entities }))).toThrow(`$.entities[2].${field}`);
+});
+
+it('仓库中的图纸示例均使用当前契约', () => {
+  const files = readdirSync('docs/geometry-examples', { recursive: true, withFileTypes: true });
+  for (const file of files) {
+    if (!file.isFile() || !file.name.endsWith('.json')) continue;
+    const path = join(file.parentPath, file.name);
+    const text = readFileSync(path, 'utf8');
+    if (!JSON.parse(text).schemaVersion?.startsWith('tuheng.geometry/')) continue;
+    expect(() => loadGeometryDocument(text), path).not.toThrow();
+  }
+});
 
 it('formats validation issues with Chinese guidance and leaves command messages readable', () => {
   const invalid = GeometryDocument.safeParse({ ...createDocument('ISOMETRIC'), entities: 1 });

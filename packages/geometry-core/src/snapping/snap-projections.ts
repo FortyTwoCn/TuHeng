@@ -14,17 +14,16 @@ export function offerProjectionSnaps(
   push: OfferSnap,
 ) {
   if (options.projection && orthographic(doc)) {
-    const derived = new Set(doc.auxiliarySystems?.map((a) => a.newViewId)),
+    const derived = new Set(doc.auxiliarySystems.map((a) => a.newViewId)),
       view = doc.views.find((v) => v.id === viewId);
     const available = doc.entities
       .filter((e) => e.kind === 'point')
       .filter(
         (e) =>
-          e.scope !== 'SHEET' &&
           !options.exclude?.includes(e.id) &&
           !options.hiddenLayers?.includes(e.layerId),
       );
-    for (const axis of doc.auxiliarySystems ?? []) {
+    for (const axis of doc.auxiliarySystems) {
       const other =
         viewId === axis.newViewId
           ? axis.retainedViewId

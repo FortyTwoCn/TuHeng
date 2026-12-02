@@ -20,14 +20,13 @@ export type ContourProblem = {
 
 export function isContourEntity(entity: GeometryEntity) {
   return entity.lineStyle !== 'AI_CORRECTION' &&
-    ['segment', 'line', 'circle', 'arc', 'ellipse', 'curve', 'polyline'].includes(entity.kind);
+    ['segment', 'circle', 'arc', 'ellipse', 'curve', 'polyline'].includes(entity.kind);
 }
 
 export function contourLineRole(entity: GeometryEntity) {
   const pattern = linePattern(entity);
   if (pattern === 'CENTER') return 'CENTER';
-  if (entity.lineStyle === 'CONSTRUCTION' || pattern === 'GUIDE' || pattern === 'PHANTOM')
-    return 'GUIDE';
+  if (pattern === 'PHANTOM') return 'GUIDE';
   return pattern === 'DASHED' || entity.lineStyle.endsWith('_HIDDEN') ? 'HIDDEN' : 'VISIBLE';
 }
 

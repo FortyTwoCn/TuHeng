@@ -121,7 +121,6 @@ function derivedGuides(doc: GeometryDocument) {
     doc.entities.flatMap((entity) =>
       entity.kind === 'point' &&
       entity.viewId === view.id &&
-      entity.scope !== 'SHEET' &&
       !isGuide(entity)
         ? [localToSheet(doc, view.id, entity.position)]
         : [],

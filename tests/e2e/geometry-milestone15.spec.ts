@@ -1,13 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createDocument, loadGeometryDocument, localToSheet, point } from '@tuheng/geometry-core';
+import { loadGeometryDocument, point } from '@tuheng/geometry-core';
 import { prepareLogin } from './identity-login';
 import { choose } from './editor-controls';
 import { at } from './editor-fixture';
 import { captureCadReconstruction } from './cad-reconstruction-evidence';
 
 test.use({ viewport: { width: 1440, height: 900 } });
-const view = 'view-0';
 const evidence = process.env.CAD_M15_EVIDENCE;
 
 async function openDrawing(page: Page) {
@@ -125,53 +124,4 @@ test('standalone toolbar and inspector share the three roles and five CAD preset
   });
   await expect(editor.getByRole('button', { name: '无限辅助线', exact: true })).toHaveCount(0);
   await expect(editor.locator('[data-command="line"]')).toHaveCount(0);
-});
-
-test('a saved infinite guide renders as a read-only reference and can still provide a snap', async ({
-  page,
-}) => {
-  const { editor, canvas } = await openDrawing(page);
-  const doc = createDocument('VHW_PROJECTION');
-  doc.layers = [
-    { id: 'stem', role: 'PROBLEM_STEM' },
-    { id: 'answer', role: 'STUDENT_ANSWER' },
-    { id: 'construction', role: 'CONSTRUCTION' },
-  ];
-  doc.entities.push({
-    id: 'legacy-guide',
-    kind: 'line',
-    layerId: 'construction',
-    lineStyle: 'CONSTRUCTION',
-    viewId: view,
-    scope: 'SHEET',
-    anchor: { x: 16, y: 34 },
-    direction: { x: 1, y: 0 },
-    referenceEntityId: null,
-  });
-  const input = editor.getByLabel('加载几何 JSON');
-  await input.setInputFiles({
-    name: 'legacy.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(doc)),
-  });
-  const shape = canvas.locator('[data-kind="line"][data-style="CONSTRUCTION"]');
-  await expect(shape.locator('line')).toHaveCount(1);
-  await expect(shape).toHaveAttribute('stroke', 'var(--cad-axis)');
-  const anchor = localToSheet(doc, view, { x: 22, y: 34 });
-  await clickAt(page, canvas, anchor.x, anchor.y);
-  const inspector = editor.getByRole('dialog', { name: '对象属性' });
-  await expect(inspector).toContainText('旧辅助线');
-  await expect(inspector).toContainText('只读');
-  await expect(inspector.getByRole('button', { name: '复制', exact: true })).toBeDisabled();
-  await expect(inspector.getByRole('button', { name: '删除', exact: true })).toBeDisabled();
-  if (evidence) await captureCadReconstruction(page, '15-legacy-line-readonly', evidence);
-  await choose(page, '关闭对象属性');
-  await choose(page, '点');
-  await moveTo(page, canvas, anchor.x, anchor.y + 0.2);
-  await expect(editor.locator('[data-snap-feedback="true"]')).toContainText(/就近点|线上点|垂足/);
-  await clickAt(page, canvas, anchor.x, anchor.y + 0.2);
-  await page.keyboard.press('Escape');
-  const after = await snapshot(page);
-  expect(after.entities[0]).toEqual(doc.entities[0]);
-  expect(after.entities.at(-1)).toMatchObject({ kind: 'point', position: { y: 34 } });
 });

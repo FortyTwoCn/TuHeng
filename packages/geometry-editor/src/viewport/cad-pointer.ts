@@ -148,9 +148,7 @@ export function locateCadPoint(
         if (h.kind !== 'body') return false;
         if (!angularBody && !radial) return true;
         const kind = doc.entities.find((e) => e.id === h.id)?.kind;
-        return angularBody
-          ? kind === 'segment' || kind === 'line'
-          : kind === 'circle' || kind === 'arc';
+        return angularBody ? kind === 'segment' : kind === 'circle' || kind === 'arc';
       })
     : hits[0];
   const nodeId = candidate?.kind === 'COINCIDENT' ? candidate.entityIds[0] : undefined;

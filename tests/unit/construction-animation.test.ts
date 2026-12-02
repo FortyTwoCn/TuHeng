@@ -89,12 +89,9 @@ describe('分步作图动画', () => {
     expect(serializeConstructionAnimationJson(animation)).toBe(standalone);
     expect(parseConstructionAnimationJson('\uFEFF' + standalone, doc)).toEqual(animation);
     expect(parseConstructionAnimationJson(serializeGeometryDocument(doc), doc)).toEqual(animation);
-    const original = withConstructionAnimation(doc);
-    const legacy = { ...boxDrawing(), schemaVersion: 'tuheng.geometry/2.2.0' as const };
-    expect(
-      withConstructionAnimation(legacy, deriveDefaultConstructionAnimation(legacy)).schemaVersion,
-    ).toBe('tuheng.geometry/3.0.0');
-    expect(original.constructionAnimation).toBeUndefined();
+    const plain = withConstructionAnimation(doc);
+    expect(plain.constructionAnimation).toBeUndefined();
+    expect(withConstructionAnimation(plain, animation)).toEqual(doc);
   });
 
   it.each([

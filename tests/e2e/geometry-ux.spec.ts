@@ -339,7 +339,7 @@ test('UX12/13/14: window crossing and Shift multi-view marquee use exact geometr
   );
   d = addDrawing(
     d,
-    'line',
+    'segment',
     'view-0',
     [
       { x: 70, y: 10 },

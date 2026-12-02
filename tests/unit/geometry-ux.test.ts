@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GeometryDocument, GradingRequest } from '@tuheng/contracts';
+import { GeometryDocument } from '@tuheng/contracts';
 import {
   createDocument,
   addDrawing,
@@ -27,7 +27,6 @@ import {
   renameProjectionAxis,
   deleteProjectionAxis,
 } from '@tuheng/geometry-core';
-import { requestFixture } from '../fixtures';
 import { connectionSheet } from '../repair-fixtures';
 describe('UX references and snapping', () => {
   it.each([2, 4, 8])('snaps by CSS pixels and refreshes the axis foot at %s px/mm', (scale) => {
@@ -101,11 +100,11 @@ describe('UX exact selection', () => {
     );
     d = addDrawing(
       d,
-      'line',
+      'segment',
       'view-0',
       [
         { x: 0, y: 0 },
-        { x: 20, y: 20 },
+        { x: 40, y: 40 },
       ],
       'student',
     );
@@ -146,8 +145,6 @@ describe('UX commands and dependencies', () => {
       p.id,
       {
         directionMode: 'PARALLEL',
-        geometryExtent: 'segment',
-        semanticStyle: 'visible',
         length: 10,
       },
       'student',
@@ -205,7 +202,6 @@ describe('UX version and safety regressions', () => {
         { x: 40, y: 30 },
       ],
       'student',
-      undefined,
       [p.id],
     );
     const line = d.entities.at(-1)!;
@@ -254,51 +250,6 @@ describe('UX version and safety regressions', () => {
         e.layerId = 'stem';
       }
     expect(GeometryDocument.safeParse(frozen).success).toBe(false);
-  });
-  it('requires v2.1-aware grading requests while still accepting saved v2.0 jobs', () => {
-    const d = connectionSheet(),
-      line = d.entities.find((e) => e.kind === 'segment')!;
-    const revised = adjustDirection(
-      d,
-      line.id,
-      { kind: 'baseAxis', axisId: 'X' },
-      'PARALLEL',
-      false,
-      'student',
-    );
-    const request = requestFixture();
-    // These fixtures specifically represent historical, already queued requests.
-    d.schemaVersion = 'tuheng.geometry/2.0.0';
-    revised.schemaVersion = 'tuheng.geometry/2.1.0';
-    const evidence = (answer: GeometryDocument) => ({
-      schemaVersion: answer.schemaVersion,
-      editorType: answer.editorType,
-      problemDocument: createDocument('VHW_PROJECTION'),
-      answerDocument: answer,
-      derivedRelations: [],
-      narrative: 'test',
-    });
-    expect(
-      GradingRequest.safeParse({
-        ...request,
-        geometryEvidence: evidence(d),
-        promptVersion: 'geometry-review/1.2.0',
-      }).success,
-    ).toBe(true);
-    expect(
-      GradingRequest.safeParse({
-        ...request,
-        geometryEvidence: evidence(revised),
-        promptVersion: 'geometry-review/1.2.0',
-      }).success,
-    ).toBe(false);
-    expect(
-      GradingRequest.safeParse({
-        ...request,
-        geometryEvidence: evidence(revised),
-        promptVersion: 'geometry-review/1.3.0',
-      }).success,
-    ).toBe(true);
   });
   it('does not correct a false declared direction while preparing grading evidence', () => {
     const d = connectionSheet(),
@@ -404,7 +355,6 @@ it('protects frozen stem relation declarations and permission-revoked auxiliary 
     'teacher',
   );
   const forged = structuredClone(stem);
-  forged.schemaVersion = 'tuheng.geometry/2.1.0';
   forged.referenceRelations = [
     {
       id: 'forged-stem-reference',

@@ -30,7 +30,7 @@ export function FloatingInspector({
   const entity = doc.entities.find((item) => item.id === key);
   const axis =
     ref?.kind === 'projectionAxis'
-      ? doc.auxiliarySystems?.find((item) => item.id === ref.systemId)
+      ? doc.auxiliarySystems.find((item) => item.id === ref.systemId)
       : undefined;
   const expanded = p.session.panel === 'properties';
   const valid = !!ref && (ref.kind !== 'entity' || !!entity);

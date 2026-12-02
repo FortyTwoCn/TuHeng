@@ -1,11 +1,10 @@
-import type { CadSession } from '@tuheng/geometry-core';
+import type { CadSession, ConstructionSpec } from '@tuheng/geometry-core';
 import type { Tool } from './types';
 import type { GeometryTargetRef } from '@tuheng/contracts';
-import type { ConstructionSpec } from '@tuheng/geometry-core';
 export type EditorPanel = 'settings' | 'file' | 'properties' | 'axis' | null;
 export type ConstructionSession = {
   mode: 'create' | 'adjust';
-  spec: Pick<ConstructionSpec, 'directionMode' | 'length'>;
+  spec: ConstructionSpec;
   reference?: GeometryTargetRef;
   targetId?: string;
   keep: boolean;

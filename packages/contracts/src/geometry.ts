@@ -6,12 +6,10 @@ import {
   HATCH_WORK_LIMIT,
 } from './hatch-validation';
 export { HATCH_ROW_LIMIT, HATCH_WORK_LIMIT, simpleHatchPolygon } from './hatch-validation';
-import { GeometryDocument as LegacyGeometryDocument } from './geometry-v1';
 import { EditorType, geometryId as id, geometryScalar as scalar, Vec2 } from './geometry-values';
 import { ConstructionAnimationDocument, checkConstructionAnimationReferences } from './construction-animation';
-import { businessLayerRole, lineStyleRole, StoredLayerRole, LineStyle } from './geometry-line-style';
+import { LayerRole, lineStyleRole, LineStyle } from './geometry-line-style';
 export * from './geometry-line-style';
-export { LegacyGeometryDocument };
 export { EditorType, Vec2 } from './geometry-values';
 export const GEOMETRY_DOCUMENT_VERSION = 'tuheng.geometry/3.0.0';
 export const GEOMETRY_DOCUMENT_MAX_BYTES = 2_000_000;
@@ -19,6 +17,7 @@ export const GEOMETRY_DOCUMENT_MAX_ENTITIES = 2000;
 const degrees = z.number().finite().min(-360).max(360);
 const signedSweep = degrees.refine((n) => Math.abs(n) > 0.001, '扫角必须非零');
 const paperSize = scalar.positive().max(100);
+const hatchParameter = z.number().finite().min(-1).max(2);
 export const GeometryTargetRef = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('entity'), entityId: id }).strict(),
   z
@@ -52,7 +51,7 @@ export const ReferenceRelation = z
     id,
     targetId: id,
     reference: GeometryTargetRef,
-    kind: z.enum(['POINT_ON_REFERENCE', 'THROUGH_POINT', 'PARALLEL', 'PERPENDICULAR']),
+    kind: z.enum(['POINT_ON_REFERENCE', 'PARALLEL', 'PERPENDICULAR']),
     mode: z.enum(['POSITION', 'BINDING']),
     source: z.enum(['USER', 'SNAP_CONFIRMED']),
     status: z.enum(['SATISFIED', 'INVALID', 'UNVERIFIED']).optional(),
@@ -73,11 +72,10 @@ const base = {
         .string()
         .regex(/^#[0-9a-fA-F]{6}$/)
         .optional(),
-      pattern: z.enum(['SOLID', 'DASHED', 'CENTER', 'PHANTOM', 'GUIDE']).optional(),
+      pattern: z.enum(['SOLID', 'DASHED', 'CENTER', 'PHANTOM']).optional(),
     })
     .strict()
     .optional(),
-  scope: z.enum(['VIEW', 'SHEET']).optional(),
   sampling: z
     .object({
       cssPixelsPerMm: z.number().finite().positive().max(10000),
@@ -122,16 +120,6 @@ export const GeometryEntity = z.discriminatedUnion('kind', [
       kind: z.literal('segment'),
       startPoint: id,
       endPoint: id,
-      samples: stroke.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      ...base,
-      kind: z.literal('line'),
-      anchor: Vec2,
-      direction: Vec2,
-      referenceEntityId: id.nullable(),
       samples: stroke.optional(),
     })
     .strict(),
@@ -260,7 +248,10 @@ export const GeometryEntity = z.discriminatedUnion('kind', [
       ...base,
       kind: z.literal('hatch'),
       loops: z.array(z.array(id).min(1).max(256)).min(1).max(16),
-      spans: z.array(z.array(z.object({entityId:id, from:z.number().finite().min(-1e7).max(1e7), to:z.number().finite().min(-1e7).max(1e7)}).strict()).min(1).max(256)).min(1).max(16).optional(),
+      spans: z
+        .array(z.array(z.object({ entityId: id, from: hatchParameter, to: hatchParameter }).strict())
+          .min(1).max(256))
+        .min(1).max(16).optional(),
       origin: Vec2,
       angle: degrees,
       spacing: z.number().finite().min(0.1).max(500),
@@ -270,7 +261,6 @@ export const GeometryEntity = z.discriminatedUnion('kind', [
     .object({
       ...base,
       kind: z.literal('plane'),
-      legacyReadOnly: z.boolean().optional(),
       origin: Vec3,
       normal: Vec3,
       orientation: Vec3,
@@ -398,18 +388,14 @@ export const ProjectionAxis = z
 export type ProjectionAxis = z.infer<typeof ProjectionAxis>;
 export const GeometryDocument = z
   .object({
-    schemaVersion: z.enum([
-      'tuheng.geometry/1.0.0',
-      'tuheng.geometry/2.0.0',
-      'tuheng.geometry/2.1.0',
-      'tuheng.geometry/2.2.0',
-      GEOMETRY_DOCUMENT_VERSION,
-    ]),
+    schemaVersion: z.literal(GEOMETRY_DOCUMENT_VERSION, {
+      error: `图纸版本必须为 ${GEOMETRY_DOCUMENT_VERSION}`,
+    }),
     editorType: EditorType,
     units: z.literal('mm'),
-    coordinateSystem: z.enum(['VIEW_LOCAL_X_RIGHT_Y_UP', 'VIEW_LOCAL_WITH_SHEET_TRANSFORM']),
-    sheet: z.object({ origin: Vec2, allowAuxiliaryViews: z.boolean() }).strict().optional(),
-    auxiliarySystems: z.array(ProjectionAxis).max(24).optional(),
+    coordinateSystem: z.literal('VIEW_LOCAL_WITH_SHEET_TRANSFORM'),
+    sheet: z.object({ origin: Vec2, allowAuxiliaryViews: z.boolean() }).strict(),
+    auxiliarySystems: z.array(ProjectionAxis).max(24),
     projectionConfig: z
       .object({
         convention: z.enum(['FIRST_ANGLE_LEFT', 'THIRD_ANGLE_RIGHT']),
@@ -424,7 +410,7 @@ export const GeometryDocument = z
           .object({
             id,
             name: z.string().max(80),
-            transform: SheetTransform.optional(),
+            transform: SheetTransform.describe('将视图局部坐标映射到统一图纸。'),
             mapping: z.tuple([z.enum(['x', 'y', 'z']), z.enum(['x', 'y', 'z'])]),
             signs: z.tuple([
               z.union([z.literal(1), z.literal(-1)]),
@@ -435,11 +421,9 @@ export const GeometryDocument = z
       )
       .min(1)
       .max(27),
-    layers: z
-      .array(z.object({ id, role: StoredLayerRole }).strict())
-      .min(3)
-      .max(4),
-    entities: z.array(GeometryEntity).max(GEOMETRY_DOCUMENT_MAX_ENTITIES),
+    layers: z.array(z.object({ id, role: LayerRole }).strict()).length(LayerRole.options.length),
+    entities: z.array(GeometryEntity).max(GEOMETRY_DOCUMENT_MAX_ENTITIES)
+      .describe('每个实体使用唯一 id。端点、圆心和边界等通过已存在的 ID 引用。'),
     constraints: z.array(GeometryConstraint).max(1000),
     referenceRelations: z.array(ReferenceRelation).max(1000).optional(),
     projectionGroups: z.array(ProjectionGroup).max(500),
@@ -457,31 +441,16 @@ export const GeometryDocument = z
   .superRefine((doc, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
     if (doc.constructionAnimation) {
-      if (doc.schemaVersion !== GEOMETRY_DOCUMENT_VERSION)
-        ctx.addIssue({ code: 'custom', path: ['constructionAnimation'], message: '内嵌动画需要 3.0 图纸' });
       checkConstructionAnimationReferences(doc.constructionAnimation, doc, (path, message) =>
         ctx.addIssue({ code: 'custom', path: ['constructionAnimation', ...path], message }),
       );
     }
     if (new TextEncoder().encode(JSON.stringify(doc)).length > GEOMETRY_DOCUMENT_MAX_BYTES)
       fail('几何文档超过 2MB');
-    if (doc.schemaVersion === 'tuheng.geometry/1.0.0') {
-      const legacy = LegacyGeometryDocument.safeParse(doc);
-      if (!legacy.success) fail('v1 文档不允许使用 v2 字段');
-    } else {
-      if (
-        doc.coordinateSystem !== 'VIEW_LOCAL_WITH_SHEET_TRANSFORM' ||
-        !doc.sheet ||
-        !doc.auxiliarySystems ||
-        doc.views.some((v) => !v.transform)
-      )
-        fail('v2 缺少展开图纸与坐标变换');
-      if (doc.sheet && (doc.sheet.origin.x !== 0 || doc.sheet.origin.y !== 0))
-        fail('基准原点必须为零');
-    }
+    if (doc.sheet.origin.x !== 0 || doc.sheet.origin.y !== 0) fail('基准原点必须为零');
     const all = [
       ...(doc.referenceRelations ?? []),
-      ...(doc.auxiliarySystems ?? []),
+      ...doc.auxiliarySystems,
       ...doc.views,
       ...doc.layers,
       ...doc.entities,
@@ -489,18 +458,11 @@ export const GeometryDocument = z
       ...doc.projectionGroups,
     ];
     if (new Set(all.map((e) => e.id)).size !== all.length) fail('对象或关系 ID 重复');
-    const roles = doc.layers.map((l) => businessLayerRole(l.role) ?? l.role);
-    if (new Set(roles).size !== roles.length || !roles.includes('PROBLEM') || !roles.includes('ANSWER'))
-      fail('图层角色必须唯一并包含题目线与作答线');
+    if (new Set(doc.layers.map((l) => l.role)).size !== doc.layers.length)
+      fail('题目线、作答线与 AI 纠错线图层各需一个');
     const { orthographic, baseViewCount } = geometryEditorTopology[doc.editorType];
-    if (
-      doc.referenceRelations &&
-      !['tuheng.geometry/2.1.0', 'tuheng.geometry/2.2.0', 'tuheng.geometry/3.0.0'].includes(
-        doc.schemaVersion,
-      )
-    )
-      fail('类型化参考关系需要 2.1 文档');
-    if (doc.views.length !== baseViewCount + (doc.auxiliarySystems?.length ?? 0))
+    const systems = doc.auxiliarySystems;
+    if (doc.views.length !== baseViewCount + systems.length)
       fail('视图数量与编辑器类型不一致');
     if (doc.views.some((view) => view.mapping[0] === view.mapping[1]))
       fail('视图的两个映射轴不能相同');
@@ -514,21 +476,17 @@ export const GeometryDocument = z
       const yy = vectors.reduce((sum, a) => sum + a.y * a.y, 0);
       if (xx * yy - xy * xy < 1e-10) fail('投影轴不能全部共线或退化');
     }
-    for (const v of doc.views)
-      if (v.transform) {
-        const { xAxis: x, yAxis: y } = v.transform;
-        if (
-          Math.abs(Math.hypot(x.x, x.y) - 1) > 1e-7 ||
-          Math.abs(Math.hypot(y.x, y.y) - 1) > 1e-7 ||
-          Math.abs(x.x * y.x + x.y * y.y) > 1e-7
-        )
-          fail('图纸变换必须保持毫米比例且正交');
-      }
-    const systems = doc.auxiliarySystems ?? [];
+    for (const { transform: { xAxis: x, yAxis: y } } of doc.views) {
+      if (
+        Math.abs(Math.hypot(x.x, x.y) - 1) > 1e-7 ||
+        Math.abs(Math.hypot(y.x, y.y) - 1) > 1e-7 ||
+        Math.abs(x.x * y.x + x.y * y.y) > 1e-7
+      )
+        fail('图纸变换必须保持毫米比例且正交');
+    }
     if (!orthographic && systems.length) fail('轴测图不支持换面');
     const createdViews = new Set(systems.map((a) => a.newViewId));
     if (doc.editorType === 'VH_PROJECTION') {
-      if (doc.schemaVersion !== GEOMETRY_DOCUMENT_VERSION) fail('两面投影需要 3.0 文档');
       const baseViews = doc.views.filter((v) => !createdViews.has(v.id));
       for (const [name, mapping, verticalSign] of [
         ['V', 'x,z', 1],
@@ -614,7 +572,7 @@ export const GeometryDocument = z
           replaced = doc.views.find((v) => v.id === a.replacedViewId);
         const common = retained?.mapping.find((k) => replaced?.mapping.includes(k));
         if (!common || common === 'y') fail('基准换面必须选择 V/H 或 V/W');
-        if (replaced?.transform && common) {
+        if (replaced && common) {
           const index = replaced.mapping.indexOf(common),
             direction = index === 0 ? replaced.transform.yAxis : replaced.transform.xAxis,
             sign = replaced.signs[index === 0 ? 1 : 0];
@@ -630,11 +588,7 @@ export const GeometryDocument = z
         fail('派生视图必须指明父投影系');
       const axisDependencies = a.parentId ? [a.parentId] : [];
       if (a.referenceAxis) {
-        if (
-          a.method === 'FREE' ||
-          a.referenceEntityId ||
-          doc.schemaVersion !== 'tuheng.geometry/3.0.0'
-        )
+        if (a.method === 'FREE' || a.referenceEntityId)
           fail('平行或垂直新轴只能选择一个参考');
         if (
           a.referenceAxis.kind === 'baseAxis' &&
@@ -651,9 +605,9 @@ export const GeometryDocument = z
         }
       } else if (a.method !== 'FREE') {
         const r = entities.get(a.referenceEntityId ?? '');
-        if (!r || !['line', 'segment'].includes(r.kind) || r.viewId !== a.retainedViewId)
+        if (r?.kind !== 'segment' || r.viewId !== a.retainedViewId)
           fail('新轴参考线无效');
-        if (a.owner !== 'STUDENT' && r && businessLayerRole(layers.get(r.layerId)) !== 'PROBLEM')
+        if (a.owner !== 'STUDENT' && r && layers.get(r.layerId) !== 'PROBLEM')
           fail('教师轴不能依赖学生图形');
       } else if (a.referenceEntityId) fail('普通轴不能声明参考线');
       edges.set(a.id, axisDependencies);
@@ -662,15 +616,8 @@ export const GeometryDocument = z
     let hatchWork = 0;
     for (const e of doc.entities) {
       if (!views.has(e.viewId) || !layers.has(e.layerId)) fail('对象引用不存在的视图或图层');
-      const storedRole = layers.get(e.layerId);
-      const role = businessLayerRole(storedRole);
-      if (e.scope === 'SHEET' && (e.kind !== 'line' || e.lineStyle !== 'CONSTRUCTION'))
-        fail('图纸级对象必须为辅助线');
-      if (
-        role !== lineStyleRole(e.lineStyle) ||
-        (storedRole === 'CONSTRUCTION') !== (e.lineStyle === 'CONSTRUCTION')
-      )
-        fail('图层与线型不一致');
+      const role = layers.get(e.layerId);
+      if (role !== lineStyleRole(e.lineStyle)) fail('图层与线型不一致');
       const refs =
         e.kind === 'segment'
           ? [e.startPoint, e.endPoint]
@@ -686,12 +633,10 @@ export const GeometryDocument = z
         if (role === 'PROBLEM' && point?.layerId !== e.layerId)
           fail('题干不能引用可编辑答案点');
         if (point && point.layerId !== e.layerId &&
-            (role === 'AI_CORRECTION' || businessLayerRole(layers.get(point.layerId)) === 'AI_CORRECTION'))
+            (role === 'AI_CORRECTION' || layers.get(point.layerId) === 'AI_CORRECTION'))
           fail('AI 纠错线需要独立的作图点');
       }
       if (e.kind === 'curve') {
-        if (!['tuheng.geometry/2.2.0', 'tuheng.geometry/3.0.0'].includes(doc.schemaVersion))
-          fail('插值曲线需要 2.2 或更新文档');
         if (new Set(e.pointIds).size !== e.pointIds.length) fail('曲线经过点引用不能重复');
         for (let i = 1; i < e.pointIds.length; i++) {
           const a = entities.get(e.pointIds[i - 1]),
@@ -705,7 +650,6 @@ export const GeometryDocument = z
         }
       }
       if (e.kind === 'segment') {
-        if (e.lineStyle === 'CONSTRUCTION') fail('辅助直线必须使用无限线类型');
         const a = entities.get(e.startPoint),
           b = entities.get(e.endPoint);
         if (
@@ -714,16 +658,6 @@ export const GeometryDocument = z
           Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y) < 1e-8
         )
           fail('线段长度必须大于零');
-      }
-      if (e.kind === 'line') {
-        if (role === 'ANSWER' || role === 'AI_CORRECTION') fail('直线必须使用有限线段类型');
-        if (Math.hypot(e.direction.x, e.direction.y) < 1e-8) fail('无限线方向不能为零');
-        if (e.referenceEntityId) {
-          const ref = entities.get(e.referenceEntityId);
-          if (!ref || !['line', 'segment'].includes(ref.kind) || ref.viewId !== e.viewId)
-            fail('参考线无效');
-          refs.push(e.referenceEntityId);
-        }
       }
       if (e.kind === 'plane') {
         const n = e.normal,
@@ -739,12 +673,6 @@ export const GeometryDocument = z
           refs.push(e.referencePlaneId);
         }
       }
-      if (
-        (isCadEntity(e) || e.appearance || e.lineStyle === 'AI_CORRECTION' ||
-          (e.kind === 'curve' && e.parameterRange)) &&
-        doc.schemaVersion !== 'tuheng.geometry/3.0.0'
-      )
-        fail('CAD 图元与绘图样式需要 3.0 文档');
       if (e.kind === 'ellipse' && e.majorRadius < e.minorRadius) fail('长半轴不得小于短半轴');
       if (e.kind === 'engineeringAnnotation') {
         if (e.annotationType !== 'ROUGHNESS' && (e.roughnessMode || e.roughnessDetails))
@@ -778,7 +706,7 @@ export const GeometryDocument = z
         const required = radial ? 1 : e.dimensionType === 'ANGULAR' && !angularLines ? 3 : 2;
         if (sources.length !== required || sources.some(source => radial
           ? source?.kind !== 'circle' && source?.kind !== 'arc'
-          : angularLines ? source?.kind !== 'segment' && source?.kind !== 'line'
+          : angularLines ? source?.kind !== 'segment'
           : source?.kind !== 'point'))
           fail('尺寸标注测量引用无效');
         if (e.dimensionType === 'ANGULAR' && sources[0]?.kind === 'point') {
@@ -805,13 +733,17 @@ export const GeometryDocument = z
               new Set(spans.map(s=>s.entityId)).size !== loop.length ||
               spans.some(s=>!unique.has(s.entityId))) fail('剖面区间引用与边界不一致');
             for (const span of spans) {
-              const source=entities.get(span.entityId);
-              const [lo,hi]=source?.kind==='curve' ? source.parameterRange ?? [0,1] : [0,1];
-              if (!source || !['segment','line','circle','arc','ellipse','curve'].includes(source.kind) ||
-                Math.abs(span.from-span.to)<=1e-8 ||
-                (source.kind!=='line' && (Math.abs(span.from-span.to)>1+1e-8 ||
-                  (source.kind==='circle' ? Math.min(span.from,span.to)<-1 || Math.max(span.from,span.to)>2
-                    : Math.min(span.from,span.to)<lo-1e-8 || Math.max(span.from,span.to)>hi+1e-8))))
+              const source = entities.get(span.entityId);
+              const [lo, hi] = source?.kind === 'curve' ? source.parameterRange ?? [0, 1] : [0, 1];
+              const start = Math.min(span.from, span.to);
+              const end = Math.max(span.from, span.to);
+              if (
+                !source ||
+                !['segment', 'circle', 'arc', 'ellipse', 'curve'].includes(source.kind) ||
+                end - start <= 1e-8 ||
+                end - start > 1 + 1e-8 ||
+                (source.kind !== 'circle' && (start < lo - 1e-8 || end > hi + 1e-8))
+              )
                 fail('剖面边界的参数区间无效');
             }
           }
@@ -874,26 +806,16 @@ export const GeometryDocument = z
         fail('原点框架不存在');
       if (ref.kind === 'projectionAxis' && !systems.some((a) => a.id === ref.systemId))
         fail('投影轴引用不存在');
-      if (
-        source &&
-        source.viewId !== target.viewId &&
-        source.scope !== 'SHEET' &&
-        target.scope !== 'SHEET'
-      )
-        fail('关系不能跨投影框架');
+      if (source && source.viewId !== target.viewId) fail('关系不能跨投影框架');
       if (
         r.kind === 'POINT_ON_REFERENCE' &&
-        (target.kind !== 'point' || (source && !['point', 'segment', 'line'].includes(source.kind) &&
+        (target.kind !== 'point' || (source && !['point', 'segment'].includes(source.kind) &&
           !(r.mode === 'POSITION' && ['circle', 'arc', 'ellipse', 'curve'].includes(source.kind))))
       )
         fail('点定位需要有效的参考几何，持续绑定仅支持点和直线参考');
-      if (r.kind === 'THROUGH_POINT' && (target.kind !== 'line' || source?.kind !== 'point'))
-        fail('过点关系需要辅助线和点');
       if (
-        ['PARALLEL', 'PERPENDICULAR'].includes(r.kind) &&
-        (!['line', 'segment'].includes(target.kind) ||
-          ref.kind === 'origin' ||
-          (source && !['line', 'segment'].includes(source.kind)))
+        r.kind !== 'POINT_ON_REFERENCE' &&
+        (target.kind !== 'segment' || ref.kind === 'origin' || (source && source.kind !== 'segment'))
       )
         fail('方向关系必须引用线或轴');
       const key = `${r.targetId}:${r.kind}:${JSON.stringify(ref)}`;
@@ -906,9 +828,9 @@ export const GeometryDocument = z
         if (drivers.has(driven)) fail('一个对象不能有多个驱动约束');
         drivers.add(driven);
         if (
-          businessLayerRole(layers.get(target.layerId)) === 'PROBLEM' ||
+          layers.get(target.layerId) === 'PROBLEM' ||
           (target.kind === 'segment' &&
-            businessLayerRole(layers.get(entities.get(target.endPoint)?.layerId ?? '')) === 'PROBLEM')
+            layers.get(entities.get(target.endPoint)?.layerId ?? '') === 'PROBLEM')
         )
           fail('不能通过绑定驱动题干');
         if (
@@ -958,10 +880,9 @@ export const GeometryDocument = z
       const members = constraint.entityIds.map((key) => entities.get(key));
       if (members.some((e) => !e)) continue;
       const kinds = members.map((e) => e!.kind);
-      const lineKinds = (kind: string) => kind === 'segment' || kind === 'line';
       if (
         ['PARALLEL', 'PERPENDICULAR', 'COLLINEAR'].includes(constraint.kind) &&
-        !kinds.every(lineKinds)
+        !kinds.every((kind) => kind === 'segment')
       )
         fail('线方向约束必须引用线对象');
       if (
@@ -971,17 +892,17 @@ export const GeometryDocument = z
         fail('点约束必须引用点对象');
       if (
         ['POINT_ON_LINE', 'MIDPOINT'].includes(constraint.kind) &&
-        (kinds.length !== 2 || kinds[0] !== 'point' || !lineKinds(kinds[1]))
+        (kinds.length !== 2 || kinds[0] !== 'point' || kinds[1] !== 'segment')
       )
         fail('点线约束引用类型错误');
       if (
         constraint.kind === 'INTERSECTION' &&
-        (kinds.length !== 3 || kinds[0] !== 'point' || !kinds.slice(1).every(lineKinds))
+        (kinds.length !== 3 || kinds[0] !== 'point' || !kinds.slice(1).every((kind) => kind === 'segment'))
       )
         fail('交点约束必须引用一个点和两条线');
       if (
         constraint.kind === 'TANGENT' &&
-        (kinds.length !== 2 || kinds[0] !== 'circle' || !lineKinds(kinds[1]))
+        (kinds.length !== 2 || kinds[0] !== 'circle' || kinds[1] !== 'segment')
       )
         fail('相切约束必须引用圆和线');
       if (
@@ -995,13 +916,7 @@ export type GeometryDocument = z.infer<typeof GeometryDocument>;
 export const GEOMETRY_EVIDENCE_NARRATIVE_LIMIT = 1_000_000;
 export const GeometryEvidence = z
   .object({
-    schemaVersion: z.enum([
-      'tuheng.geometry/1.0.0',
-      'tuheng.geometry/2.0.0',
-      'tuheng.geometry/2.1.0',
-      'tuheng.geometry/2.2.0',
-      'tuheng.geometry/3.0.0',
-    ]),
+    schemaVersion: z.literal(GEOMETRY_DOCUMENT_VERSION),
     editorType: EditorType,
     problemDocument: GeometryDocument,
     answerDocument: GeometryDocument,
@@ -1010,10 +925,9 @@ export const GeometryEvidence = z
   })
   .refine(
     (e) =>
-      e.schemaVersion === e.answerDocument.schemaVersion &&
       e.editorType === e.answerDocument.editorType &&
       e.editorType === e.problemDocument.editorType,
-    '几何证据版本与实际文档不一致',
+    '几何证据的编辑器类型与实际文档不一致',
   );
 export const GeometryAnnotation = z.object({
   errorId: z.string().nullable(),

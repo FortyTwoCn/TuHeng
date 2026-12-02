@@ -23,10 +23,7 @@ export type ConstructionVisual = {
   highlightRole?: ConstructionAnimationStep['highlightRole'];
 };
 
-export const isGuide = (entity: GeometryEntity) =>
-  entity.lineStyle === 'CONSTRUCTION' ||
-  entity.appearance?.pattern === 'GUIDE' ||
-  entity.appearance?.pattern === 'PHANTOM';
+export const isGuide = (entity: GeometryEntity) => entity.appearance?.pattern === 'PHANTOM';
 
 export function evaluateConstructionAnimationState(
   doc: GeometryDocument,

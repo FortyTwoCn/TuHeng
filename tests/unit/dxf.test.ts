@@ -53,6 +53,9 @@ describe('DXF 往返', () => {
       'CENTER',
       'PHANTOM',
       'TH_AXIS',
+      'TH_PROBLEM',
+      'TH_ANSWER',
+      'TH_AI_CORRECTION',
     ]) {
       expect(dxf).toContain(`\r\n${name}\r\n`);
     }
@@ -126,7 +129,10 @@ describe('DXF 往返', () => {
     expect(labels.map((e) => e.content)).toEqual(
       expect.arrayContaining(['定位长度', '向视 A', '基准 B']),
     );
-    expect(entitiesOf(doc, 'segment').at(-1)?.appearance?.pattern).toBe('DASHED');
+    const centerline = entitiesOf(doc, 'segment').at(-1)!;
+    expect(centerline.appearance).toMatchObject({ pattern: 'CENTER', widthMm: 0.25 });
+    close(point(doc, centerline.startPoint), point(source, 'p4'));
+    close(point(doc, centerline.endPoint), point(source, 'p5'));
     expect(entitiesOf(doc, 'arc').at(-1)?.sweep).toBeCloseTo(-360, 8);
     expect(result.warnings).toContainEqual({ type: 'HATCH', count: 1, message: '已提取剖面边界' });
     expect(
@@ -478,9 +484,9 @@ it('学生替换只清理作答对象，题干、视图和权限保持原样', (
   const answer = addDrawing(stem, 'point', 'view-1', [{ x: 2, y: -5 }], 'student');
   const original = structuredClone(answer);
   const dxf = dxfFixture([
-    ...dxfLine({ x: -4, y: 6 }, { x: -15, y: 10 }, 'TH_PROBLEM_STEM'),
+    ...dxfLine({ x: -4, y: 6 }, { x: -15, y: 10 }, 'TH_PROBLEM'),
     [0, 'CIRCLE'],
-    [8, 'TH_CONSTRUCTION'],
+    [8, '0'],
     [10, -12],
     [20, -15],
     [40, 5],
@@ -501,3 +507,18 @@ it('学生替换只清理作答对象，题干、视图和权限保持原样', (
   const authored = importDxfToDocument(dxf, { document: stem, role: 'teacher' });
   expect(authored.document.entities.every((e) => e.layerId === 'stem')).toBe(true);
 });
+
+it.each(['XLINE', 'RAY'])('DXF 拒绝无界图元 %s', (type) => {
+  const file = dxfFixture([
+    ...dxfLine({ x: 1, y: 2 }, { x: 5, y: 2 }),
+    [0, type], [10, 0], [20, 0], [11, 1], [21, 0],
+  ]);
+  expect(() => importDxfToDocument(file)).toThrow(`DXF ${type} 是无界图元`);
+});
+
+it.each(['TH_PROBLEM_STEM', 'TH_STUDENT_ANSWER', 'TH_CONSTRUCTION', 'TH_REFERENCE'])(
+  'DXF 拒绝旧图层 %s', (layer) => {
+    const file = dxfFixture(dxfLine({ x: 1, y: 2 }, { x: 5, y: 2 }, layer));
+    expect(() => importDxfToDocument(file)).toThrow(`DXF 图层 ${layer} 使用旧图层名称`);
+  },
+);

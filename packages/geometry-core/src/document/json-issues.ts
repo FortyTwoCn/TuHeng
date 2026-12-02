@@ -20,6 +20,7 @@ export function formatJsonIssue(issue: JsonIssue) {
   if (issue.code === 'unrecognized_keys' && Array.isArray(issue.keys))
     return issue.keys.map((key) => `${jsonPath([...issue.path, key])} 字段未定义`).join('；');
   const location = jsonPath(issue.path);
+  if (chinese.test(issue.message)) return `${location} ${issue.message}`;
   const types: Record<string, string> = {
     string: '字符串',
     number: '数字',
@@ -37,9 +38,7 @@ export function formatJsonIssue(issue: JsonIssue) {
     too_small: '值或长度小于允许下限，请核对 Schema',
     too_big: '值或长度超过允许上限，请核对 Schema',
   };
-  const detail = details[issue.code];
-  const message = chinese.test(issue.message) ? issue.message : '字段校验失败，请检查输入';
-  return `${location} ${typeof detail === 'string' ? detail : message}`;
+  return `${location} ${details[issue.code] ?? '字段校验失败，请检查输入'}`;
 }
 
 export function formatGeometryIssues(issues: readonly JsonIssue[]) {

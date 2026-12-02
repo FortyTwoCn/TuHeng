@@ -1,24 +1,10 @@
-import { GeometryDocument, type Vec2 } from '@tuheng/contracts';
+import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import { add, sub, scale, dot } from './vectors';
 import { entityPath } from './math';
 import { type Bounds } from './primitives/line-geometry';
-import { defaultTransform, orthographic, viewTransform } from './projection-coordinates';
+import { orthographic, viewTransform } from './projection-coordinates';
 
-export { defaultTransform, orthographic, viewTransform } from './projection-coordinates';
-// Migration is for a NEW editable draft. Parsing/serializing a historical snapshot never migrates it.
-export function upgradeGeometryDocument(input: unknown): GeometryDocument {
-  const doc = GeometryDocument.parse(input);
-  if (doc.schemaVersion !== 'tuheng.geometry/1.0.0') return doc;
-  return GeometryDocument.parse({
-    ...doc,
-    schemaVersion: 'tuheng.geometry/2.0.0',
-    coordinateSystem: 'VIEW_LOCAL_WITH_SHEET_TRANSFORM',
-    sheet: { origin: { x: 0, y: 0 }, allowAuxiliaryViews: true },
-    auxiliarySystems: [],
-    views: doc.views.map((v) => ({ ...v, transform: defaultTransform(doc, v) })),
-    entities: doc.entities.map((e) => (e.kind === 'plane' ? { ...e, legacyReadOnly: true } : e)),
-  });
-}
+export { orthographic, viewTransform } from './projection-coordinates';
 export function localToSheet(doc: GeometryDocument, viewId: string, p: Vec2): Vec2 {
   const f = viewTransform(doc, viewId);
   return add(f.origin, add(scale(f.xAxis, p.x), scale(f.yAxis, p.y)));
@@ -42,7 +28,7 @@ export function drawingViewAt(
   const target = targetEntityId && doc.entities.find((e) => e.id === targetEntityId);
   if (target) return target.viewId;
   if (!orthographic(doc)) return doc.views[0].id;
-  const systems = doc.auxiliarySystems ?? [];
+  const systems = doc.auxiliarySystems;
   const ancestors = new Set<string>();
   let ancestor = approachedViewId;
   while (ancestor && !ancestors.has(ancestor)) {
@@ -102,12 +88,8 @@ export function sheetBounds(doc: GeometryDocument, { drawingOnly = false } = {})
     minY = Math.min(minY, p.y);
     maxY = Math.max(maxY, p.y);
   };
-  if (!drawingOnly) for (const axis of doc.auxiliarySystems ?? []) include(axis.anchor);
+  if (!drawingOnly) for (const axis of doc.auxiliarySystems) include(axis.anchor);
   for (const e of doc.entities) {
-    if (e.kind === 'line') {
-      include(localToSheet(doc, e.viewId, e.anchor));
-      continue;
-    }
     for (const p of entityPath(doc, e, { x: -10000, y: -10000, width: 20000, height: 20000 }))
       include(localToSheet(doc, e.viewId, p));
   }

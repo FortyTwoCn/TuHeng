@@ -59,12 +59,12 @@ export function trackingGuides(
       ? sheetToLocal(doc, viewId, localToSheet(doc, source, base.position))
       : base.position;
     anchors.push(point);
-    const system = (doc.auxiliarySystems ?? []).find(
+    const system = doc.auxiliarySystems.find(
       (a) =>
         (a.retainedViewId === source && a.newViewId === viewId) ||
         (a.newViewId === source && a.retainedViewId === viewId),
     );
-    const localAxis = doc.auxiliarySystems?.find((a) => a.newViewId === viewId);
+    const localAxis = doc.auxiliarySystems.find((a) => a.newViewId === viewId);
     const directions = [
       ...(system && source
         ? [

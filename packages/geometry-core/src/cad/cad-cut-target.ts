@@ -14,7 +14,7 @@ export function editableCutTarget(doc: GeometryDocument, id: string, role: CadRo
   )
     throw Error('目标图元受绑定控制，请先解除绑定');
   if (
-    doc.auxiliarySystems?.some((s) => s.referenceEntityId === id) ||
+    doc.auxiliarySystems.some((s) => s.referenceEntityId === id) ||
     doc.entities.some((e) => e.kind === 'hatch' && e.loops.some((loop) => loop.includes(id)))
   )
     throw Error('该边界已用于换面轴或剖面线，请先处理依赖');

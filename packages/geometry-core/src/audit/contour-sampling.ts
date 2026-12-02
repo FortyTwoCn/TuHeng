@@ -147,7 +147,7 @@ export function sampleContourPaths(
           ? entity.pointIds.length - 1
           : 1;
     if (work > CONTOUR_SEGMENT_LIMIT) throw Error('轮廓采样边数超过审核上限');
-    const shape = entity.kind !== 'line' && boundaryShape(doc, entity);
+    const shape = boundaryShape(doc, entity);
     const spans =
       entity.kind === 'polyline'
         ? entity.points.slice(1).flatMap((p, i) =>

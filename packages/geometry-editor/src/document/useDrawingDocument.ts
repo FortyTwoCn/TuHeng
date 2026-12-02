@@ -1,11 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { businessLayerRole, GeometryDocument, type EditorType } from '@tuheng/contracts';
-import {
-  combineAnswer,
-  createDocument,
-  DocumentHistory,
-  upgradeGeometryDocument,
-} from '@tuheng/geometry-core';
+import { GeometryDocument, type EditorType } from '@tuheng/contracts';
+import { combineAnswer, createDocument, DocumentHistory, drawingLayer } from '@tuheng/geometry-core';
 
 type DocumentOptions = {
   editorType: EditorType;
@@ -19,16 +14,6 @@ type DocumentOptions = {
 
 type HistorySummary = Pick<DocumentHistory, 'canUndo' | 'canRedo' | 'operations'>;
 const emptyHistory: HistorySummary = { canUndo: false, canRedo: false, operations: [] };
-
-function parseInput(input: unknown) {
-  const parsed = GeometryDocument.safeParse(input);
-  if (!parsed.success || parsed.data.schemaVersion !== 'tuheng.geometry/1.0.0') return parsed;
-  try {
-    return { success: true, data: upgradeGeometryDocument(parsed.data) } as const;
-  } catch {
-    return parsed;
-  }
-}
 
 /** 管理正式文档与撤销历史。选择、镜头和未确认预览由工作区另外管理。 */
 export function useDrawingDocument({
@@ -47,7 +32,7 @@ export function useDrawingDocument({
     if (value == null) setInternal(createDocument(editorType));
   }
   const input = value ?? internal;
-  const parsed = useMemo(() => parseInput(input), [input]);
+  const parsed = useMemo(() => GeometryDocument.safeParse(input), [input]);
   const doc = useMemo(
     () => (parsed.success ? parsed.data : createDocument(editorType)),
     [parsed, editorType],
@@ -87,10 +72,8 @@ export function useDrawingDocument({
     if (role !== 'student') return valid;
 
     // 教学宿主传入冻结题干。独立图纸也允许已有题干，需保护原对象及其关系。
-    const lockedLayers = new Set(
-      doc.layers.filter((layer) => businessLayerRole(layer.role) === 'PROBLEM').map((layer) => layer.id),
-    );
-    const stem = doc.entities.filter((entity) => lockedLayers.has(entity.layerId));
+    const stemLayer = drawingLayer(doc, 'PROBLEM').id;
+    const stem = doc.entities.filter((entity) => entity.layerId === stemLayer);
     if (!problemDocument && !stem.length) return valid;
     const ids = new Set(stem.map((entity) => entity.id));
     return combineAnswer(

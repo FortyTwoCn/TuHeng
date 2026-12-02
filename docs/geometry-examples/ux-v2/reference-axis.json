@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "tuheng.geometry/2.1.0",
+  "schemaVersion": "tuheng.geometry/3.0.0",
   "editorType": "VHW_PROJECTION",
   "units": "mm",
   "coordinateSystem": "VIEW_LOCAL_WITH_SHEET_TRANSFORM",
@@ -181,15 +181,15 @@
   "layers": [
     {
       "id": "stem",
-      "role": "PROBLEM_STEM"
+      "role": "PROBLEM"
     },
     {
       "id": "answer",
-      "role": "STUDENT_ANSWER"
+      "role": "ANSWER"
     },
     {
-      "id": "construction",
-      "role": "CONSTRUCTION"
+      "id": "ai-correction",
+      "role": "AI_CORRECTION"
     }
   ],
   "entities": [
@@ -236,21 +236,53 @@
       "labelVisible": true
     },
     {
-      "id": "6ab1ed24-92e6-4d6b-93dc-116ad409cc10",
+      "id": "6ab1ed24-92e6-4d6b-93dc-116ad409cc10-start",
       "viewId": "view-0",
-      "layerId": "construction",
-      "lineStyle": "CONSTRUCTION",
-      "scope": "SHEET",
-      "kind": "line",
-      "anchor": {
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "point",
+      "position": {
         "x": 19.99999536020934,
         "y": 49.99999650495083
       },
-      "direction": {
-        "x": -0.7071067811865474,
-        "y": 0.7071067811865474
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "6ab1ed24-92e6-4d6b-93dc-116ad409cc10-end",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
       },
-      "referenceEntityId": null
+      "kind": "point",
+      "position": {
+        "x": 0.20100548698600917,
+        "y": 69.79898637817416
+      },
+      "name": "",
+      "spatial": null,
+      "labelVisible": false
+    },
+    {
+      "id": "6ab1ed24-92e6-4d6b-93dc-116ad409cc10",
+      "viewId": "view-0",
+      "layerId": "answer",
+      "lineStyle": "ANSWER_VISIBLE",
+      "appearance": {
+        "pattern": "CENTER",
+        "widthMm": 0.25
+      },
+      "kind": "segment",
+      "startPoint": "6ab1ed24-92e6-4d6b-93dc-116ad409cc10-start",
+      "endPoint": "6ab1ed24-92e6-4d6b-93dc-116ad409cc10-end"
     }
   ],
   "constraints": [],

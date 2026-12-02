@@ -40,8 +40,8 @@ export function sameSpatialProjection(
   to: string,
 ) {
   if (
-    source.auxiliarySystems?.some((s) => s.newViewId === from) ||
-    target.auxiliarySystems?.some((s) => s.newViewId === to)
+    source.auxiliarySystems.some((s) => s.newViewId === from) ||
+    target.auxiliarySystems.some((s) => s.newViewId === to)
   ) {
     const a = projectionFrames(source).get(from)!,
       b = projectionFrames(target).get(to)!;
@@ -111,9 +111,9 @@ export function copyFixedReference(
     if (!view) return;
     candidate = { kind: 'origin', frameId: view.id };
   } else {
-    const axis = source.auxiliarySystems?.find((item) => item.id === ref.systemId);
+    const axis = source.auxiliarySystems.find((item) => item.id === ref.systemId);
     const view = axis && frames.get(axis.newViewId);
-    const match = view && target.auxiliarySystems?.find((item) => item.newViewId === view.id);
+    const match = view && target.auxiliarySystems.find((item) => item.newViewId === view.id);
     if (!match) return;
     candidate = { kind: 'projectionAxis', systemId: match.id };
   }

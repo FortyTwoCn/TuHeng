@@ -77,14 +77,5 @@ export function hatchPatternExtent(
       hi = Math.max(hi, max+slack);
     }
   }
-  for (const span of hatch.spans?.flat() ?? []) {
-    const e=entities.get(span.entityId);
-    if (e?.kind!=='line') continue;
-    for (const t of [span.from,span.to]) {
-      const x=e.anchor.x+t*e.direction.x, y=e.anchor.y+t*e.direction.y;
-      const ordinate=(x-hatch.origin.x)*nx+(y-hatch.origin.y)*ny;
-      lo=Math.min(lo,ordinate); hi=Math.max(hi,ordinate);
-    }
-  }
   return Math.max(0, Math.floor(hi / hatch.spacing) - Math.ceil(lo / hatch.spacing) + 1);
 }

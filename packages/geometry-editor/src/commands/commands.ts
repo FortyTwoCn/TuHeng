@@ -106,9 +106,7 @@ export function contextCommandAvailable(
   if (
     !selected.length ||
     (ref.kind === 'entity' &&
-      !doc.entities.some(
-        (e) => e.id === ref.entityId && (e.kind === 'segment' || e.kind === 'line'),
-      )) ||
+      !doc.entities.some((e) => e.id === ref.entityId && e.kind === 'segment')) ||
     ref.kind === 'origin'
   )
     return false;
@@ -116,17 +114,12 @@ export function contextCommandAvailable(
   const target = doc.entities.find((e) => e.id === selected[1]);
   if (
     selected.length !== 2 ||
-    !target ||
-    !['line', 'segment'].includes(target.kind) ||
+    target?.kind !== 'segment' ||
     !editable(doc, target, role)
   )
     return false;
   const r = resolveReference(doc, ref);
-  return (
-    !r.viewId ||
-    r.viewId === target.viewId ||
-    (ref.kind === 'entity' && doc.entities.find((e) => e.id === ref.entityId)?.scope === 'SHEET')
-  );
+  return !r.viewId || r.viewId === target.viewId;
 }
 export function textEntry(target: EventTarget | null) {
   return (

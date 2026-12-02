@@ -1,12 +1,12 @@
 /* 空间面片来自共面闭环或解线的交界，使用已有投影证据建立可追溯面片。 */
-import { simpleHatchPolygon } from '@tuheng/contracts';
+import { simpleHatchPolygon, type LayerRole } from '@tuheng/contracts';
 import { cross3, dot3, norm3, scale3, sub3, unit3, add3, type SolidPoint } from './spatial-math';
-import type { ProjectionSource, SpatialRole } from './spatial-projections';
+import type { ProjectionSource } from './spatial-projections';
 
 export type SpatialSegment = {
   ends: [string, string];
   points: [SolidPoint, SolidPoint];
-  role: SpatialRole;
+  role: LayerRole;
   sources: ProjectionSource[];
 };
 

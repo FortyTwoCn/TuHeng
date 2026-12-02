@@ -1,6 +1,6 @@
 /* 空间重建先按显式投影组、同名点或唯一对齐建立对应。歧义保留为审核问题。 */
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
-import { cross, distance, sub } from '../vectors';
+import { distance } from '../vectors';
 import {
   directionOf,
   orthographic,
@@ -19,8 +19,6 @@ import {
 import { matchProjectionNodes, spatialSegments } from './spatial-matching';
 export {
   type SpatialPoint,
-  spatialRole,
-  type SpatialRole,
   type ProjectionSource,
   type SpatialProjection,
 } from './spatial-wire';
@@ -43,26 +41,17 @@ function projectionGuides(
   groupPairs: ReadonlySet<string>,
 ) {
   const guides = doc.entities.flatMap((entity) => {
-    if (entity.lineStyle !== 'CONSTRUCTION') return [];
+    const pattern = entity.appearance?.pattern;
+    if (entity.lineStyle === 'AI_CORRECTION' || (pattern !== 'CENTER' && pattern !== 'PHANTOM'))
+      return [];
     const onSheet = (point: Vec2) => localToSheet(doc, entity.viewId, point);
-    if (entity.kind === 'line' && entity.scope === 'SHEET')
-      return [
-        {
-          from: onSheet(entity.anchor),
-          to: onSheet({
-            x: entity.anchor.x + entity.direction.x,
-            y: entity.anchor.y + entity.direction.y,
-          }),
-          finite: false,
-        },
-      ];
     if (entity.kind === 'polyline' && entity.points.length === 2)
-      return [{ from: onSheet(entity.points[0]), to: onSheet(entity.points[1]), finite: true }];
+      return [{ from: onSheet(entity.points[0]), to: onSheet(entity.points[1]) }];
     if (entity.kind !== 'segment') return [];
     const a = entities.get(entity.startPoint),
       b = entities.get(entity.endPoint);
     return a?.kind === 'point' && b?.kind === 'point'
-      ? [{ from: onSheet(a.position), to: onSheet(b.position), finite: true }]
+      ? [{ from: onSheet(a.position), to: onSheet(b.position) }]
       : [];
   });
   const tolerance = doc.settings.tolerance;
@@ -70,26 +59,15 @@ function projectionGuides(
     if (groupPairs.has(JSON.stringify([front.entityId, top.entityId]))) return 2;
     const a = localToSheet(doc, front.viewId, front.position);
     const b = localToSheet(doc, top.viewId, top.position);
-    let best = 0;
-    for (const { from, to, finite } of guides) {
+    for (const { from, to } of guides) {
       if (Math.abs(from.x - to.x) > tolerance) continue;
-      if (finite) {
-        if (
-          (distance(a, from) <= tolerance && distance(b, to) <= tolerance) ||
-          (distance(b, from) <= tolerance && distance(a, to) <= tolerance)
-        )
-          best = Math.max(best, 2);
-      } else {
-        const direction = sub(to, from);
-        const length = Math.hypot(direction.x, direction.y);
-        if (
-          length &&
-          [a, b].every((p) => Math.abs(cross(direction, sub(p, from))) <= tolerance * length)
-        )
-          best = Math.max(best, 1);
-      }
+      if (
+        (distance(a, from) <= tolerance && distance(b, to) <= tolerance) ||
+        (distance(b, from) <= tolerance && distance(a, to) <= tolerance)
+      )
+        return 2;
     }
-    return best;
+    return 0;
   };
 }
 
@@ -183,12 +161,7 @@ export function analyzeSpatialProjections(
       id: JSON.stringify([a.nodeId, b.nodeId]),
       name,
       position: [x, y, z],
-      role:
-        a.role === 'PROBLEM' && b.role === 'PROBLEM'
-          ? 'PROBLEM'
-          : a.role === 'CONSTRUCTION' || b.role === 'CONSTRUCTION'
-            ? 'CONSTRUCTION'
-            : 'ANSWER',
+      role: a.role === 'PROBLEM' && b.role === 'PROBLEM' ? 'PROBLEM' : 'ANSWER',
       projections: side.length === 1 ? [a, b, side[0]] : [a, b],
     });
   };
@@ -299,7 +272,7 @@ export function analyzeSpatialProjections(
   )
     return;
   if (!explicit && !issues.length) {
-    const missing = wires.filter((e) => e.role !== 'CONSTRUCTION' && !covered.has(e));
+    const missing = wires.filter((e) => !covered.has(e));
     if (missing.length) {
       const ends = new Set(missing.flatMap((e) => e.ends));
       issues.push({

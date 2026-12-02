@@ -36,7 +36,7 @@ export function targetFromKey(key: string): GeometryTargetRef {
 function originFrameId(doc: GeometryDocument) {
   if (doc.editorType !== 'VH_PROJECTION') return doc.views[0].id;
   return doc.views.find(
-    (v) => v.name === 'V' && !doc.auxiliarySystems?.some((a) => a.newViewId === v.id),
+    (v) => v.name === 'V' && !doc.auxiliarySystems.some((a) => a.newViewId === v.id),
   )!.id;
 }
 export function resolveReference(doc: GeometryDocument, ref: GeometryTargetRef): ReferenceGeometry {
@@ -65,13 +65,13 @@ export function resolveReference(doc: GeometryDocument, ref: GeometryTargetRef):
     return {
       ref,
       name: twoPlane ? 'X-O 轴' : ref.axisId === 'MITER_45' ? '45° 传宽线' : `${ref.axisId} 轴`,
-      anchor: doc.sheet?.origin ?? { x: 0, y: 0 },
+      anchor: doc.sheet.origin,
       direction: unit(directions[ref.axisId]),
       extent: twoPlane ? 'line' : 'ray',
     };
   }
   if (ref.kind === 'projectionAxis') {
-    const a = doc.auxiliarySystems?.find((a) => a.id === ref.systemId);
+    const a = doc.auxiliarySystems.find((a) => a.id === ref.systemId);
     if (!a) throw Error('投影轴不存在');
     return { ref, name: a.name, anchor: a.anchor, direction: a.tangent, extent: 'line' };
   }
@@ -85,16 +85,16 @@ export function resolveReference(doc: GeometryDocument, ref: GeometryTargetRef):
       extent: 'point',
       viewId: e.viewId,
     };
-  if (e.kind !== 'segment' && e.kind !== 'line') throw Error('请选择线、轴或点');
+  if (e.kind !== 'segment') throw Error('请选择线段、轴或点');
   const l = lineGeometry(doc, e),
     a = localToSheet(doc, e.viewId, l.a),
     b = localToSheet(doc, e.viewId, add(l.a, l.d));
   return {
     ref,
-    name: e.kind === 'line' ? '辅助线' : '线段',
+    name: '线段',
     anchor: a,
     direction: sub(b, a),
-    extent: l.finite ? 'segment' : 'line',
+    extent: 'segment',
     viewId: e.viewId,
   };
 }
@@ -112,7 +112,7 @@ export function referenceGeometry(doc: GeometryDocument) {
         ) === i,
     ),
     ...keys.map((axisId) => resolveReference(doc, { kind: 'baseAxis', axisId })),
-    ...(doc.auxiliarySystems ?? []).map((a) =>
+    ...doc.auxiliarySystems.map((a) =>
       resolveReference(doc, { kind: 'projectionAxis', systemId: a.id }),
     ),
   ];
@@ -142,7 +142,7 @@ export function targetCapabilities(
   };
   if (
     (ref.kind === 'origin' && !doc.views.some((v) => v.id === ref.frameId)) ||
-    (ref.kind === 'projectionAxis' && !doc.auxiliarySystems?.some((a) => a.id === ref.systemId))
+    (ref.kind === 'projectionAxis' && !doc.auxiliarySystems.some((a) => a.id === ref.systemId))
   )
     return absent;
   if (ref.kind === 'baseAxis' && !hasGeometryBaseAxis(doc.editorType, ref.axisId)) return absent;
@@ -162,21 +162,21 @@ export function targetCapabilities(
     deletable = editable;
     return {
       selectable: true,
-      snappable: ['point', 'segment', 'line', 'circle', 'arc', 'ellipse', 'curve'].includes(e.kind),
-      referenceable: ['point', 'segment', 'line'].includes(e.kind),
+      snappable: ['point', 'segment', 'circle', 'arc', 'ellipse', 'curve'].includes(e.kind),
+      referenceable: e.kind === 'point' || e.kind === 'segment',
       editable: editable && !readOnly,
       deletable: deletable && !readOnly,
     };
   }
   if (ref.kind === 'projectionAxis') {
-    const a = doc.auxiliarySystems?.find((a) => a.id === ref.systemId);
+    const a = doc.auxiliarySystems.find((a) => a.id === ref.systemId);
     editable =
       !!a &&
       (role === 'teacher' ||
-        (a.owner === 'STUDENT' && !a.locked && !!doc.sheet?.allowAuxiliaryViews));
+        (a.owner === 'STUDENT' && !a.locked && !!doc.sheet.allowAuxiliaryViews));
     deletable =
       editable &&
-      !doc.auxiliarySystems?.some(
+      !doc.auxiliarySystems.some(
         (b) =>
           b.parentId === a?.id ||
           (b.referenceAxis?.kind === 'projectionAxis' && b.referenceAxis.systemId === a?.id),

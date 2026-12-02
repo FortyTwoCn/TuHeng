@@ -6,7 +6,6 @@ import {
   projectPoint,
   localToSheet,
   sheetToLocal,
-  upgradeGeometryDocument,
   addProjectionAxis,
   changedPlaneProjection,
   deleteProjectionAxis,
@@ -58,44 +57,29 @@ describe('unfolded sheet and versioned systems', () => {
       });
     },
   );
-  it('reads old JSON without changing its snapshot and explicitly upgrades a new draft', () => {
-    const old = JSON.parse(readFileSync('docs/geometry-examples/VHW_PROJECTION.json', 'utf8'));
-    const before = JSON.stringify(old);
-    const parsed = loadGeometryDocument(JSON.stringify(old));
-    expect(parsed.schemaVersion).toBe('tuheng.geometry/1.0.0');
-    const upgraded = upgradeGeometryDocument(parsed);
-    expect(upgraded.schemaVersion).toBe('tuheng.geometry/2.0.0');
-    expect(JSON.stringify(old)).toBe(before);
-    for (const e of parsed.entities)
-      if (e.kind === 'point') expect(upgraded.entities.find((p) => p.id === e.id)).toEqual(e);
-    expect(combineAnswer(parsed, upgraded)).toEqual(upgraded);
-  });
-  it('saves a new answer to a legacy stem with constraints and recalculates untrusted status', () => {
-    const old = GeometryDocument.parse(
-      JSON.parse(readFileSync('docs/geometry-examples/VHW_PROJECTION.json', 'utf8')),
-    );
-    const line = old.entities.find((e) => e.kind === 'segment')!;
-    if (line.kind !== 'segment') throw Error();
-    old.constraints.push({
-      id: 'legacy-on-line',
+  it('protects frozen constraints and recalculates untrusted status on submission', () => {
+    const stem = loadGeometryDocument(readFileSync('docs/geometry-examples/VHW_PROJECTION.json', 'utf8'));
+    const line = stem.entities.find((e) => e.kind === 'segment')!;
+    stem.constraints.push({
+      id: 'point-on-segment',
       kind: 'POINT_ON_LINE',
       entityIds: [line.startPoint, line.id],
       source: 'USER',
     });
-    const snapshot = JSON.stringify(old);
+    const snapshot = JSON.stringify(stem);
     const answer = addDrawing(
-      upgradeGeometryDocument(old),
+      stem,
       'point',
       'view-1',
       [{ x: 75, y: 25 }],
       'student',
     );
     answer.constraints[0].status = 'INVALID';
-    expect(combineAnswer(old, answer).constraints[0].status).toBe('SATISFIED');
-    expect(JSON.stringify(old)).toBe(snapshot);
+    expect(combineAnswer(stem, answer).constraints[0].status).toBe('SATISFIED');
+    expect(JSON.stringify(stem)).toBe(snapshot);
     const forged = structuredClone(answer);
     forged.constraints[0].kind = 'MIDPOINT';
-    expect(() => combineAnswer(old, forged)).toThrow('GEOMETRY_STEM_CHANGED');
+    expect(() => combineAnswer(stem, forged)).toThrow('GEOMETRY_STEM_CHANGED');
   });
   it('changes planes using signed distance, supports two levels, reload, undo, and rejects cycles', () => {
     const base = createDocument('VHW_PROJECTION'),

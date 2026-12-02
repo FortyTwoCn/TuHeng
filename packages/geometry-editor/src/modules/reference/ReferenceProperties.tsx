@@ -36,11 +36,6 @@ function geometryFields(doc: GeometryDocument, entity: GeometryEntity): Field[] 
         ['图纸终点', mm(localToSheet(doc, entity.viewId, end))],
       ];
     }
-    case 'line':
-      return [
-        ['锚点坐标', mm(entity.anchor)],
-        ['方向角', degrees(angle(entity.direction))],
-      ];
     case 'circle':
     case 'arc': {
       const fields: Field[] = [

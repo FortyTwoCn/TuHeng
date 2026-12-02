@@ -39,7 +39,7 @@ it('places dimension tolerance columns to the right on a reflected projection', 
   const command = startCadSession('linearDimension', doc, 'view-0', 'student');
   const styled = {
     ...command,
-    appearance: { pattern: 'GUIDE', color: '#a37eda', widthMm: 0.25 } as const,
+    appearance: { pattern: 'CENTER', color: '#a37eda', widthMm: 0.25 } as const,
     parameters: { ...command.parameters, toleranceCode: 'H7', toleranceUpper: '+0.05', toleranceLower: '-0.02' },
   };
   const first = cadStep(styled, doc, { type: 'input', value: '5,20' });
@@ -177,17 +177,14 @@ describe('CAD drawing primitives in formal geometry evidence', () => {
   });
   it('distinguishes relation participants whose IDs contain dots', () => {
     const doc = createDocument('ISOMETRIC');
-    doc.layers.push({ id: 'construction', role: 'CONSTRUCTION' });
-    doc.entities = ['a.b', 'c', 'a', 'b.c'].map((id, y) => ({
-      ...common,
-      kind: 'line',
-      id,
-      anchor: { x: 0, y },
-      direction: { x: 1, y: 0 },
-      layerId: 'construction',
-      lineStyle: 'CONSTRUCTION',
-      referenceEntityId: null,
-    }));
+    for (const [y, id] of ['a.b', 'c', 'a', 'b.c'].entries()) {
+      const startPoint = `${id}-start`, endPoint = `${id}-end`;
+      doc.entities.push(
+        { ...common, id: startPoint, kind: 'point', position: { x: 0, y }, spatial: null, name: '', labelVisible: false },
+        { ...common, id: endPoint, kind: 'point', position: { x: 1, y }, spatial: null, name: '', labelVisible: false },
+        { ...common, id, kind: 'segment', startPoint, endPoint },
+      );
+    }
     const relations = exportGeometryBundle(doc).derivedRelations;
     expect(new Set(relations.map((r) => r.id)).size).toBe(relations.length);
   });
@@ -336,15 +333,6 @@ describe('CAD drawing primitives in formal geometry evidence', () => {
     expect(
       entityInMarquee(doc, { ...ellipse, startAngle: 45, sweep: 90 }, box, 'crossing', 'local'),
     ).toBe(false);
-  });
-  it('only promotes a new editable transaction from a 2.x snapshot', () => {
-    const old = createDocument('VHW_PROJECTION');
-    old.schemaVersion = 'tuheng.geometry/2.0.0';
-    const frozen = serializeGeometryDocument(old);
-    const next = transact(loadGeometryDocument(frozen), (d) => d.entities.push({ ...label }));
-    expect(next.schemaVersion).toBe('tuheng.geometry/3.0.0');
-    expect(serializeGeometryDocument(old)).toBe(frozen);
-    expect(loadGeometryDocument(frozen).schemaVersion).toBe('tuheng.geometry/2.0.0');
   });
   it('validates property drafts and protects frozen annotation text and styles on submission', () => {
     const doc = fixture(),

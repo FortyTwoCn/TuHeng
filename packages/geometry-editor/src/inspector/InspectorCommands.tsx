@@ -36,7 +36,7 @@ export function InspectorCommands({
     <>
       {cap.referenceable &&
         !p.readOnly &&
-        (!entity || ['line', 'segment'].includes(entity.kind)) && (
+        (!entity || entity.kind === 'segment') && (
           <div className="geo-context-actions">
             {command('construct-parallel')}
             {command('construct-perpendicular')}

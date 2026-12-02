@@ -24,10 +24,7 @@ export function contentBounds(doc: GeometryDocument, viewId: string): Bounds {
     maxY = -Infinity;
   for (const e of doc.entities) {
     if (e.viewId !== viewId) continue;
-    const positions =
-      e.kind === 'line'
-        ? [e.anchor]
-        : entityPath(doc, e, { x: -10000, y: -10000, width: 20000, height: 20000 });
+    const positions = entityPath(doc, e, { x: -10000, y: -10000, width: 20000, height: 20000 });
     for (const p of positions) {
       minX = Math.min(minX, p.x);
       maxX = Math.max(maxX, p.x);

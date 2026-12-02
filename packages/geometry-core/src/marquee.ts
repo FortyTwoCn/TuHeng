@@ -104,13 +104,13 @@ export function entityInMarquee(
           ),
         );
   }
-  if (e.kind === 'segment' || e.kind === 'line') {
+  if (e.kind === 'segment') {
     const l = lineGeometry(doc, e),
       a = at(l.a),
       d = sub(at(add(l.a, l.d)), a);
     return mode === 'window'
-      ? l.finite && inside(a, b) && inside(add(a, d), b)
-      : !!clipLine({ a, d, finite: l.finite }, b);
+      ? inside(a, b) && inside(add(a, d), b)
+      : !!clipLine({ a, d, finite: true }, b);
   }
   if (e.kind === 'circle' || e.kind === 'arc') {
     const c = at(point(doc, e.center)),

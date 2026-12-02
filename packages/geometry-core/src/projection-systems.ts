@@ -3,7 +3,7 @@ import type { GeometryDocument, ProjectionAxis, Vec2 } from '@tuheng/contracts';
 import { add, sub, scale, unit } from './vectors';
 import { lineGeometry } from './primitives/line-geometry';
 import { transact } from './document/document';
-import { localToSheet, upgradeGeometryDocument, viewTransform } from './sheet';
+import { localToSheet, viewTransform } from './sheet';
 import { resolveReference } from './references';
 import { projectionFamily } from './projection-coordinates';
 export { changedPlaneProjection } from './projection-coordinates';
@@ -21,7 +21,7 @@ export interface AxisConstruction {
   side: 1 | -1;
 }
 export function suggestAxisNames(doc: GeometryDocument, replacedViewId: string) {
-  const systems = doc.auxiliarySystems ?? [];
+  const systems = doc.auxiliarySystems;
   const prefix = projectionFamily(doc, replacedViewId);
   let n = 1;
   while (systems.some((a) => a.name === 'X' + n) || doc.views.some((v) => v.name === prefix + n))
@@ -35,17 +35,17 @@ export function renameProjectionAxis(
   viewName: string,
   role: 'teacher' | 'student',
 ) {
-  const axis = doc.auxiliarySystems?.find((a) => a.id === id);
+  const axis = doc.auxiliarySystems.find((a) => a.id === id);
   if (
     !axis ||
     (role === 'student' &&
-      (axis.owner !== 'STUDENT' || axis.locked || !doc.sheet?.allowAuxiliaryViews))
+      (axis.owner !== 'STUDENT' || axis.locked || !doc.sheet.allowAuxiliaryViews))
   )
     throw new Error('题干轴只读');
   return transact(
     doc,
     (d) => {
-      d.auxiliarySystems!.find((a) => a.id === id)!.name = name;
+      d.auxiliarySystems.find((a) => a.id === id)!.name = name;
       d.views.find((v) => v.id === axis.newViewId)!.name = viewName;
     },
     role,
@@ -64,7 +64,7 @@ export function axisDirection(
     return unit(spec.method === 'PARALLEL' ? d : { x: -d.y, y: d.x });
   }
   const e = doc.entities.find((e) => e.id === spec.referenceEntityId);
-  if (!e || !['segment', 'line'].includes(e.kind)) throw new Error('请选择保留面中的参考线');
+  if (e?.kind !== 'segment') throw new Error('请选择保留面中的参考线段');
   const l = lineGeometry(doc, e),
     a = localToSheet(doc, e.viewId, l.a),
     b = localToSheet(doc, e.viewId, add(l.a, l.d)),
@@ -85,16 +85,15 @@ export const previousAxis = (
     replaced === parent.newViewId ? parent.positiveNormal : scale(parent.positiveNormal, -1),
 });
 export function addProjectionAxis(
-  input: GeometryDocument,
+  doc: GeometryDocument,
   spec: AxisConstruction,
   role: 'teacher' | 'student',
 ) {
-  const doc = upgradeGeometryDocument(input);
-  if (role === 'student' && !doc.sheet?.allowAuxiliaryViews)
+  if (role === 'student' && !doc.sheet.allowAuxiliaryViews)
     throw new Error('本题不允许新增换面轴');
   const tangent = axisDirection(doc, spec),
     positiveNormal = unfoldNormal(tangent, spec.side);
-  const parent = doc.auxiliarySystems?.find((a) => a.id === spec.parentId);
+  const parent = doc.auxiliarySystems.find((a) => a.id === spec.parentId);
   let oldAxis: ProjectionAxis['oldAxis'];
   if (parent) {
     oldAxis = previousAxis(parent, spec.replacedViewId);
@@ -116,7 +115,7 @@ export function addProjectionAxis(
     (d) => {
       const id = createId(),
         newViewId = createId();
-      d.auxiliarySystems!.push({
+      d.auxiliarySystems.push({
         id,
         version: 1,
         name: spec.name,
@@ -151,14 +150,14 @@ export function deleteProjectionAxis(
   id: string,
   role: 'teacher' | 'student',
 ) {
-  const axis = doc.auxiliarySystems?.find((a) => a.id === id);
+  const axis = doc.auxiliarySystems.find((a) => a.id === id);
   if (!axis) throw new Error('轴不存在');
   if (
     role === 'student' &&
-    (axis.owner !== 'STUDENT' || axis.locked || !doc.sheet?.allowAuxiliaryViews)
+    (axis.owner !== 'STUDENT' || axis.locked || !doc.sheet.allowAuxiliaryViews)
   )
     throw new Error('题干轴只读');
-  const dependents = (doc.auxiliarySystems ?? []).filter(
+  const dependents = doc.auxiliarySystems.filter(
     (a) =>
       a.parentId === id ||
       (a.referenceAxis?.kind === 'projectionAxis' && a.referenceAxis.systemId === id),
@@ -177,7 +176,7 @@ export function deleteProjectionAxis(
   return transact(
     doc,
     (d) => {
-      d.auxiliarySystems = d.auxiliarySystems!.filter((a) => a.id !== id);
+      d.auxiliarySystems = d.auxiliarySystems.filter((a) => a.id !== id);
       d.views = d.views.filter((v) => v.id !== axis.newViewId);
     },
     role,

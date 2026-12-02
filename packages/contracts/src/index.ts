@@ -122,10 +122,6 @@ export const GradingRequest = z
     strategyVersion: z.literal('geometry-v1'),
     promptVersion: z.enum([
       'geometry-review/1.0.0',
-      'geometry-review/1.1.0',
-      'geometry-review/1.2.0',
-      'geometry-review/1.3.0',
-      'geometry-review/1.4.0',
       'geometry-review/1.5.0',
       'geometry-review/1.6.0',
     ]),
@@ -141,41 +137,8 @@ export const GradingRequest = z
   .refine(
     (r) =>
       !r.geometryEvidence ||
-      [
-        'geometry-review/1.1.0',
-        'geometry-review/1.2.0',
-        'geometry-review/1.3.0',
-        'geometry-review/1.4.0',
-        'geometry-review/1.5.0',
-        'geometry-review/1.6.0',
-      ].includes(r.promptVersion),
-    '几何证据需要新版提示词',
-  )
-  .refine(
-    (r) =>
-      r.geometryEvidence?.schemaVersion !== 'tuheng.geometry/2.0.0' ||
-      ['geometry-review/1.2.0', 'geometry-review/1.3.0', 'geometry-review/1.4.0'].includes(
-        r.promptVersion,
-      ),
-    'v2 展开图需要兼容的提示词版本',
-  )
-  .refine(
-    (r) =>
-      r.geometryEvidence?.schemaVersion !== 'tuheng.geometry/2.1.0' ||
-      ['geometry-review/1.3.0', 'geometry-review/1.4.0'].includes(r.promptVersion),
-    'v2.1 参考关系需要兼容的提示词版本',
-  )
-  .refine(
-    (r) =>
-      r.geometryEvidence?.schemaVersion !== 'tuheng.geometry/2.2.0' ||
-      r.promptVersion === 'geometry-review/1.4.0',
-    'v2.2 曲线需要兼容的提示词版本',
-  )
-  .refine(
-    (r) =>
-      r.geometryEvidence?.schemaVersion !== 'tuheng.geometry/3.0.0' ||
       ['geometry-review/1.5.0', 'geometry-review/1.6.0'].includes(r.promptVersion),
-    'CAD 作答需要包含关联标注与样条区间的评分证据版本',
+    'CAD 作答需要支持 3.0 图纸的提示词版本',
   );
 export type GradingRequest = z.infer<typeof GradingRequest>;
 export const Analysis = z.object({

@@ -75,7 +75,7 @@ export function constructionClick(
         c.reference!,
         at,
         e?.kind === 'point' ? e.id : undefined,
-        { ...c.spec, geometryExtent: 'segment', semanticStyle: 'visible' },
+        c.spec,
         role,
         { lineRole: props.lineRole, appearance: props.appearance },
       ),

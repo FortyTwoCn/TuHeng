@@ -1,6 +1,5 @@
 /* 将已解释的 DXF 图元归一为毫米并应用到目标图层，同一文档契约验证合并及替换。 */
 import {
-  businessLayerRole,
   createId,
   type GeometryDocument,
   type GeometryEntity,
@@ -49,7 +48,7 @@ export function materializeDxf(
     layout?.origin ??
     (centerDrawing ? boundsCenter(batches.flatMap((batch) => batch.shapes)) : { x: 0, y: 0 });
   const sheet = (p: Vec2) => scale(sub(p, center), unitScale);
-  const layers = new Map(doc.layers.map((layer) => [businessLayerRole(layer.role), layer.id]));
+  const layers = new Map(doc.layers.map((layer) => [layer.role, layer.id]));
   const availableFrames = new Map(
     doc.views.map((view) => [doc.editorType + '/' + view.id, view.id]),
   );

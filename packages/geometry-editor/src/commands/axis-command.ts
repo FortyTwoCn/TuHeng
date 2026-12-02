@@ -25,7 +25,7 @@ export type AxisDraft = {
   preview?: AxisConstruction;
 };
 export function axisPairs(doc: GeometryDocument) {
-  const systems = doc.auxiliarySystems ?? [],
+  const systems = doc.auxiliarySystems,
     derived = new Set(systems.map((s) => s.newViewId));
   const base = doc.views.filter((v) => !derived.has(v.id));
   const pair = (retainedViewId: string, replacedViewId: string, parentId: string | null) => ({
@@ -67,7 +67,7 @@ export function startAxis(
 }
 export function defaultAxis(doc: GeometryDocument, selected: string[]) {
   const pairs = axisPairs(doc),
-    system = doc.auxiliarySystems?.find((s) => selected.includes('system:' + s.id));
+    system = doc.auxiliarySystems.find((s) => selected.includes('system:' + s.id));
   const selectedPair = pairs.find(
     (p) =>
       p.retainedViewId === (system?.newViewId ?? doc.views[1]?.id) &&

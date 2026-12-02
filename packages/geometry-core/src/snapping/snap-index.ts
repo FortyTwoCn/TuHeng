@@ -47,23 +47,20 @@ export function snapIndex(doc: GeometryDocument, viewId: string): Index {
     centerPoints = new Set<string>(),
     endpoints = new Set<string>();
   for (const e of doc.entities) {
-    if (e.viewId !== viewId && e.scope !== 'SHEET') continue;
+    if (e.viewId !== viewId) continue;
     if (e.kind === 'segment') {
       endpoints.add(e.startPoint);
       endpoints.add(e.endPoint);
     }
     if (e.kind === 'circle' || e.kind === 'arc' || e.kind === 'ellipse') centerPoints.add(e.center);
     if (e.kind === 'curve') for (const id of e.pointIds) endpoints.add(id);
-    let shape = boundaryShape(doc, e);
+    const shape = boundaryShape(doc, e);
     if (!shape) continue;
-    if (e.viewId !== viewId && shape.kind === 'line')
-      shape = { kind: 'line', line: lineInView(doc, shape.line, e.viewId, viewId) };
     entries.push({
       ref: { kind: 'entity', entityId: e.id },
       entity: e,
       name: (
         {
-          line: '辅助线',
           segment: '线段',
           curve: '样条',
           circle: '圆',

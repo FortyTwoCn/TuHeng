@@ -21,7 +21,7 @@ export function supportedSelection(
     case 'corner':
       return e.kind === 'segment';
     case 'boundaries':
-      return ['segment', 'line', 'circle', 'arc', 'ellipse', 'curve'].includes(e.kind);
+      return ['segment', 'circle', 'arc', 'ellipse', 'curve'].includes(e.kind);
     default:
       return false;
   }

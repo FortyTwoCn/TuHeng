@@ -33,7 +33,7 @@ export function pickCadPosition(
     s.ids.length < 2 &&
     (s.parameters.angularMethod !== '三点' || s.ids.length > 0)
   ) {
-    if ((entity?.kind === 'segment' || entity?.kind === 'line') && entity.viewId === frame) {
+    if (entity?.kind === 'segment' && entity.viewId === frame) {
       if (s.ids.includes(entity.id)) throw Error('请选择另一条直线');
       if (checkedLineRole(s.role, s.lineRole) === 'PROBLEM' && lineStyleRole(entity.lineStyle) !== 'PROBLEM')
         throw Error('题干标注不能引用答案层');

@@ -82,7 +82,7 @@ export function projectionLayout(
     ({ style, type, shapes }) =>
       !['DIMENSION', 'HATCH'].includes(type) &&
       style.layerRole !== 'AI_CORRECTION' &&
-      !['CENTER', 'PHANTOM', 'GUIDE'].includes(style.appearance?.pattern ?? '') &&
+      style.appearance?.pattern !== 'CENTER' && style.appearance?.pattern !== 'PHANTOM' &&
       shapes.some((shape) => shape.kind !== 'text' && shape.kind !== 'point'),
   );
   const main = primary.map((b) => bounds.get(b)!);
@@ -109,7 +109,7 @@ export function projectionLayout(
   }
   const viewIds = new Map(
     doc.views
-      .filter((view) => !doc.auxiliarySystems?.some((s) => s.newViewId === view.id))
+      .filter((view) => !doc.auxiliarySystems.some((s) => s.newViewId === view.id))
       .map((view) => [directionOf(view), view.id]),
   );
   const frames = new Map<DxfBatch, string>();

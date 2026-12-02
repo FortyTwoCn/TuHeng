@@ -8,7 +8,6 @@ import {
 } from '../projection-coordinates';
 import { distance } from '../vectors';
 
-export type SpatialRole = LayerRole | 'CONSTRUCTION';
 export type ProjectionSource = { viewId: string; entityId: string };
 export type SpatialProjection = ProjectionSource & {
   nodeId: string;
@@ -20,25 +19,19 @@ export type SpatialPoint = {
   id: string;
   name: string;
   position: SolidPoint;
-  role: SpatialRole;
+  role: LayerRole;
   projections: SpatialProjection[];
 };
 export type ProjectedPoint = SpatialProjection & {
   name?: string;
   primed: boolean;
-  role: SpatialRole;
+  role: LayerRole;
 };
 export type ProjectionWire = ProjectionSource & {
   ends: [string, string];
   direction: ProjectionDirection;
-  role: SpatialRole;
+  role: LayerRole;
 };
-
-export function spatialRole(doc: GeometryDocument, entity: GeometryEntity): SpatialRole {
-  const role = doc.layers.find(({ id }) => id === entity.layerId)?.role;
-  if (role === 'CONSTRUCTION' || entity.lineStyle === 'CONSTRUCTION') return 'CONSTRUCTION';
-  return lineStyleRole(entity.lineStyle) ?? 'CONSTRUCTION';
-}
 
 export function pointName(
   point: Extract<GeometryEntity, { kind: 'point' }>,
@@ -64,10 +57,10 @@ export function projectionWire(
   const controls = new Set(doc.entities.flatMap(pointReferences));
   const eligible = (e: GeometryEntity) =>
     e.lineStyle !== 'AI_CORRECTION' &&
-    e.scope !== 'SHEET' && !['CENTER', 'PHANTOM', 'GUIDE'].includes(e.appearance?.pattern ?? '');
+    e.appearance?.pattern !== 'CENTER' && e.appearance?.pattern !== 'PHANTOM';
   const endpoints = new Set(
     doc.entities.flatMap((e) =>
-      e.kind === 'segment' && eligible(e) && e.lineStyle !== 'CONSTRUCTION'
+      e.kind === 'segment' && eligible(e)
         ? pointReferences(e)
         : [],
     ),
@@ -78,7 +71,7 @@ export function projectionWire(
   function node(e: GeometryEntity, id: string, p: Vec2) {
     const frame = byView.get(e.viewId)!;
     const name = e.kind === 'point' ? pointName(e, frame.direction) : { primed: false };
-    const role = spatialRole(doc, e);
+    const role = lineStyleRole(e.lineStyle);
     const shared = nodes.find(
       (q) =>
         q.viewId === e.viewId &&
@@ -119,7 +112,7 @@ export function projectionWire(
     const ids =
       e.kind === 'segment'
         ? [keys.get(e.startPoint), keys.get(e.endPoint)]
-        : e.kind === 'polyline' && e.lineStyle !== 'CONSTRUCTION'
+        : e.kind === 'polyline'
           ? e.points.map((p, i) => node(e, JSON.stringify([e.id, i]), p))
           : [];
     for (let i = 1; i < ids.length; i++) {
@@ -131,7 +124,7 @@ export function projectionWire(
           entityId: e.id,
           viewId: e.viewId,
           direction: v.direction,
-          role: spatialRole(doc, e),
+          role: lineStyleRole(e.lineStyle),
         });
     }
   }

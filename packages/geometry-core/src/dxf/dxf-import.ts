@@ -1,10 +1,10 @@
 import {
   GEOMETRY_DOCUMENT_MAX_ENTITIES,
-  GEOMETRY_DOCUMENT_VERSION,
   GeometryDocument,
   type EditorType,
 } from '@tuheng/contracts';
 import { clearEditable } from '../document/document-editing';
+import { parseGeometryDocument } from '../document/document-json';
 import { dxfInsert, readDxfBlocks } from './dxf-blocks';
 import { materializeDxf, type DxfBatch } from './dxf-document';
 import { groupDxfEntities, readDxfShapes, type DxfEntityRecord } from './dxf-entities';
@@ -21,11 +21,10 @@ import {
   UnsupportedDxfEntity,
   type DxfTags,
 } from './dxf-format';
-import { readDxfStyles } from './dxf-styles';
+import { assertDxfLayerName, readDxfStyles } from './dxf-styles';
 import { validDxfShape } from './dxf-shapes';
 import { createDocument } from '../projections';
-import { upgradeGeometryDocument } from '../sheet';
-import { drawingLayer, withCorrectionLayer } from '../drafting-styles';
+import { drawingLayer } from '../drafting-styles';
 
 export interface DxfImportOptions {
   document?: GeometryDocument;
@@ -52,13 +51,15 @@ export interface DxfImportReport {
 
 /** 先解析完整文件，再构造新文档。所有图元写到调用方有权编辑的图层。 */
 export function importDxfToDocument(text: string, options: DxfImportOptions = {}): DxfImportReport {
-  const source = options.document ?? createDocument(options.editorType ?? 'VHW_PROJECTION');
+  const source = options.document
+    ? parseGeometryDocument(options.document)
+    : createDocument(options.editorType ?? 'VHW_PROJECTION');
   const requestedRole = options.role ?? (options.document ? 'student' : 'drawing');
   const stem = drawingLayer(source, 'PROBLEM');
   const role =
     requestedRole === 'standalone'
       ? 'drawing'
-      : requestedRole === 'drawing' && source.entities.some((e) => e.layerId === stem?.id)
+      : requestedRole === 'drawing' && source.entities.some((e) => e.layerId === stem.id)
         ? 'student'
         : requestedRole;
   const sections = parseDxfSections(text);
@@ -94,6 +95,9 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
     const { type, tags } = record;
     const declaredLayer = dxfName(tags, 8) ?? '0';
     const layer = declaredLayer === '0' && parent ? parent.layer : declaredLayer;
+    assertDxfLayerName(layer);
+    if (type === 'XLINE' || type === 'RAY')
+      throw Error(`DXF ${type} 是无界图元，请在源图纸中改为有限线段后导入`);
     if (layer === dxfAxisLayer) {
       skippedAxisCount++;
       return;
@@ -147,18 +151,14 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
     }
   }
   records.forEach((record, index) => read(record, index));
-  let document = source,
+  let document = options.document ?? source,
     importedCount = 0,
     createdEntityCount = 0;
   if (batches.length) {
-    const current = upgradeGeometryDocument(source);
-    const prepared =
+    const base =
       options.mode === 'replace'
-        ? clearEditable(current, role === 'student' ? 'student' : 'teacher', { preserveSurvivors: true })
-        : current;
-    const base = batches.some((batch) => batch.style.layerRole === 'AI_CORRECTION')
-      ? withCorrectionLayer(prepared)
-      : prepared;
+        ? clearEditable(source, role === 'student' ? 'student' : 'teacher', { preserveSurvivors: true })
+        : source;
     const { added, imported } = materializeDxf(
       base,
       batches,
@@ -172,7 +172,6 @@ export function importDxfToDocument(text: string, options: DxfImportOptions = {}
     if (added.length) {
       document = GeometryDocument.parse({
         ...base,
-        schemaVersion: GEOMETRY_DOCUMENT_VERSION,
         entities: [...base.entities, ...added],
       });
       importedCount = new Set([...imported].map((batch) => batch.sourceIndex)).size;

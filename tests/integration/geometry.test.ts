@@ -135,8 +135,6 @@ it.each([
       undefined,
       {
         directionMode: 'PERPENDICULAR',
-        geometryExtent: 'segment',
-        semanticStyle: 'visible',
         length: 10,
       },
       'student',
