@@ -64,13 +64,15 @@ export async function visibleQuestionVersions(
   return versions.flatMap((v) => {
     const q = parents.get(v.questionId)!;
     if ((!v.confirmed || !v.reference.verified) && q.ownerId !== a.id) return [];
+    const canEdit = editableQuestion(a, q, schoolId);
     return [
       {
         ...v,
+        reference: canEdit ? v.reference : { ...v.reference, privateStemAssetIds: undefined },
         visibility: q.visibility,
         ownerId: q.ownerId,
         schoolId: q.schoolId,
-        canEdit: editableQuestion(a, q, schoolId),
+        canEdit,
       },
     ];
   });

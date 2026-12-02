@@ -1,9 +1,12 @@
+'use client';
 import { GeometryEditor } from '@tuheng/geometry-editor';
+import { DrawingReferencePreview } from './DrawingReferencePreview';
+import { ExplanationFields } from './ExplanationFields';
 import { Badge } from '@tuheng/ui';
 import type { GeometryDocument, QuestionExplanation } from '@tuheng/contracts';
 import { editorRegistry } from '@tuheng/geometry-core';
 import { ExplanationView, ObjectiveReadout, StemFigure } from './QuestionContent';
-import { formats, scopes, type Draft, type Taxonomy } from './model';
+import { formats, scopes, type Draft, type Taxonomy, type Update } from './model';
 import { assetHref } from '../../lib/resource-links';
 
 function Files({ ids, label }: { ids: string[]; label: string }) {
@@ -27,10 +30,12 @@ function Files({ ids, label }: { ids: string[]; label: string }) {
 }
 function AnswerPreview({
   doc,
+  problem,
   explanation,
   edit,
 }: {
   doc: GeometryDocument;
+  problem?: GeometryDocument | null;
   explanation?: QuestionExplanation | null;
   edit?: (v: QuestionExplanation) => void;
 }) {
@@ -38,13 +43,11 @@ function AnswerPreview({
   return (
     <section className="panel qb-cad">
       <h2>答案图形 · 3D 与分步作图</h2>
-      <GeometryEditor
-        value={animation ? { ...doc, constructionAnimation: animation } : doc}
-        readOnly
+      <DrawingReferencePreview
+        answer={doc}
+        problem={problem}
+        explanation={explanation}
         role="teacher"
-        documentName="标准答案图纸"
-        workspaceMode="teaching"
-        autoPreviewSolid
       />
       {edit && animation && explanation && (
         <details>
@@ -80,7 +83,7 @@ export function QuestionConfirmReview({
 }: {
   draft: Draft;
   catalog: Taxonomy;
-  edit?: (explanation: QuestionExplanation) => void;
+  edit?: Update;
 }) {
   const d = q.questionFormat === 'DRAWING';
   return (
@@ -101,6 +104,28 @@ export function QuestionConfirmReview({
             ))}
         </div>
         <p className="qb-stem">{q.content}</p>
+        {edit && (
+          <details className="qb-inline-edit">
+            <summary>微调标题与题干</summary>
+            <label>
+              题目名称
+              <input
+                maxLength={200}
+                value={q.title}
+                onChange={(e) => edit({ title: e.target.value })}
+              />
+            </label>
+            <label>
+              题目要求
+              <textarea
+                maxLength={12000}
+                rows={3}
+                value={q.content}
+                onChange={(e) => edit({ content: e.target.value })}
+              />
+            </label>
+          </details>
+        )}
         <StemFigure svg={q.stemSvg} />
         <Files ids={q.assetIds} label="题干附件" />
         {q.objectivePayload && <ObjectiveReadout payload={q.objectivePayload} standard />}
@@ -111,11 +136,12 @@ export function QuestionConfirmReview({
               {q.geometryDocument
                 ? q.continueOnProblem
                   ? '在原题图形上接着作图'
-                  : '使用独立编辑器 · ' + editorRegistry[q.studentEditorType!].name
+                  : '使用独立编辑器 · ' +
+                    (q.studentEditorType ? editorRegistry[q.studentEditorType].name : '待选择')
                 : '图片作答'}
             </p>
-            {q.geometryDocument && (
-              <details open>
+            {q.geometryDocument && !q.answerGeometryDocument && (
+              <details>
                 <summary>题目图形</summary>
                 <GeometryEditor
                   value={q.geometryDocument}
@@ -127,16 +153,30 @@ export function QuestionConfirmReview({
             )}
           </>
         )}
-        {q.reference.content && (
+        {q.reference.content && !q.answerGeometryDocument && (
           <p>
             <b>参考答案说明</b>　{q.reference.content}
           </p>
         )}
         <Files ids={q.reference.assetIds} label="参考答案附件" />
         <ExplanationView value={q.explanation} />
+        {!d && edit && (
+          <details className="qb-inline-edit">
+            <summary>微调讲解摘要与步骤</summary>
+            <ExplanationFields
+              value={q.explanation}
+              change={(explanation) => edit({ explanation })}
+            />
+          </details>
+        )}
       </section>
       {d && q.answerGeometryDocument && (
-        <AnswerPreview doc={q.answerGeometryDocument} explanation={q.explanation} edit={edit} />
+        <AnswerPreview
+          doc={q.answerGeometryDocument}
+          problem={q.geometryDocument}
+          explanation={q.explanation}
+          edit={edit && ((explanation) => edit({ explanation }))}
+        />
       )}
       <details className="panel">
         <summary>评分细则 · 满分 {q.rubric.maxPoints / 10} 分</summary>

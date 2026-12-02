@@ -20,6 +20,7 @@ export function SubmissionEditor({
   problemGeometry,
   draftGeometry,
   independentEditor,
+  requiresCadAnswer = false,
   objective,
   draftObjective,
   assignmentTask,
@@ -32,6 +33,7 @@ export function SubmissionEditor({
   problemGeometry?: GeometryDocument | null;
   draftGeometry?: GeometryDocument | null;
   independentEditor?: EditorType | null;
+  requiresCadAnswer?: boolean;
   objective?: StudentObjective;
   draftObjective?: ObjectiveAnswer | null;
   assignmentTask?: {
@@ -78,7 +80,7 @@ export function SubmissionEditor({
     ? Array.isArray(answer)
       ? answer.length > 0
       : Object.values(answer).some((s) => s.trim())
-    : !!(assets.length || geometry?.entities.some(isSubmissionGeometry));
+    : !!((!requiresCadAnswer && assets.length) || geometry?.entities.some(isSubmissionGeometry));
   const uploader = (
     <Uploader
       value={assets}

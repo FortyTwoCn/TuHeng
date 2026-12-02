@@ -5,6 +5,24 @@ import { questionBankScope } from './question-access';
 import { canReadAsset } from './queries';
 import { ensure } from './policy';
 
+export async function questionAIReadiness(db: DataPort, actor: Actor, selectedSchool?: string) {
+  await questionBankScope(db, actor, selectedSchool);
+  return Promise.all(
+    Object.values(questionAITask).map(async (key) => {
+      const { snapshot } = await planAITaskInvocation(db, key, {
+        promptVersion: key + '/1',
+        strategyVersion: 'question-bank/1',
+      });
+      return {
+        key,
+        name: AITaskRegistry[key].name,
+        ready: !!snapshot,
+        modelName: snapshot?.model.model ?? null,
+      };
+    }),
+  );
+}
+
 export async function beginQuestionAI(db: DataPort, actor: Actor, cmd: QuestionAICommand) {
   return db.transaction(async (tx) => {
     const schoolId = await questionBankScope(tx, actor, cmd.schoolId);

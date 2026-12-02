@@ -2049,3 +2049,11 @@ progress {
     bottom: env(safe-area-inset-bottom);
   }
 }
+[hidden],
+.uploader .upload-file-input {
+  display: none !important;
+}
+.upload-zone:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}

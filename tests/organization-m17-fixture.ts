@@ -10,6 +10,7 @@ import {
   type Actor,
 } from '@tuheng/domain';
 import { activeTermRange, requestFixture } from './fixtures';
+import { drawingPair } from './question-bank-fixture';
 
 export async function organizationScenario() {
   if (!new URL(process.env.DATABASE_URL!).pathname.endsWith('_test'))
@@ -132,6 +133,7 @@ export async function classLesson(
   const a = organizationActor(fixture.teacher);
   const f = requestFixture();
   const question = await createQuestion(database, a, {
+    ...drawingPair(),
     title: '三面投影视图',
     content: f.question.content,
     type: f.question.type,

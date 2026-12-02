@@ -1,3 +1,4 @@
+import { drawingPair } from '../question-bank-fixture';
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
 import { Worker, QueueEvents } from 'bullmq';
 import sharp from 'sharp';
@@ -20,6 +21,7 @@ import {
 import { MockVisionProvider } from '@tuheng/ai-providers';
 import { aiFixture } from '../ai-fixture';
 import { activeTermRange, requestFixture, evaluationFixture } from '../fixtures';
+const diagrams = drawingPair();
 const tag = `IT-${Date.now()}`;
 process.env.QUEUE_NAMESPACE = tag;
 let schoolId: string;
@@ -123,6 +125,7 @@ describe.sequential(
         target: { kind: 'REFERENCE' },
       });
       const q = await domain.createQuestion(db, teacher, {
+        ...diagrams,
         title: `[自动化测试] ${tag} 点投影`,
         content: f.question.content,
         type: 'POINT_PROJECTION',
@@ -168,6 +171,7 @@ describe.sequential(
       const at = await domain.submitAnswer(db, student, {
         itemId,
         assetIds: [asset.id],
+        geometry: diagrams.answerGeometryDocument,
         idempotencyKey: crypto.randomUUID(),
       });
       attemptId = at.id;
@@ -178,8 +182,18 @@ describe.sequential(
     it('does not duplicate concurrent network retries', async () => {
       const key = crypto.randomUUID();
       const [a, b] = await Promise.all([
-        domain.submitAnswer(db, student, { itemId, assetIds: [assetId], idempotencyKey: key }),
-        domain.submitAnswer(db, student, { itemId, assetIds: [assetId], idempotencyKey: key }),
+        domain.submitAnswer(db, student, {
+          itemId,
+          assetIds: [assetId],
+          geometry: diagrams.answerGeometryDocument,
+          idempotencyKey: key,
+        }),
+        domain.submitAnswer(db, student, {
+          itemId,
+          assetIds: [assetId],
+          geometry: diagrams.answerGeometryDocument,
+          idempotencyKey: key,
+        }),
       ]);
       expect(a.id).toBe(b.id);
       expect(

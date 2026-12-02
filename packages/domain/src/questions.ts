@@ -1,4 +1,9 @@
-import { QuestionDraftInput, QuestionInput, type QuestionVisibility } from '@tuheng/contracts';
+import {
+  BankQuestionInput,
+  PendingQuestionInput,
+  QuestionDraftInput,
+  type QuestionVisibility,
+} from '@tuheng/contracts';
 import { editableQuestion, questionBankScope, visibleQuestion } from './question-access';
 import type { Actor, DataPort } from './entities';
 import { ensure, requireRole, audit } from './policy';
@@ -15,17 +20,23 @@ export async function createQuestion(
   sourceVersionId?: string,
 ) {
   const draft = !!input && typeof input === 'object' && 'draft' in input && input.draft === true;
-  const { visibility, ...data } = (privateSelf || draft ? QuestionDraftInput : QuestionInput).parse(
-    input,
-  );
+  const contract = privateSelf
+    ? QuestionDraftInput
+    : draft
+      ? PendingQuestionInput
+      : BankQuestionInput;
+  const { visibility, ...data } = contract.parse(input);
+  if (!privateSelf && data.questionFormat === 'DRAWING' && data.answerGeometryDocument)
+    data.reference.content =
+      data.explanation?.summary.trim() ||
+      data.reference.content.trim() ||
+      '以标准编辑器参考答案图形为准';
   if (!privateSelf) requireRole(a, 'TEACHER', 'SCHOOL_ADMIN', 'ADMIN');
   if (privateSelf || draft) {
-    ensure(privateSelf || visibility === 'PRIVATE', 'DRAFT_MUST_BE_PRIVATE');
+    ensure(privateSelf || visibility !== 'PUBLIC', 'DRAFT_SCOPE_UNAVAILABLE');
     data.confirmed = false;
-    if (privateSelf) {
-      data.reference.verified = false;
-      data.reference.source = 'STUDENT';
-    }
+    data.reference.verified = false;
+    if (privateSelf) data.reference.source = 'STUDENT';
   }
   ensure(
     data.rubric.items.every((i) => i.knowledgeIds.every((k) => data.knowledgeIds.includes(k))),
@@ -40,7 +51,12 @@ export async function createQuestion(
         ? scope.existing.visibility
         : visibility;
     ensure(nextVisibility !== 'SCHOOL' || scope.schoolId, 'SCHOOL_REQUIRED');
-    ensure(!draft || nextVisibility === 'PRIVATE', 'DRAFT_MUST_BE_PRIVATE');
+    ensure(!draft || nextVisibility !== 'PUBLIC', 'DRAFT_SCOPE_UNAVAILABLE');
+    ensure(!draft || !scope.existing || scope.existing.ownerId === a.id, 'QUESTION_FORBIDDEN', 403);
+    ensure(
+      !draft || !priorVisibility || priorVisibility === nextVisibility,
+      'DRAFT_SCOPE_UNAVAILABLE',
+    );
     if (priorVisibility && priorVisibility !== nextVisibility) {
       ensure(
         scope.existing?.ownerId === a.id || a.kind === 'SITE_ADMIN',
@@ -63,10 +79,18 @@ export async function createQuestion(
         new Set(data.reference.assetIds).size === data.reference.assetIds.length,
       'DUPLICATE_ASSETS',
     );
+    const sources = data.reference.privateStemAssetIds ?? [];
+    ensure(
+      data.assetIds.length + sources.length <= 10 &&
+        new Set([...data.assetIds, ...sources]).size === data.assetIds.length + sources.length,
+      'INVALID_STEM_ASSETS',
+    );
     const previous = sourceVersionId ? await tx.get('questionVersion', sourceVersionId) : null;
+    let canReuseSourceFiles = true;
     ensure(!sourceVersionId || (!questionId && !privateSelf), 'INVALID_COPY_TARGET');
     if (sourceVersionId) {
       const source = previous && (await tx.get('question', previous.questionId));
+      canReuseSourceFiles = !!source && editableQuestion(a, source, q.schoolId);
       ensure(
         source &&
           visibleQuestion(a, source, q.schoolId) &&
@@ -87,12 +111,22 @@ export async function createQuestion(
         ? await tx.list('questionVersion', { questionId: q.id })
         : [];
     const reusable = new Set(
-      previousVersions.flatMap((v) => [...v.assetIds, ...v.reference.assetIds]),
+      previousVersions.flatMap((v) => [
+        ...v.assetIds,
+        ...v.reference.assetIds,
+        ...(canReuseSourceFiles ? (v.reference.privateStemAssetIds ?? []) : []),
+      ]),
     );
     await bindUploadedAssets(
       tx,
       a,
-      [...new Set([...data.assetIds, ...data.reference.assetIds])],
+      [
+        ...new Set([
+          ...data.assetIds,
+          ...data.reference.assetIds,
+          ...(data.reference.privateStemAssetIds ?? []),
+        ]),
+      ],
       {
         kind: 'QUESTION',
         schoolId: q.schoolId,
@@ -178,6 +212,15 @@ export async function copyQuestion(
       actor,
       {
         ...version,
+        ...(version.questionFormat === 'DRAWING' && !version.answerGeometryDocument
+          ? { draft: true }
+          : {}),
+        reference: {
+          ...version.reference,
+          privateStemAssetIds: editableQuestion(actor, source, schoolId)
+            ? version.reference.privateStemAssetIds
+            : undefined,
+        },
         title: version.title.slice(0, 196) + '（副本）',
         rubric,
         knowledgeIds,

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { prisma } from '@tuheng/database';
 import { computeTermStatus } from '@tuheng/domain';
+import { draw } from './editor-controls';
 import { termStatusLabels } from '../../apps/web/components/organization/TermPresentation';
 import { selectOrganizationOption, prepareLogin, verifyIdentity } from './identity-login';
 test('school catalog, teacher class deep link, school question versions and reviewer publication', async ({
@@ -124,10 +125,12 @@ test('school catalog, teacher class deep link, school question versions and revi
     await schoolPage.goto('/school/questions/new');
     const title = '画出点的投影 ' + tag;
     await schoolPage.getByLabel('题目名称').fill(title);
-    await schoolPage.getByLabel('作答方式', { exact: true }).selectOption('IMAGE');
+    await expect(schoolPage.getByLabel('作答方式', { exact: true })).toHaveValue('THREE_VIEW');
     await schoolPage.getByLabel('题目要求').fill('请补充点的水平投影并说明作图步骤。');
     await schoolPage.getByLabel('点的投影规律', { exact: true }).check();
-    await schoolPage.getByLabel('参考作图与关键步骤').fill('检查对应点的长对正和宽相等。');
+    await draw(schoolPage, '实线');
+    await schoolPage.getByRole('button', { name: /② 参考答案图形/ }).click();
+    await draw(schoolPage, '虚线', 108, 92);
 
     await schoolPage.getByRole('button', { name: /下一步：预览/ }).click();
     await schoolPage.getByRole('button', { name: '确认无误，正式提交至题库' }).click();

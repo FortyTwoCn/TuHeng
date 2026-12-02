@@ -2,7 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { database as db } from '@tuheng/database';
 import * as bank from '@tuheng/domain';
-import { GradingRequest, GradingResult, QuestionVisibility } from '@tuheng/contracts';
+import {
+  GradingRequest,
+  GradingResult,
+  QuestionInput,
+  QuestionVisibility,
+} from '@tuheng/contracts';
 import { uploadAsset } from '@tuheng/infrastructure';
 import { organizationActor as asActor, organizationScenario } from '../organization-m17-fixture';
 import { choice, fill, drawingPair, questionFields } from '../question-bank-fixture';
@@ -42,7 +47,7 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
       const q = await bank.createQuestion(
         db,
         owner,
-        questionFields({ visibility, assetIds: [asset.id] }),
+        questionFields({ ...drawingPair(), visibility, assetIds: [asset.id] }),
       );
       for (const { actor, local, own, admin, site } of actors) {
         const schoolId = local ? home.school.id : away.school.id;
@@ -95,7 +100,11 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
           await expect(bank.canReadAsset(db, actor, asset.id, schoolId)).rejects.toMatchObject({
             status: 403,
           });
-        const fresh = await bank.createQuestion(db, owner, questionFields({ visibility }));
+        const fresh = await bank.createQuestion(
+          db,
+          owner,
+          questionFields({ ...drawingPair(), visibility }),
+        );
         const edit = bank.createQuestion(
           db,
           actor,
@@ -125,7 +134,7 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
     const shared = await bank.createQuestion(
       db,
       owner,
-      questionFields({ visibility: 'SCHOOL', assetIds: [sharedStem.id] }),
+      questionFields({ ...drawingPair(), visibility: 'SCHOOL', assetIds: [sharedStem.id] }),
     );
     const pending = await bank.createAssignment(
       db,
@@ -208,7 +217,7 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
       bank.createQuestion(
         db,
         asActor(away.teacher),
-        questionFields({ knowledgeIds: ['point', knowledge.id] }),
+        questionFields({ ...drawingPair(), knowledgeIds: ['point', knowledge.id] }),
       ),
     ).rejects.toMatchObject({ status: 403 });
     expect(
@@ -292,7 +301,8 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
     const owner = asActor(home.teacher),
       student = asActor(home.li),
       pair = drawingPair(true);
-    const q = await bank.createQuestion(db, owner, questionFields(pair));
+    const explanation = { summary: '核对轴测投影比例', steps: ['先确定轴向'] };
+    const q = await bank.createQuestion(db, owner, questionFields({ ...pair, explanation }));
     const ass = await bank.createAssignment(db, owner, assignment(home.first.id, q.id));
     await bank.publishAssignment(db, owner, ass.id);
     const [item] = await db.list('assignmentItem', { assignmentId: ass.id });
@@ -307,6 +317,180 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
     expect(req.geometryEvidence?.problemDocument?.editorType).toBe('THREE_VIEW');
     expect(req.geometryEvidence?.answerDocument.editorType).toBe('ISOMETRIC');
     expect(req.reference.geometryDocument).toEqual(pair.answerGeometryDocument);
+    expect(req.geometryEvidence?.referenceDocument).toEqual(pair.answerGeometryDocument);
+    expect(req.promptVersion).toBe('geometry-review/1.7.0');
+    async function checkRelease(released: boolean) {
+      const expected = {
+        answerGeometryDocument: released ? pair.answerGeometryDocument : null,
+        explanation: released ? explanation : null,
+      };
+      expect((await bank.viewAttempt(db, student, at.id)).question).toMatchObject(expected);
+      expect((await bank.assignmentDetails(db, student, ass.id)).items[0].question).toMatchObject(
+        expected,
+      );
+    }
+    await checkRelease(false);
+    expect((await bank.viewAttempt(db, owner, at.id)).question).toMatchObject({
+      ...pair,
+      explanation,
+    });
+    const decision = await bank.reviewGrade(db, owner, {
+      attemptId: at.id,
+      annotations: [],
+      feedback: '已复核',
+      items: q.rubric.items.map((r) => ({
+        criterionId: r.id,
+        points: r.maxPoints,
+        evidence: '教师核对图纸',
+      })),
+    });
+    await checkRelease(false);
+    await bank.publishGrade(db, owner, decision.id);
+    await checkRelease(true);
+    await db.update('assignment', ass.id, { releaseAnswers: false });
+    await checkRelease(false);
     expect(await db.list('outboxEvent', { runId: run.id })).toHaveLength(1);
+  });
+  it('keeps incomplete school versions owner-only and unassignable until a new confirmed version', async () => {
+    const owner = asActor(home.teacher),
+      peer = asActor(home.peer);
+    const data = questionFields({
+      questionFormat: 'CHOICE',
+      visibility: 'SCHOOL',
+      confirmed: false,
+      content: '',
+      objectivePayload: { ...choice, correctKeys: [] },
+    });
+    const pending = await bank.createQuestion(db, owner, { ...data, draft: true });
+    expect(pending.reference.verified).toBe(false);
+    expect((await bank.listQuestions(db, peer)).some((q) => q.id === pending.id)).toBe(false);
+    await expect(
+      bank.createAssignment(db, owner, assignment(home.first.id, pending.id)),
+    ).rejects.toThrow('QUESTION_NOT_CONFIRMED');
+    const confirmed = await bank.createQuestion(
+      db,
+      owner,
+      { ...data, content: '选择视图', confirmed: true, objectivePayload: choice },
+      false,
+      pending.questionId,
+    );
+    expect(confirmed.version).toBe(2);
+    expect((await bank.listQuestions(db, peer)).some((q) => q.id === confirmed.id)).toBe(true);
+    expect((await db.get('questionVersion', pending.id))?.confirmed).toBe(false);
+  });
+  it('requires standard CAD for all new formal drawing versions, including requests without a format discriminator', async () => {
+    const owner = asActor(home.teacher);
+    await expect(bank.createQuestion(db, owner, questionFields())).rejects.toThrow('标准编辑器');
+    const pending = await bank.createQuestion(db, owner, questionFields({ draft: true }));
+    await expect(
+      bank.createQuestion(db, owner, questionFields(), false, pending.questionId),
+    ).rejects.toThrow('标准编辑器');
+    const upgraded = await bank.createQuestion(
+      db,
+      owner,
+      questionFields(drawingPair()),
+      false,
+      pending.questionId,
+    );
+    expect(upgraded.answerGeometryDocument?.schemaVersion).toBe('tuheng.geometry/3.0.0');
+  });
+  it('keeps a historical image assignment usable while copies and new versions require CAD confirmation', async () => {
+    const teacher = asActor(home.teacher),
+      student = asActor(home.li);
+    const { visibility, ...historical } = QuestionInput.parse(
+      questionFields({ visibility: 'SCHOOL' }),
+    );
+    const parent = await db.create('question', {
+      ownerId: teacher.id,
+      schoolId: home.school.id,
+      visibility,
+      selfTest: false,
+    });
+    const old = await db.create('questionVersion', {
+      ...historical,
+      questionId: parent.id,
+      version: 1,
+      maxPoints: historical.rubric.maxPoints,
+    });
+    const assigned = await bank.createAssignment(db, teacher, assignment(home.first.id, old.id));
+    await bank.publishAssignment(db, teacher, assigned.id);
+    const [item] = await db.list('assignmentItem', { assignmentId: assigned.id });
+    const photo = await uploadAsset(student, {
+      file: { name: '作答.png', bytes: await readFile('tests/samples/projection.png') },
+      target: { kind: 'ASSIGNMENT_ANSWER', itemId: item.id },
+    });
+    const attempt = await bank.submitAnswer(db, student, {
+      itemId: item.id,
+      assetIds: [photo.id],
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect((await bank.viewAttempt(db, teacher, attempt.id)).requiresCadAnswer).toBe(false);
+    expect(await bank.copyQuestion(db, asActor(home.peer), old.id)).toMatchObject({
+      confirmed: false,
+      reference: { verified: false },
+    });
+    await expect(bank.createQuestion(db, teacher, old, false, parent.id)).rejects.toThrow(
+      '标准编辑器',
+    );
+    const upgraded = await bank.createQuestion(
+      db,
+      teacher,
+      { ...old, ...drawingPair() },
+      false,
+      parent.id,
+    );
+    expect(upgraded.version).toBe(2);
+    expect((await db.get('assignmentItem', item.id))?.questionVersionId).toBe(old.id);
+  });
+  it('archives private SVG source images for editing and excludes them from released teaching materials and peer copies', async () => {
+    const owner = asActor(home.teacher),
+      student = asActor(home.li),
+      peer = asActor(home.peer);
+    const asset = await uploadAsset(owner, {
+      file: { name: '草图.png', bytes: await readFile('tests/samples/projection.png') },
+      target: { kind: 'QUESTION' },
+    });
+    const base = questionFields({
+      questionFormat: 'CHOICE',
+      objectivePayload: choice,
+      visibility: 'SCHOOL',
+    });
+    const q = await bank.createQuestion(db, owner, {
+      ...base,
+      stemSvg: '<svg viewBox="0 0 2 2"><path d="M0 0L1 1"/></svg>',
+      reference: { ...base.reference, privateStemAssetIds: [asset.id] },
+    });
+    expect(q.assetIds).toEqual([]);
+    expect(q.reference.privateStemAssetIds).toEqual([asset.id]);
+    await expect(bank.canReadAsset(db, owner, asset.id)).resolves.toMatchObject({ id: asset.id });
+    await expect(bank.canReadAsset(db, peer, asset.id)).rejects.toMatchObject({ status: 403 });
+    expect((await bank.copyQuestion(db, peer, q.id)).reference.privateStemAssetIds).toBeUndefined();
+    const ass = await bank.createAssignment(db, owner, assignment(home.first.id, q.id));
+    await bank.publishAssignment(db, owner, ass.id);
+    const [item] = await db.list('assignmentItem', { assignmentId: ass.id });
+    const at = await bank.submitAnswer(db, student, {
+      itemId: item.id,
+      assetIds: [],
+      objectiveAnswer: ['B'],
+      idempotencyKey: crypto.randomUUID(),
+    });
+    const decision = await bank.reviewGrade(db, owner, {
+      attemptId: at.id,
+      annotations: [],
+      feedback: '核验完成',
+      items: q.rubric.items.map((r) => ({
+        criterionId: r.id,
+        points: r.maxPoints,
+        evidence: '已核对',
+      })),
+    });
+    await bank.publishGrade(db, owner, decision.id);
+    expect(
+      JSON.stringify((await bank.assignmentDetails(db, student, ass.id)).items[0].question),
+    ).not.toContain(asset.id);
+    expect(JSON.stringify((await bank.viewAttempt(db, student, at.id)).question)).not.toContain(
+      asset.id,
+    );
+    await expect(bank.canReadAsset(db, student, asset.id)).rejects.toMatchObject({ status: 403 });
   });
 });

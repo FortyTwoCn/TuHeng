@@ -10,6 +10,7 @@ import {
   ExplanationView,
 } from '../components/question-bank/QuestionContent';
 import { GeometryReview } from '../components/GeometryReview';
+import { DrawingReferencePreview } from '../components/question-bank/DrawingReferencePreview';
 import { ReviewEditor } from '../components/ReviewEditor';
 import { ActionButton, TextAction } from '../components/Actions';
 import { SuggestionReport, ScoreTable, date, Status } from './shared';
@@ -69,7 +70,7 @@ export async function ResultView({ a, id }: { a: Actor; id: string }) {
                 </ul>
               </section>
             )}
-            <ExplanationView value={d.question.explanation} />
+            {objective && <ExplanationView value={d.question.explanation} />}
             {d.attempt.geometryAnswer && (
               <GeometryReview
                 document={d.attempt.geometryAnswer}
@@ -113,17 +114,34 @@ export async function ResultView({ a, id }: { a: Actor; id: string }) {
               </Link>
             </Panel>
           )}
-          {d.question.reference.assetIds.length > 0 && (
-            <Panel title="参考答案">
-              <p>{d.question.reference.content}</p>
-              <DrawingViewer
-                realm={d.teacher ? 'STAFF' : 'STUDENT'}
-                assets={await database.list('storedAsset', {
-                  id: { in: d.question.reference.assetIds },
-                })}
-              />
-            </Panel>
-          )}
+          {d.showReference &&
+            (d.question.answerGeometryDocument ||
+              d.question.reference.assetIds.length > 0 ||
+              (!objective && (d.question.reference.content || d.question.explanation))) && (
+              <Panel title="参考答案">
+                {d.question.answerGeometryDocument && (
+                  <DrawingReferencePreview
+                    answer={d.question.answerGeometryDocument}
+                    problem={d.question.geometryDocument}
+                    explanation={d.question.explanation}
+                    role={d.teacher ? 'teacher' : 'student'}
+                  />
+                )}
+                {d.question.reference.content &&
+                  d.question.reference.content !== d.question.explanation?.summary && (
+                    <p>{d.question.reference.content}</p>
+                  )}
+                {!objective && <ExplanationView value={d.question.explanation} />}
+                {d.question.reference.assetIds.length > 0 && (
+                  <DrawingViewer
+                    realm={d.teacher ? 'STAFF' : 'STUDENT'}
+                    assets={await database.list('storedAsset', {
+                      id: { in: d.question.reference.assetIds },
+                    })}
+                  />
+                )}
+              </Panel>
+            )}
           <div id="appeals">
             <Panel title="申诉与处理记录">
               {d.appeals.map((ap) => (

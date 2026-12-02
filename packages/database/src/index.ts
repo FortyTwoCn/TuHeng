@@ -68,6 +68,7 @@ class PrismaDataPort implements DataPort {
         OR: [
           { assetIds: { has: id } },
           { reference: { path: ['assetIds'], array_contains: [id] } },
+          { reference: { path: ['privateStemAssetIds'], array_contains: [id] } },
         ],
       },
     })) as unknown as Entities['questionVersion'][];

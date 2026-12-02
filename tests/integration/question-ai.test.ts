@@ -14,7 +14,7 @@ import {
   checkConstructionAnimationReferences,
   type QuestionAICommand,
 } from '@tuheng/contracts';
-import { createQuestion, type Actor } from '@tuheng/domain';
+import { createQuestion, questionAIReadiness, type Actor } from '@tuheng/domain';
 import { uploadAsset, runQuestionAI } from '@tuheng/infrastructure';
 import { saveAIConfiguration } from '../../packages/infrastructure/src/ai-admin';
 import { reauthenticate } from '../../packages/infrastructure/src/identity-security';
@@ -328,6 +328,16 @@ describe.sequential('题库 AI 网关和五个独立绑定', () => {
     }
   });
   it('preserves recognized options and blanks when the reference photo is absent', async () => {
+    const callsBefore = calls.length;
+    const readiness = await questionAIReadiness(db, teacher);
+    expect(readiness).toHaveLength(5);
+    for (const row of readiness) {
+      expect(row.ready).toBe(true);
+      expect(row.modelName).toBe(row.key);
+      expect(Object.keys(row).sort()).toEqual(['key', 'modelName', 'name', 'ready']);
+    }
+    expect(calls).toHaveLength(callsBefore);
+    await expect(questionAIReadiness(db, student)).rejects.toMatchObject({ status: 403 });
     const original = responses['question.analyze'] as object;
     for (const [questionFormat, objectivePayload] of [
       ['CHOICE', { ...choice, correctKeys: null }],

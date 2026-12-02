@@ -4,7 +4,7 @@ import {
   ObjectiveExplanation,
   PhotoAnalysis,
   QuestionAICommand,
-  QuestionDrawingPair,
+  PhotoDrawingResult,
   SvgResponse,
   sanitizeQuestionSvg,
   type VisionImage,
@@ -46,9 +46,9 @@ const tasks = {
       '以 QUESTION 为题干，REFERENCE 为参考图。识别题型、题干、选项或各空，从可见目录选取知识点 ID，新增建议只写名称。保留可读选项和各空；模糊或缺失的正确选项或各空答案分别在 correctKeys 或 acceptedAnswers 填 null，禁止猜测。标出是否有插图，作图题推荐题目与作答编辑器、是否接续原图。',
   },
   'photo-geometry': {
-    output: QuestionDrawingPair,
+    output: PhotoDrawingResult,
     prompt:
-      '按图像重建 tuheng.geometry/3.0.0 毫米图纸。几何与拓扑必须有图像依据。题干仅用 PROBLEM 角色，答案增加 ANSWER 角色。接续模式两图共用题干图元、坐标和 ID，独立模式使用指定学生编辑器。端点与视图引用须存在。',
+      '按图像重建 tuheng.geometry/3.0.0 毫米图纸。几何与拓扑必须有图像依据。题干仅用 PROBLEM 角色，答案增加 ANSWER 角色。答案缺失或无法辨认时 answerGeometryDocument 填 null，保留可辨认的题目图形。接续模式两图共用题干图元、坐标和 ID，独立模式使用指定学生编辑器。端点与视图引用须存在。',
   },
 } as const;
 

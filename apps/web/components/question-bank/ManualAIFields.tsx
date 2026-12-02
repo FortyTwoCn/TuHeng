@@ -5,100 +5,142 @@ import { explanationCommand, questionAI } from './question-client';
 import { ExplanationFields } from './ExplanationFields';
 import { StemFigure } from './QuestionContent';
 
-export function ManualAIFields({
-  draft,
-  update,
-  assets,
-  schoolId,
-  setWorking,
-}: {
+type Props = {
   draft: Draft;
   update: Update;
-  assets: UploadedAsset[];
   schoolId?: string | null;
-  setWorking: (v: boolean) => void;
-}) {
-  const [selected, setSelected] = useState(''),
-    [status, setStatus] = useState(''),
+  setWorking: (value: boolean) => void;
+};
+function useModelAction(setWorking: Props['setWorking']) {
+  const [message, setMessage] = useState(''),
     [error, setError] = useState('');
-  const images = assets.filter((a) => a.mime.startsWith('image/'));
-  const image = images.find((a) => a.id === selected) ?? images[0];
-  const drawing = draft.questionFormat === 'DRAWING';
-  async function generate(svg: boolean) {
+  async function run(action: () => Promise<{ modelName: string; warnings: string[] }>) {
     setWorking(true);
-    setStatus('模型正在处理…');
+    setMessage('模型正在处理…');
     setError('');
     try {
-      const cmd = svg
-        ? { action: 'image-to-svg' as const, questionAssetId: image!.id, schoolId }
-        : explanationCommand(draft, schoolId);
-      if (cmd.action === 'image-to-svg') {
-        const result = await questionAI(cmd);
-        update({ stemSvg: result.stemSvg });
-        setStatus([result.modelName, ...result.warnings].join(' · '));
-      } else {
-        const result = await questionAI(cmd);
-        update({ explanation: result.explanation });
-        setStatus([result.modelName, ...result.warnings].join(' · '));
-      }
+      const result = await action();
+      setMessage([result.modelName, ...result.warnings].join(' · '));
     } catch (e) {
-      setStatus('');
+      setMessage('');
       setError((e as Error).message);
     } finally {
       setWorking(false);
     }
   }
+  return {
+    run,
+    feedback: (
+      <>
+        {message && (
+          <p role="status" className="muted small">
+            {message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="alert error">
+            {error}
+          </p>
+        )}
+      </>
+    ),
+  };
+}
+export function StemVectorFields({
+  draft,
+  update,
+  schoolId,
+  assets,
+  svgOnly,
+  setSvgOnly,
+  setWorking,
+}: Props & {
+  assets: UploadedAsset[];
+  svgOnly: boolean;
+  setSvgOnly: (on: boolean) => void;
+}) {
+  const [selected, setSelected] = useState('');
+  const { run, feedback } = useModelAction(setWorking);
+  const images = assets.filter((a) => a.mime.startsWith('image/'));
+  const image = images.find((a) => a.id === selected) ?? images[0];
+  return (
+    <>
+      {images.length > 1 && (
+        <label>
+          待转换图片
+          <select value={image.id} onChange={(e) => setSelected(e.target.value)}>
+            {images.map((a) => (
+              <option value={a.id} key={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="button-row">
+        {image && (
+          <button
+            type="button"
+            className="button primary"
+            onClick={() =>
+              void run(async () => {
+                const result = await questionAI({
+                  action: 'image-to-svg',
+                  questionAssetId: image.id,
+                  schoolId,
+                });
+                update({ stemSvg: result.stemSvg });
+                return result;
+              })
+            }
+          >
+            {draft.stemSvg ? '重新生成 SVG' : '一键 AI 转为 SVG 矢量图'}
+          </button>
+        )}
+        {draft.stemSvg && (
+          <button type="button" className="button ghost" onClick={() => update({ stemSvg: null })}>
+            清除 SVG
+          </button>
+        )}
+      </div>
+      {feedback}
+      <StemFigure svg={draft.stemSvg} />
+      {draft.stemSvg && (
+        <label className="check">
+          <input type="checkbox" checked={svgOnly} onChange={(e) => setSvgOnly(e.target.checked)} />
+          仅以 SVG 向学生展示题干图（不附加原始草图下载）
+        </label>
+      )}
+      <details>
+        <summary>微调 SVG 代码</summary>
+        <textarea
+          aria-label="SVG 源代码"
+          rows={4}
+          value={draft.stemSvg ?? ''}
+          onChange={(e) => update({ stemSvg: e.target.value || null })}
+        />
+      </details>
+    </>
+  );
+}
+export function ManualAIFields({ draft, update, schoolId, setWorking }: Props) {
+  const { run, feedback } = useModelAction(setWorking);
+  const drawing = draft.questionFormat === 'DRAWING';
   return (
     <section className="panel">
-      {!drawing && (
-        <>
-          <h2>题目矢量插图</h2>
-          {images.length > 1 && (
-            <label>
-              待转换图片
-              <select value={image.id} onChange={(e) => setSelected(e.target.value)}>
-                {images.map((a) => (
-                  <option value={a.id} key={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="button-row">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={!image}
-              onClick={() => void generate(true)}
-            >
-              {draft.stemSvg ? '重新生成 SVG' : 'AI 转为 SVG 矢量图'}
-            </button>
-            {draft.stemSvg && (
-              <button
-                type="button"
-                className="button ghost"
-                onClick={() => update({ stemSvg: null })}
-              >
-                清除 SVG
-              </button>
-            )}
-          </div>
-          <StemFigure svg={draft.stemSvg} />
-          <details>
-            <summary>微调 SVG 代码</summary>
-            <textarea
-              aria-label="SVG 源代码"
-              rows={5}
-              value={draft.stemSvg ?? ''}
-              onChange={(e) => update({ stemSvg: e.target.value || null })}
-            />
-          </details>
-        </>
-      )}
       <div className="panel-heading">
         <h2>{drawing ? '答案作图步骤' : '题目讲解'}</h2>
-        <button type="button" className="button secondary" onClick={() => void generate(false)}>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() =>
+            void run(async () => {
+              const result = await questionAI(explanationCommand(draft, schoolId));
+              update({ explanation: result.explanation });
+              return result;
+            })
+          }
+        >
           {drawing ? 'AI 生成答案作图步骤讲解' : 'AI 生成题目讲解'}
         </button>
       </div>
@@ -106,16 +148,7 @@ export function ManualAIFields({
         value={draft.explanation}
         change={(explanation) => update({ explanation })}
       />
-      {status && (
-        <p role="status" className="muted small">
-          {status}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="alert error">
-          {error}
-        </p>
-      )}
+      {feedback}
     </section>
   );
 }

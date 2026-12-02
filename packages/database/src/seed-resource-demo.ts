@@ -1,7 +1,24 @@
 import { readFile } from 'node:fs/promises';
+import { addDrawing, createDocument, projectPoint } from '@tuheng/geometry-core';
 import { database, prisma } from './index';
 import { createAssignment, createQuestion, publishAssignment, type Actor } from '@tuheng/domain';
 import { uploadAsset } from '../../infrastructure/src/assets';
+
+export function pointProjectionExercise() {
+  const sheet = createDocument('VHW_PROJECTION');
+  const point = { x: 25, y: 15, z: 20 };
+  const [front, top, side] = sheet.views.map((view) => projectPoint(sheet, point, view.id));
+  const frontView = addDrawing(sheet, 'point', sheet.views[0].id, [front], 'teacher');
+  const geometryDocument = addDrawing(frontView, 'point', sheet.views[1].id, [top], 'teacher');
+  const answerGeometryDocument = addDrawing(
+    geometryDocument,
+    'point',
+    sheet.views[2].id,
+    [side],
+    'student',
+  );
+  return { geometryDocument, answerGeometryDocument };
+}
 
 export async function seedResourceDemo() {
   const title = '点的三面投影 · 资源归档演示';
@@ -22,8 +39,9 @@ export async function seedResourceDemo() {
     },
   });
   const version = await createQuestion(database, actor, {
+    ...pointProjectionExercise(),
     title,
-    content: '观察投影图，核对长对正、高平齐和宽相等。',
+    content: '根据已给出的正面投影和水平投影，补出该点的侧面投影。',
     chapter: '演示',
     type: 'POINT_PROJECTION',
     knowledgeIds: ['point'],

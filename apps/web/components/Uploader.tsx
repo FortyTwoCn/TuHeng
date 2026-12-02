@@ -30,10 +30,13 @@ export function Uploader({
 }) {
   const fileRef = useRef<HTMLInputElement>(null),
     cameraRef = useRef<HTMLInputElement>(null);
+  const uploading = useRef(false);
   const [progress, setProgress] = useState<number | null>(null),
     [error, setError] = useState(''),
     [failed, setFailed] = useState<File[]>([]);
   async function upload(files: File[]) {
+    if (uploading.current || !files.length) return;
+    uploading.current = true;
     onUploading?.(true);
     setProgress(0);
     setError('');
@@ -81,6 +84,7 @@ export function Uploader({
       }
     }
     setFailed(fail);
+    uploading.current = false;
     setProgress(null);
     onUploading?.(false);
   }
@@ -90,15 +94,34 @@ export function Uploader({
     <div className="uploader">
       <div
         className="upload-zone"
+        role="group"
+        aria-label={label + '粘贴区域'}
+        tabIndex={0}
+        onPaste={(e) => {
+          if (e.currentTarget.closest('fieldset:disabled')) return;
+          const images = Array.from(e.clipboardData.items)
+            .filter(
+              (item) => item.kind === 'file' && ['image/png', 'image/jpeg'].includes(item.type),
+            )
+            .map((item) => item.getAsFile())
+            .filter((file): file is File => !!file);
+          if (images.length) {
+            e.preventDefault();
+            void upload(images);
+          }
+        }}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          if (progress === null) upload([...e.dataTransfer.files]);
+          if (!e.currentTarget.closest('fieldset:disabled')) void upload([...e.dataTransfer.files]);
         }}
       >
         <UploadCloud size={30} />
         <strong>{label}</strong>
-        <p>拖放文件，或选择本地文件 · JPG / PNG{pdfAllowed ? ' / PDF' : ''} · 单个不超过15MB</p>
+        <p>
+          支持拖放、选择文件或 Ctrl+V 粘贴截图 · JPG / PNG{pdfAllowed ? ' / PDF' : ''} · 单个不超过
+          15 MB
+        </p>
         <div className="button-row">
           <button
             type="button"
@@ -123,6 +146,7 @@ export function Uploader({
           type="file"
           accept={accept}
           multiple={limit > 1}
+          className="upload-file-input"
           hidden
           aria-label={label}
           onChange={(e) => {
@@ -135,9 +159,13 @@ export function Uploader({
           type="file"
           accept="image/*"
           capture="environment"
+          className="upload-file-input"
           hidden
           aria-label="拍照上传"
-          onChange={(e) => upload([...(e.target.files ?? [])])}
+          onChange={(e) => {
+            void upload([...(e.target.files ?? [])]);
+            e.target.value = '';
+          }}
         />
         {progress !== null && (
           <div role="status">

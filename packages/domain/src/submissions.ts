@@ -24,6 +24,10 @@ export async function scheduleRun(
   const bundle = attempt.geometryAnswer ? exportGeometryBundle(attempt.geometryAnswer) : undefined;
   const problemDocument = question.geometryDocument && { ...question.geometryDocument };
   if (problemDocument) delete problemDocument.constructionAnimation;
+  const referenceDocument = question.answerGeometryDocument && {
+    ...question.answerGeometryDocument,
+  };
+  if (referenceDocument) delete referenceDocument.constructionAnimation;
   const request = GradingRequest.parse({
     contractVersion: '1',
     runId: id,
@@ -38,14 +42,7 @@ export async function scheduleRun(
     },
     reference: {
       ...question.reference,
-      ...(question.answerGeometryDocument
-        ? {
-            geometryDocument: {
-              ...question.answerGeometryDocument,
-              constructionAnimation: undefined,
-            },
-          }
-        : {}),
+      ...(referenceDocument ? { geometryDocument: referenceDocument } : {}),
       assets: await Promise.all(question.reference.assetIds.map(ref)),
     },
     rubric: question.rubric,
@@ -56,6 +53,7 @@ export async function scheduleRun(
             schemaVersion: bundle.document.schemaVersion,
             editorType: bundle.document.editorType,
             problemDocument: problemDocument ?? null,
+            ...(referenceDocument ? { referenceDocument } : {}),
             ...(question.continueOnProblem === false ? { continueOnProblem: false } : {}),
             answerDocument: bundle.document,
             derivedRelations: bundle.derivedRelations,
@@ -65,7 +63,11 @@ export async function scheduleRun(
       : {}),
     imageOptions: { maxDimension: 2000, rotate: 0, crop: null },
     strategyVersion: 'geometry-v1',
-    promptVersion: bundle ? 'geometry-review/1.6.0' : 'geometry-review/1.0.0',
+    promptVersion: bundle
+      ? referenceDocument
+        ? 'geometry-review/1.7.0'
+        : 'geometry-review/1.6.0'
+      : 'geometry-review/1.0.0',
     modelConfigId: null,
   });
   const taskKey = attempt.source === 'ASSIGNMENT' ? 'grading.assignment' : 'grading.selftest';
@@ -205,6 +207,8 @@ export async function submitAnswer(
     ensure(question, 'QUESTION_NOT_FOUND');
     const objectiveAnswer = validateObjectiveAnswer(question, input.objectiveAnswer, false);
     const geometryAnswer = validateAnswerGeometry(question, input.geometry);
+    if (question.answerGeometryDocument && source !== 'SELFTEST')
+      ensure(geometryAnswer?.entities.some(isSubmissionGeometry), 'CAD_ANSWER_REQUIRED');
     ensure(
       objectiveAnswer ||
         input.assetIds.length ||

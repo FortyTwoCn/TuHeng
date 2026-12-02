@@ -1,3 +1,4 @@
+import { drawingPair } from '../question-bank-fixture';
 import { resetIdentityFixtureThrottle } from '../identity-fixture';
 import { spawnSync } from 'node:child_process';
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
@@ -25,6 +26,7 @@ import { listGradingJobs } from '../../packages/infrastructure/src/job-records';
 import { listAIInvocations } from '../../packages/infrastructure/src/ai-records';
 import { uploadAsset } from '@tuheng/infrastructure';
 import { readFile } from 'node:fs/promises';
+const diagrams = drawingPair();
 const tag = crypto.randomUUID();
 let server: Server,
   fixture: Awaited<ReturnType<typeof aiFixture>>,
@@ -103,6 +105,7 @@ beforeAll(async () => {
   });
   const f = requestFixture();
   const q = await createQuestion(db, teacher, {
+    ...diagrams,
     title: 'AI test',
     content: f.question.content,
     type: f.question.type,
@@ -153,6 +156,7 @@ describe.sequential(
       const a = await submitAnswer(db, student, {
         itemId,
         assetIds: [assetId],
+        geometry: diagrams.answerGeometryDocument,
         idempotencyKey: crypto.randomUUID(),
       });
       const run = await prisma.gradingRun.findFirstOrThrow({ where: { attemptId: a.id } });

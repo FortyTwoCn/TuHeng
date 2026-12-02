@@ -52,6 +52,7 @@ export interface GeometryEditorProps {
   onExport?: (text: string, kind: DrawingTextKind) => void;
   workspaceMode?: WorkspaceMode;
   autoPreviewSolid?: boolean;
+  solidPreviewDocument?: GeometryDocument;
   referenceInitiallyOpen?: boolean;
   enabledModules?: WorkspaceModules;
   referenceDocument?: GeometryDocument | null;
@@ -87,6 +88,7 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
       onExport,
       workspaceMode = 'drafting',
       autoPreviewSolid = false,
+      solidPreviewDocument,
       referenceInitiallyOpen = false,
       enabledModules,
       referenceDocument,
@@ -151,6 +153,7 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
       doc,
       drawingRevision: revision,
       autoPreviewSolid,
+      solidPreviewDocument: readOnly ? solidPreviewDocument : undefined,
       layout,
       readOnly,
       selected,

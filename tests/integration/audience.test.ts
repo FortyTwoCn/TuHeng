@@ -1,3 +1,4 @@
+import { drawingPair } from '../question-bank-fixture';
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { prisma, database as db } from '@tuheng/database';
@@ -84,6 +85,7 @@ beforeAll(async () => {
   };
   const f = requestFixture(),
     q = await createQuestion(db, teacher, {
+      ...drawingPair(),
       title: '名单测试',
       content: f.question.content,
       type: f.question.type,

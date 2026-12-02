@@ -15,9 +15,7 @@ export async function verifyOnboardedTeaching(teacher: Page, student: Page, stud
   await teacher.getByLabel('作答方式').selectOption('VHW_PROJECTION');
   await draw(teacher, '实线');
   await expect(teacher.locator('[data-kind=segment][data-style=PROBLEM_VISIBLE]')).toHaveCount(1);
-  await teacher.getByLabel('参考作图与关键步骤').fill('检查对应点的长对正、高平齐和宽相等关系。');
-
-  await teacher.getByRole('button', { name: '标准答案图形', exact: true }).click();
+  await teacher.getByRole('button', { name: /② 参考答案图形/ }).click();
   await draw(teacher, '实线', 110, 90);
   await teacher.getByRole('button', { name: /下一步：预览/ }).click();
   await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
@@ -70,7 +68,7 @@ export async function verifyOnboardedTeaching(teacher: Page, student: Page, stud
   expect(await prisma.backgroundJob.findUnique({ where: { runId: run.id } })).not.toBeNull();
   await expect(student.getByRole('heading', { name: '教师正式成绩' })).toHaveCount(0);
   await teacher.goto(`/teacher/reviews/${attemptId}`);
-  await expect(teacher.locator('.geometry-editor')).toBeVisible();
+  await expect(teacher.locator('.qb-reference-preview .geometry-editor')).toBeVisible();
   await teacher.getByLabel('投影关系与作图正确性得分').fill('7.6');
   await teacher.getByLabel('图线表达与作图规范得分').fill('1.8');
   await teacher

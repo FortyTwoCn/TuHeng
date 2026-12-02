@@ -68,15 +68,20 @@ export const questionAITask = {
 const recognizedChoice = z
   .strictObject({
     ...ChoicePayload.shape,
-    correctKeys: ChoicePayload.shape.correctKeys.nullable(),
+    correctKeys: z.union([ChoicePayload.shape.correctKeys, z.tuple([])]).nullable(),
   })
-  .refine((p) => p.correctKeys === null || ChoicePayload.safeParse(p).success);
+  .refine((p) => !p.correctKeys?.length || ChoicePayload.safeParse(p).success);
 const blankFields = FillBlankPayload.shape.blanks.element.shape;
 const recognizedBlanks = z
   .strictObject({
     blanks: z
       .array(
-        z.strictObject({ ...blankFields, acceptedAnswers: blankFields.acceptedAnswers.nullable() }),
+        z.strictObject({
+          ...blankFields,
+          acceptedAnswers: z
+            .union([blankFields.acceptedAnswers, z.array(z.string().trim().length(0)).max(1)])
+            .nullable(),
+        }),
       )
       .min(1)
       .max(20),
@@ -122,4 +127,7 @@ export const AnimatedExplanation = QuestionExplanation.extend({
 export const QuestionDrawingPair = z.strictObject({
   geometryDocument: GeometryDocument,
   answerGeometryDocument: GeometryDocument,
+});
+export const PhotoDrawingResult = QuestionDrawingPair.extend({
+  answerGeometryDocument: GeometryDocument.nullable(),
 });

@@ -11,6 +11,7 @@ import {
   type Actor,
 } from '@tuheng/domain';
 import { uploadAsset, dispatchOutbox } from '@tuheng/infrastructure';
+import { pointProjectionExercise } from '../packages/database/src/seed-resource-demo';
 const url = new URL(process.env.DATABASE_URL!);
 if (
   !['localhost', '127.0.0.1'].includes(url.hostname) ||
@@ -69,7 +70,9 @@ await db.createMany(
   'enrollment',
   students.map((student) => ({ userId: student.id, classId: cls.id })),
 );
+const diagrams = pointProjectionExercise();
 const q = await createQuestion(db, actor, {
+  ...diagrams,
   title: `[压测]点的投影 ${tag}`,
   content: '已知两面投影，求第三投影。仅用于可靠提交与队列压测，不评价模型准确率。',
   type: 'POINT_PROJECTION',
@@ -145,6 +148,7 @@ await Promise.all(
         const at = await submitAnswer(db, a, {
           itemId: item.id,
           assetIds: [asset.id],
+          geometry: diagrams.answerGeometryDocument,
           idempotencyKey: crypto.randomUUID(),
         });
         times.push(performance.now() - t);

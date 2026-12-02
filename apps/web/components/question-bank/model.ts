@@ -111,7 +111,19 @@ export function formatFields(format: QuestionFormat): Partial<Draft> {
 }
 export function initialDraft(chapter: string, initial?: QuestionInput, selftest = false): Draft {
   if (initial)
-    return { ...initial, reference: { ...initial.reference }, rubric: { ...initial.rubric } };
+    return {
+      ...initial,
+      objectivePayload:
+        initial.questionFormat !== 'DRAWING' && !initial.objectivePayload
+          ? formatFields(initial.questionFormat).objectivePayload
+          : initial.objectivePayload,
+      geometryDocument:
+        !selftest && initial.questionFormat === 'DRAWING' && !initial.geometryDocument
+          ? createDocument('THREE_VIEW')
+          : initial.geometryDocument,
+      reference: { ...initial.reference },
+      rubric: { ...initial.rubric },
+    };
   return {
     questionFormat: 'DRAWING',
     visibility: 'PRIVATE',

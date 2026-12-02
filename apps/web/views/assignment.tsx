@@ -128,6 +128,7 @@ export async function AssignmentDetails({
                 key={item.id}
                 itemId={item.id}
                 initial={draft}
+                requiresCadAnswer={item.requiresCadAnswer}
                 problemGeometry={item.question.geometryDocument}
                 draftGeometry={own?.draftGeometry}
                 independentEditor={
@@ -197,6 +198,7 @@ export async function AssignmentDetails({
                       objective={studentFields(item.question.objectivePayload)}
                       draftObjective={own?.draftObjectiveAnswer}
                       initial={draft}
+                      requiresCadAnswer={item.requiresCadAnswer}
                       problemGeometry={item.question.geometryDocument}
                       draftGeometry={own?.draftGeometry}
                       independentEditor={

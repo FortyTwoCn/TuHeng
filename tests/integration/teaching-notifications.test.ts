@@ -1,3 +1,4 @@
+import { drawingPair } from '../question-bank-fixture';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SMTPServer } from 'smtp-server';
 import { readFile } from 'node:fs/promises';
@@ -29,6 +30,7 @@ import {
 import { dispatchNotificationMail } from '../../packages/infrastructure/src/notification-delivery';
 import { activeTermRange, requestFixture } from '../fixtures';
 
+const diagrams = drawingPair();
 const tag = crypto.randomUUID();
 const prefs = { ...defaultNotificationPreferences, emailEnabled: true };
 let teacher: Actor,
@@ -172,6 +174,7 @@ describe.sequential('transactional teaching notifications and real local SMTP', 
     await saveNotificationPreferences(database, student, prefs);
     const f = requestFixture();
     const question = await createQuestion(database, teacher, {
+      ...diagrams,
       title: '投影测试题',
       content: f.question.content,
       type: f.question.type,
@@ -273,6 +276,7 @@ describe.sequential('transactional teaching notifications and real local SMTP', 
       return submitAnswer(database, actor, {
         itemId,
         assetIds: [id],
+        geometry: diagrams.answerGeometryDocument,
         idempotencyKey: crypto.randomUUID(),
       });
     }

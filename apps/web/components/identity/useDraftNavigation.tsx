@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { Dialog } from './Dialog';
 
 /** One visible configuration form owns a draft; saving is acknowledged by its actual command. */
@@ -8,39 +9,11 @@ export function useDraftNavigation(busy = false) {
     [confirm, setConfirm] = useState(false);
   const form = useRef<HTMLFormElement | null>(null),
     pending = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    const follow = (event: MouseEvent) => {
-      if (
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element)
-      )
-        return;
-      const link = event.target.closest<HTMLAnchorElement>('a[href]');
-      if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
-      const url = new URL(link.href, window.location.href);
-      if (url.origin !== window.location.origin || url.href === window.location.href) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (busy) return;
-      pending.current = () => setTimeout(() => window.location.assign(url.href), 0);
-      setConfirm(true);
-    };
-    document.addEventListener('click', follow, true);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      document.removeEventListener('click', follow, true);
-    };
-  }, [dirty, busy]);
+  useLeaveGuard(dirty, (url) => {
+    if (busy) return;
+    pending.current = () => setTimeout(() => window.location.assign(url.href), 0);
+    setConfirm(true);
+  });
   function changed(e: FormEvent<HTMLElement>) {
     if (!(e.target instanceof HTMLElement)) return;
     const editing = e.target.closest<HTMLFormElement>('form[data-config-form]');

@@ -1,22 +1,28 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type QuestionInput } from '@tuheng/contracts';
+import { useConfirmation } from '@tuheng/ui';
 import { Camera, PenLine } from 'lucide-react';
 import { action } from './Actions';
+import { useLeaveGuard } from './useLeaveGuard';
 import { ManualQuestionFields } from './question-bank/ManualQuestionFields';
 import { PhotoQuestionImport } from './question-bank/PhotoQuestionImport';
 import { QuestionConfirmReview } from './question-bank/QuestionConfirmReview';
 import {
   initialDraft,
+  formatFields,
   questionsHref,
   type Attachments,
   type Taxonomy,
   type Update,
 } from './question-bank/model';
-import { prepareQuestion } from './question-bank/prepare-question';
+import { prepareQuestion, type QuestionIssue } from './question-bank/prepare-question';
+import { useQuestionDraftSession } from './question-bank/useQuestionDraftSession';
+import { QuestionModelStatus, useQuestionModels } from './question-bank/QuestionModelStatus';
 
+type View = 'manual' | 'photo' | 'review';
 export function QuestionEditor({
   area = 'teacher',
   taxonomy,
@@ -28,19 +34,22 @@ export function QuestionEditor({
   schoolId,
   initialAssets,
   lockScope = false,
+  ownerId = '',
 }: {
   area?: 'teacher' | 'school' | 'admin';
   taxonomy?: Taxonomy;
   knowledge?: Taxonomy['knowledgePoints'];
   selftest?: boolean;
   folders?: { id: string; title: string }[];
-  initial?: QuestionInput;
+  initial?: QuestionInput & { id: string; ownerId: string };
   questionId?: string;
   schoolId?: string | null;
   initialAssets?: Attachments;
   lockScope?: boolean;
+  ownerId?: string;
 }) {
-  const router = useRouter();
+  const router = useRouter(),
+    confirm = useConfirmation();
   const [catalog, setCatalog] = useState<Taxonomy>(
     taxonomy ?? { knowledgePoints: knowledge, chapters: [] },
   );
@@ -51,52 +60,113 @@ export function QuestionEditor({
       selftest,
     ),
   );
-  const [files, setFiles] = useState<Attachments>(initialAssets ?? { stem: [], reference: [] }),
-    [suggestions, setSuggestions] = useState<string[]>([]);
-  const [view, setView] = useState<'manual' | 'photo' | 'review'>('manual'),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+  const [files, setFiles] = useState<Attachments>(initialAssets ?? { stem: [], reference: [] });
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [svgOnly, setSvgOnly] = useState(
+    !(
+      initial?.stemSvg &&
+      initialAssets?.stem.some(
+        (f) => initial.assetIds.includes(f.id) && f.mime.startsWith('image/'),
+      )
+    ),
+  );
+  const [view, setView] = useState<View>('manual'),
+    [tab, setTab] = useState<'problem' | 'answer'>('problem');
+  const [busy, setBusy] = useState(false),
+    [saving, setSaving] = useState(false),
+    submitting = useRef(false);
+  const [uploads, setUploads] = useState(0),
+    [generation, setGeneration] = useState(0);
+  const [issue, setIssue] = useState<QuestionIssue>(),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState('');
   const [folderId, setFolder] = useState(''),
     [mode, setMode] = useState('SEPARATE');
-  const [uploads, setUploads] = useState(0);
-  const onUploading = (active: boolean) => setUploads((n) => n + (active ? 1 : -1));
+  const snapshot = useMemo(
+    () => ({ draft, files, svgOnly, suggestions }),
+    [draft, files, svgOnly, suggestions],
+  );
+  const fingerprint = useMemo(() => JSON.stringify(snapshot), [snapshot]);
+  const [baseline, setBaseline] = useState(fingerprint);
+  const dirty = fingerprint !== baseline || !!folderId || mode !== 'SEPARATE';
+  const session = useQuestionDraftSession(
+    !selftest && !questionId && ownerId
+      ? 'tuheng:question-draft:' + area + ':' + (schoolId ?? 'platform')
+      : null,
+    ownerId,
+    snapshot,
+    dirty,
+  );
+  const modelState = useQuestionModels(!selftest, schoolId);
+  const modelStatus = <QuestionModelStatus {...modelState} admin={area === 'admin'} />;
+  const pending = busy || saving || uploads > 0;
+  const update: Update = (patch) => {
+    setDraft((old) => ({ ...old, ...patch }));
+    setIssue(undefined);
+  };
   const mergeFiles = (patch: Partial<Attachments>) => setFiles((old) => ({ ...old, ...patch }));
-  const pending = busy || uploads > 0;
-  const update: Update = (patch) => setDraft((old) => ({ ...old, ...patch }));
+  const onUploading = (active: boolean) => setUploads((n) => n + (active ? 1 : -1));
   const href = selftest ? '/student/selftests' : questionsHref(area, schoolId, draft.visibility);
-  function show(v: typeof view) {
-    setView(v);
+  useLeaveGuard(dirty && !saving, (url) => {
+    void confirm('题目尚未保存，确定离开当前页面？').then((leave) => {
+      if (leave) router.push(url.pathname + url.search + url.hash);
+    });
+  });
+  useEffect(() => {
+    if (!issue || view !== 'manual') return;
+    const el = document.getElementById('qb-' + issue.field);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [issue, view]);
+  function show(next: View) {
+    setView(next);
     setError('');
+    setIssue(undefined);
+    setNotice('');
     window.scrollTo(0, 0);
   }
-  function prepare(v: QuestionInput) {
-    return prepareQuestion(
-      v,
-      files,
-      !selftest &&
-        (!initial?.geometryDocument ||
-          !!initial.answerGeometryDocument ||
-          v.continueOnProblem === false),
-    );
+  function locate(problem: QuestionIssue, photo = false) {
+    show('manual');
+    if (problem.field === 'drawing-answer') setTab('answer');
+    if (problem.field === 'drawing-problem') setTab('problem');
+    setIssue(problem);
+    if (photo) setNotice('AI 已提取题干与图形，请人工核对补全后再提交。' + problem.message);
   }
-  function review(v: QuestionInput) {
-    setDraft(prepare(v));
+  function review(value: QuestionInput, photo = false) {
+    const result = prepareQuestion(value, files, { selftest, svgOnly });
+    if (!result.ok) {
+      locate(result.issue, photo);
+      return result.issue;
+    }
+    setDraft(result.data);
     show('review');
   }
-  async function save() {
-    if (busy) return;
+  async function save(intent: 'submit' | 'continue' | 'draft') {
+    if (pending || submitting.current) return;
+    const staging = intent === 'draft';
+    const result = prepareQuestion(draft, files, { selftest, svgOnly, pending: staging });
+    if (!result.ok) {
+      locate(result.issue);
+      return;
+    }
+    const v = result.data,
+      stamp = Date.now();
+    const visibility = staging && v.visibility === 'PUBLIC' ? 'PRIVATE' : v.visibility;
+    const copyDraft =
+      staging && initial && (initial.ownerId !== ownerId || initial.visibility !== visibility);
     setError('');
-    setBusy(true);
+    setSaving(true);
+    submitting.current = true;
     try {
-      const v = prepare(draft),
-        stamp = Date.now();
       const question = {
         ...v,
-        confirmed: !selftest,
+        visibility,
+        confirmed: !selftest && !staging,
+        ...(staging ? { draft: true } : {}),
         reference: {
           ...v.reference,
           source: selftest ? 'STUDENT' : 'TEACHER',
-          verified: !selftest,
+          verified: !selftest && !staging,
           version: 'ref-' + stamp,
         },
         rubric: { ...v.rubric, version: 'rubric-' + stamp },
@@ -107,16 +177,94 @@ export function QuestionEditor({
           { title: v.title, folderId: folderId || null, mode, question },
           'STUDENT',
         );
-      else await action('question', { question, questionId, schoolId }, 'STAFF');
-      router.push(href);
-      router.refresh();
+      else
+        await action(
+          'question',
+          {
+            question,
+            schoolId,
+            questionId: copyDraft ? undefined : questionId,
+            sourceVersionId: copyDraft ? initial?.id : undefined,
+          },
+          'STAFF',
+        );
+      session.clear();
+      if (intent === 'continue') {
+        const next = { ...initialDraft(v.chapter), ...formatFields(v.questionFormat), visibility };
+        const fresh = {
+          draft: next,
+          files: { stem: [], reference: [] },
+          svgOnly: true,
+          suggestions: [],
+        };
+        setBaseline(JSON.stringify(fresh));
+        setDraft(next);
+        setFiles(fresh.files);
+        setSvgOnly(true);
+        setSuggestions([]);
+        setGeneration((n) => n + 1);
+        setTab('problem');
+        show('manual');
+        setNotice('已提交至题库，可以继续添加下一题。');
+        setSaving(false);
+        submitting.current = false;
+      } else {
+        const target = selftest ? href : questionsHref(area, schoolId, visibility);
+        if (!selftest) {
+          try {
+            sessionStorage.setItem(
+              'tuheng:question-notice',
+              staging ? '已暂存为待确认草稿。' : '题目已正式提交至题库。',
+            );
+          } catch {
+            /* Navigation still succeeds. */
+          }
+        }
+        router.push(target);
+        router.refresh();
+      }
     } catch (e) {
       setError((e as Error).message);
-      setBusy(false);
+      setSaving(false);
+      submitting.current = false;
     }
   }
   return (
     <div className="editor question-workbench">
+      {session.recovery && (
+        <section className="alert" role="status">
+          <strong>检测到上次未提交的出题草稿</strong>
+          <div className="button-row">
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => {
+                const stored = session.recovery!;
+                session.clear();
+                setDraft(stored.draft);
+                setFiles(stored.files);
+                setSvgOnly(stored.svgOnly);
+                setSuggestions(stored.suggestions);
+                show('manual');
+                setNotice('已恢复上次的出题草稿。');
+              }}
+            >
+              恢复草稿
+            </button>
+            <button type="button" className="button secondary" onClick={session.clear}>
+              丢弃草稿
+            </button>
+          </div>
+        </section>
+      )}
+      {session.storageError && (
+        <p className="alert">浏览器暂存空间不足或不可用，请使用“暂存为待确认草稿”保存。</p>
+      )}
+      {notice && (
+        <p role="status" className="alert qb-notice">
+          {notice}
+        </p>
+      )}
       {!selftest && !questionId && view !== 'review' && (
         <div className="qb-tabs qb-entry" aria-label="录入模式">
           {(['manual', 'photo'] as const).map((v, i) => (
@@ -134,6 +282,7 @@ export function QuestionEditor({
       )}
       {!selftest && !questionId && (
         <PhotoQuestionImport
+          key={'photo-' + generation}
           uploading={uploads > 0}
           active={view === 'photo'}
           draft={draft}
@@ -142,15 +291,17 @@ export function QuestionEditor({
           setFiles={mergeFiles}
           onUploading={onUploading}
           schoolId={schoolId}
-          busy={busy}
+          busy={busy || saving}
           setBusy={setBusy}
           onManual={() => show('manual')}
-          onReview={review}
+          onPhoto={() => show('photo')}
+          onReview={(v) => review(v, true)}
           onSuggestions={setSuggestions}
+          modelStatus={modelStatus}
         />
       )}
       {view === 'manual' && (
-        <fieldset className="qb-fields" disabled={busy}>
+        <fieldset key={generation} className="qb-fields" disabled={busy || saving}>
           <ManualQuestionFields
             draft={draft}
             update={update}
@@ -165,6 +316,15 @@ export function QuestionEditor({
             lockScope={lockScope}
             suggestions={suggestions}
             working={setBusy}
+            issue={issue}
+            tab={tab}
+            setTab={setTab}
+            legacy={
+              !!initial && initial.questionFormat === 'DRAWING' && !initial.answerGeometryDocument
+            }
+            svgOnly={svgOnly}
+            setSvgOnly={setSvgOnly}
+            modelStatus={modelStatus}
           />
           {selftest && (
             <section className="panel">
@@ -195,11 +355,7 @@ export function QuestionEditor({
       {view === 'review' && (
         <>
           <h2>教师终审确认</h2>
-          <QuestionConfirmReview
-            draft={draft}
-            catalog={catalog}
-            edit={(explanation) => update({ explanation })}
-          />
+          <QuestionConfirmReview draft={draft} catalog={catalog} edit={update} />
         </>
       )}
       {error && (
@@ -218,30 +374,49 @@ export function QuestionEditor({
               >
                 返回修改
               </button>
-              <button className="button primary" disabled={pending} onClick={() => void save()}>
+              <button
+                className="button primary"
+                disabled={pending}
+                onClick={() => void save('submit')}
+              >
                 确认无误，正式提交至题库
               </button>
+              {!questionId && (
+                <button
+                  className="button secondary"
+                  disabled={pending}
+                  onClick={() => void save('continue')}
+                >
+                  提交并继续添加下一题
+                </button>
+              )}
             </>
           ) : (
-            <button
-              className="button primary"
-              disabled={pending}
-              onClick={() => {
-                if (selftest) void save();
-                else
-                  try {
-                    review(draft);
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-              }}
-            >
-              {selftest
-                ? '保存私人题集'
-                : draft.questionFormat === 'DRAWING'
-                  ? '下一步：预览 3D 与步骤并确认入库'
-                  : '下一步：预览并确认入库'}
-            </button>
+            <>
+              <button
+                className="button primary"
+                disabled={pending}
+                onClick={() => (selftest ? void save('submit') : review(draft))}
+              >
+                {selftest
+                  ? '保存私人题集'
+                  : draft.questionFormat === 'DRAWING'
+                    ? '下一步：预览 3D 与步骤并确认入库'
+                    : '下一步：预览并确认入库'}
+              </button>
+              {!selftest && (
+                <button
+                  className="button secondary"
+                  disabled={pending}
+                  onClick={() => void save('draft')}
+                >
+                  暂存为待确认草稿
+                </button>
+              )}
+              {!selftest && draft.visibility === 'PUBLIC' && (
+                <small>待确认草稿存入私有题库。</small>
+              )}
+            </>
           )}
           <Link className="button ghost" href={href}>
             {selftest ? '返回我的自测' : '返回题库'}

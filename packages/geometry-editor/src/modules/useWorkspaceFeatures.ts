@@ -12,6 +12,7 @@ export function useWorkspaceFeatures({
   doc,
   drawingRevision,
   autoPreviewSolid,
+  solidPreviewDocument,
   layout,
   readOnly,
   selected,
@@ -24,6 +25,7 @@ export function useWorkspaceFeatures({
   doc: GeometryDocument;
   drawingRevision: object;
   autoPreviewSolid: boolean;
+  solidPreviewDocument?: GeometryDocument;
   layout: WorkspaceLayout;
   readOnly: boolean;
   selected: string[];
@@ -51,23 +53,35 @@ export function useWorkspaceFeatures({
       layout.showNarrationPane();
     },
   });
-  const auditNeeded = layout.showAudit || layout.showSolid;
+  const auditNeeded = layout.showAudit || (layout.showSolid && !solidPreviewDocument);
   const preliminary = useMemo(
     () => (auditNeeded ? inspectDrawing(doc).report : undefined),
     [doc, auditNeeded],
   );
-  const verify = layout.solidEnabled && !!preliminary?.canReconstruct3D;
+  const solidDoc = solidPreviewDocument ?? doc;
+  const solidRevision = useMemo(
+    () => (solidPreviewDocument ? JSON.stringify(solidPreviewDocument) : revision),
+    [solidPreviewDocument, revision],
+  );
+  const projections = useMemo(() => {
+    if (!solidPreviewDocument) return preliminary;
+    if (layout.showSolid) return inspectDrawing(solidPreviewDocument).report;
+  }, [solidPreviewDocument, layout.showSolid, preliminary]);
+  const verify = layout.solidEnabled && !!projections?.canReconstruct3D;
   const solid = useSolidPreview(
-    doc,
-    revision,
+    solidDoc,
+    solidRevision,
     layout.showSolid,
     selected,
     verify,
     autoPreviewSolid,
+    !solidPreviewDocument,
   );
-  const audit = useDrawingAudit(
+  const solidReport =
     solid.audit ??
-      (verify && preliminary ? { ...preliminary, canReconstruct3D: false } : preliminary),
+    (verify && projections ? { ...projections, canReconstruct3D: false } : projections);
+  const audit = useDrawingAudit(
+    solidPreviewDocument ? preliminary : solidReport,
     revision,
     layout.showAudit,
   );
@@ -77,6 +91,8 @@ export function useWorkspaceFeatures({
     animation,
     audit,
     solid,
+    solidReport,
+    separateSolid: !!solidPreviewDocument,
     reference,
     resetTeachingInteraction() {
       resetCommand();
@@ -91,7 +107,7 @@ export function useWorkspaceFeatures({
       layout.setAuthoring(mode === 'author');
     },
     generateSolid() {
-      if (!layout.solidEnabled || !audit.report?.canReconstruct3D) return;
+      if (!layout.solidEnabled || !solidReport?.canReconstruct3D) return;
       if (layout.mode !== 'teaching' && !layout.showSolid) {
         resetCommand();
         layout.changeMode('teaching');

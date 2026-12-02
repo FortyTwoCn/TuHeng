@@ -66,11 +66,19 @@ export async function listAssignments(db: DataPort, a: Actor, selectedSchoolId?:
     ).values(),
   ].sort((a, b) => b.dueAt.getTime() - a.dueAt.getTime());
 }
+function teachingQuestion(q: Entities['questionVersion']) {
+  return { ...q, reference: { ...q.reference, privateStemAssetIds: undefined } };
+}
 function withheldReference(q: Entities['questionVersion']) {
   const payload = q.objectivePayload;
   return {
     ...q,
-    reference: { ...q.reference, content: '成绩发布且教师开放后可见', assetIds: [] },
+    reference: {
+      ...q.reference,
+      privateStemAssetIds: undefined,
+      content: '成绩发布且教师开放后可见',
+      assetIds: [],
+    },
     analysis: null,
     answerGeometryDocument: null,
     explanation: null,
@@ -175,7 +183,8 @@ export async function assignmentDetails(
             attempts.some((at) => at.ownerId === a.id && at.publishedDecisionId));
         return {
           ...item,
-          question: allowedReference ? q : withheldReference(q),
+          requiresCadAnswer: !!q.answerGeometryDocument,
+          question: allowedReference ? teachingQuestion(q) : withheldReference(q),
           submissions,
           attempts,
         };
@@ -236,7 +245,9 @@ export async function viewAttempt(db: DataPort, a: Actor, id: string) {
     attempt,
     assignment,
     teacher: !!teacher,
-    question: showReference ? q : withheldReference(q),
+    showReference,
+    requiresCadAnswer: !!q.answerGeometryDocument,
+    question: showReference ? teachingQuestion(q) : withheldReference(q),
     assets: await db.list('storedAsset', { id: { in: assets.map((s) => s.assetId) } }),
     runs: runs.map((r) => ({
       id: r.id,
@@ -301,18 +312,21 @@ export async function listReviews(db: DataPort, a: Actor) {
     { orderBy: 'submittedAt', desc: true, take: 200 },
   );
   return Promise.all(
-    attempts.map(async (attempt) => ({
-      attempt,
-      question: await db.get('questionVersion', attempt.questionVersionId),
-      owner: (await db.get('user', attempt.ownerId))?.name,
-      run: (
-        await db.list(
-          'gradingRun',
-          { attemptId: attempt.id },
-          { orderBy: 'createdAt', desc: true, take: 1 },
-        )
-      )[0],
-    })),
+    attempts.map(async (attempt) => {
+      const question = await db.get('questionVersion', attempt.questionVersionId);
+      return {
+        attempt,
+        question: question && teachingQuestion(question),
+        owner: (await db.get('user', attempt.ownerId))?.name,
+        run: (
+          await db.list(
+            'gradingRun',
+            { attemptId: attempt.id },
+            { orderBy: 'createdAt', desc: true, take: 1 },
+          )
+        )[0],
+      };
+    }),
   );
 }
 export async function listSelfTests(db: DataPort, a: Actor) {
@@ -416,7 +430,8 @@ export async function canReadAsset(
   for (const q of questions) {
     const stem = q.assetIds.includes(id),
       reference = q.reference.assetIds.includes(id);
-    if (!stem && !reference) continue;
+    const source = q.reference.privateStemAssetIds?.includes(id);
+    if (!stem && !reference && !source) continue;
     const owner = await db.get('question', q.questionId);
     if (
       owner?.ownerId === a.id &&
@@ -434,10 +449,11 @@ export async function canReadAsset(
       const schoolId = await questionBankScope(db, a, selectedSchoolId);
       if (
         (stem && visibleQuestion(a, owner, schoolId)) ||
-        (reference && editableQuestion(a, owner, schoolId))
+        ((reference || source) && editableQuestion(a, owner, schoolId))
       )
         return asset;
     }
+    if (!stem && !reference) continue;
     const items = await db.list('assignmentItem', { questionVersionId: q.id });
     for (const item of items) {
       const ass = await db.get('assignment', item.assignmentId);

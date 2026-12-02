@@ -44,12 +44,19 @@ describe('independent grading core', () => {
         schemaVersion: answer.schemaVersion,
         editorType: answer.editorType,
         problemDocument: problem,
+        referenceDocument: answer,
         answerDocument: answer,
         derivedRelations: bundle.derivedRelations,
         narrative: bundle.narrative,
       },
     });
     expect(GradingRequest.safeParse({ ...request, promptVersion: 'geometry-review/1.5.0' }).success).toBe(true);
+    expect(
+      GradingRequest.safeParse({
+        ...request,
+        geometryEvidence: { ...request.geometryEvidence, referenceDocument: undefined },
+      }).success,
+    ).toBe(true);
     for (const promptVersion of ['geometry-review/1.0.0', 'geometry-review/1.4.0'])
       expect(GradingRequest.safeParse({ ...request, promptVersion }).success).toBe(false);
     expect(GradingRequest.safeParse({
@@ -60,6 +67,9 @@ describe('independent grading core', () => {
       const parts = body.messages[1].content;
       expect(parts.some((part: { type: string }) => part.type === 'image_url')).toBe(false);
       expect(parts[0].text).toContain(answer.entities.at(-1)!.id);
+      expect(JSON.parse(parts[0].text.split('\n')[0]).geometryEvidence.referenceDocument).toEqual(
+        answer,
+      );
       return new Response(
         JSON.stringify({
           choices: [{ message: { content: JSON.stringify(evaluationFixture()) } }],

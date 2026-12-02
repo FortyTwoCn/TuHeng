@@ -1,5 +1,5 @@
 import { prepareLogin } from './identity-login';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { choose, draw, settings, closePanels, properties } from './editor-controls';
 import { performanceDocument } from '../geometry-fixtures';
@@ -15,7 +15,7 @@ async function login(page: Page, who = 'teacher') {
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/${who}/dashboard`));
 }
-async function showNarration(page: Page) {
+async function showNarration(page: Page | Locator) {
   await page
     .getByRole('group', { name: '工作区模式' })
     .getByRole('button', { name: '讲解' })
@@ -312,9 +312,7 @@ test('teacher geometry question is versioned and student submits a pure vector s
     .getByRole('button', { name: '退出展开', exact: true })
     .click();
   await expect(teacher).toHaveURL('/teacher/questions/new');
-  await teacher.getByLabel('参考作图与关键步骤').fill('对应投影的横坐标一致。');
-
-  await teacher.getByRole('button', { name: '标准答案图形', exact: true }).click();
+  await teacher.getByRole('button', { name: /② 参考答案图形/ }).click();
   await draw(teacher, '实线', 110, 90);
   await teacher.getByRole('button', { name: /下一步：预览/ }).click();
   await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
@@ -461,12 +459,14 @@ test('teacher geometry question is versioned and student submits a pure vector s
   const id = student.url().split('/').at(-1);
   await teacher.emulateMedia({ reducedMotion: 'reduce' });
   await teacher.goto(`/teacher/reviews/${id}`);
-  await expect(teacher.locator('.geometry-editor')).toBeVisible();
+  const reviewedAnswer = teacher
+    .locator('.panel')
+    .filter({ has: teacher.getByRole('heading', { name: '作答图纸', exact: true }) })
+    .locator('.geometry-editor');
+  await expect(reviewedAnswer).toBeVisible();
   await expect(teacher.locator('[data-kind=segment][data-style=ANSWER_HIDDEN]')).toHaveCount(1);
-  await expect(
-    teacher.locator('.geometry-editor').getByRole('button', { name: '撤销', exact: true }),
-  ).toBeDisabled();
-  await showNarration(teacher);
+  await expect(reviewedAnswer.getByRole('button', { name: '撤销', exact: true })).toBeDisabled();
+  await showNarration(reviewedAnswer);
   await expect(teacher.getByRole('heading', { name: firstStep })).toBeVisible();
   await expect(teacher.getByRole('button', { name: '编排步骤', exact: true })).toHaveCount(0);
   const animated = teacher.locator('[data-construction-play-key] .geo-ink-trace').first();

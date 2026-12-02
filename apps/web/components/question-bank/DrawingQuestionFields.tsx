@@ -9,16 +9,25 @@ export function DrawingQuestionFields({
   draft: d,
   update,
   selftest = false,
+  tab,
+  setTab,
+  legacy = false,
 }: {
   draft: Draft;
   update: Update;
   selftest?: boolean;
+  tab: 'problem' | 'answer';
+  setTab: (tab: 'problem' | 'answer') => void;
+  legacy?: boolean;
 }) {
   const confirm = useConfirmation();
-  const [tab, setTab] = useState<'problem' | 'answer'>('problem'),
-    [error, setError] = useState('');
+  const [error, setError] = useState('');
   const stem = d.geometryDocument,
     answer = d.answerGeometryDocument;
+  const counts = {
+    problem: stem?.entities.length ?? 0,
+    answer: answer?.entities.filter(isSubmissionGeometry).length ?? 0,
+  };
   const editors = Object.entries(editorRegistry).map(([key, def]) => (
     <option key={key} value={key}>
       {def.name}
@@ -70,6 +79,11 @@ export function DrawingQuestionFields({
   return (
     <section className="panel qb-cad">
       <h2>作图设置</h2>
+      {legacy && (
+        <p className="alert">
+          此题的旧版本使用图片或文字参考答案。请补绘标准参考答案图形，再确认新版本。
+        </p>
+      )}
       <label>
         题目图形编辑器
         <select
@@ -88,7 +102,7 @@ export function DrawingQuestionFields({
           }}
         >
           {editors}
-          <option value="IMAGE">图片作答</option>
+          {selftest && <option value="IMAGE">图片作答</option>}
         </select>
       </label>
       {stem && !selftest && (
@@ -129,7 +143,8 @@ export function DrawingQuestionFields({
         <div className="qb-tabs" role="group" aria-label="编辑图纸">
           {(['problem', 'answer'] as const).map((v, i) => (
             <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>
-              {['题目图形', '标准答案图形'][i]}
+              {['① 题目图形（标准编辑器）', '② 参考答案图形（标准编辑器）'][i]}
+              <small>{counts[v] ? '已绘 ' + counts[v] + ' 项 ✓' : '待绘制'}</small>
             </button>
           ))}
         </div>

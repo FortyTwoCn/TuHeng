@@ -28,7 +28,10 @@ export const QuestionAnalysis = (r: GradingRequest) => ({
   type: r.question.type,
   knowledgeIds: r.question.knowledgeIds,
 });
-export const ReferenceAnalysis = (r: GradingRequest) => r.reference;
+export const ReferenceAnalysis = (r: GradingRequest) =>
+  r.geometryEvidence?.referenceDocument
+    ? { ...r.reference, geometryDocument: undefined }
+    : r.reference;
 export const RubricResolution = (r: GradingRequest) => r.rubric;
 export const SubmissionAnalysis = (images: VisionImage[]) =>
   images.filter((i) => i.role === 'SUBMISSION');

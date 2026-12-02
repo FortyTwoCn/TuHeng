@@ -4,13 +4,13 @@ import { type z } from 'zod';
 import {
   type PhotoAnalysis,
   type QuestionAICommand,
-  type QuestionDrawingPair,
+  type PhotoDrawingResult,
   type QuestionExplanation,
 } from '@tuheng/contracts';
 
 type Results = {
   'photo-analyze': z.infer<typeof PhotoAnalysis>;
-  'photo-geometry': z.infer<typeof QuestionDrawingPair>;
+  'photo-geometry': z.infer<typeof PhotoDrawingResult>;
   'image-to-svg': { stemSvg: string };
   explain: { explanation: QuestionExplanation };
   animation: { explanation: QuestionExplanation };

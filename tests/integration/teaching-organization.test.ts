@@ -258,6 +258,7 @@ describe.sequential('scoped teaching organization and historical assignments', (
     const v = await createQuestion(database, t, {
       title: '制图题',
       geometryDocument: stem,
+      answerGeometryDocument: addDrawing(stem, 'point', 'view-0', [{ x: 2, y: 3 }], 'student'),
       content: f.question.content,
       type: f.question.type,
       chapter: '第一章',

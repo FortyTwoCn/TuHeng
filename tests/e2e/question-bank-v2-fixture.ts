@@ -85,7 +85,12 @@ export function mockQuestionModels() {
   const base = new URL(process.env.TEST_AI_BASE_URL ?? 'http://127.0.0.1:34123/v1');
   if (base.hostname !== '127.0.0.1') throw Error('题库测试模型只允许使用隔离的本地 HTTP 服务');
   const calls: string[] = [],
-    state = { drawing: false, failSvg: false };
+    state = {
+      drawing: false,
+      failSvg: false,
+      missing: null as 'choice' | 'fill' | 'drawing' | null,
+      chapter: '视图与投影',
+    };
   const summary = {
     summary: '按投影方向判断视图。',
     steps: ['找出投影方向', '核对可见轮廓'],
@@ -103,9 +108,17 @@ export function mockQuestionModels() {
       result = {
         title: state.drawing ? '由三视图重建立体' : '从图中识别俯视方向',
         content: '观察给出的投影并完成作答。',
-        questionFormat: state.drawing ? 'DRAWING' : 'CHOICE',
-        objectivePayload: state.drawing ? null : choice,
-        chapter: '视图与投影',
+        questionFormat: state.drawing
+          ? 'DRAWING'
+          : state.missing === 'fill'
+            ? 'FILL_BLANK'
+            : 'CHOICE',
+        objectivePayload: state.drawing
+          ? null
+          : state.missing === 'fill'
+            ? { blanks: [{ id: 'view', acceptedAnswers: [''] }] }
+            : { ...choice, correctKeys: state.missing === 'choice' ? [] : choice.correctKeys },
+        chapter: state.chapter,
         knowledgeIds: [],
         suggestedKnowledge: ['投影方向'],
         hasIllustration: true,
@@ -123,7 +136,7 @@ export function mockQuestionModels() {
     } else if (model === actualModel('question.extract_geometry'))
       result = {
         geometryDocument: drawingPair().geometryDocument,
-        answerGeometryDocument: boxDrawing(),
+        answerGeometryDocument: state.missing === 'drawing' ? null : boxDrawing(),
       };
     else if (model === actualModel('question.animation'))
       result = {

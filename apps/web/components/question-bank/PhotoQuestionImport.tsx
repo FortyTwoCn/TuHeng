@@ -1,41 +1,14 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { PhotoProgress, PhotoAnalysisFields, newSteps, type Step } from './PhotoImportSteps';
 import { questionAITask, type PhotoAnalysis } from '@tuheng/contracts';
 import { createDocument } from '@tuheng/geometry-core';
+import { answerIssue, type QuestionIssue } from './prepare-question';
 import type { z } from 'zod';
 import { Uploader, type UploadedAsset } from '../Uploader';
 import { ScopePicker } from './ScopePicker';
 import { explanationCommand, questionAI } from './question-client';
 import { formatFields, type Attachments, type Draft, type Update } from './model';
 
-type Step = {
-  state: '等待' | '进行中' | '完成' | '跳过' | '失败';
-  task?: string;
-  model?: string;
-  ms?: number;
-  note?: string;
-};
-const newSteps = (): Step[] => Array.from({ length: 4 }, () => ({ state: '等待' }));
-function Progress({ steps }: { steps: Step[] }) {
-  return (
-    <ol className="qb-progress" aria-label="AI 录入进度" aria-live="polite">
-      {steps.map((s, i) => (
-        <li key={i} data-state={s.state}>
-          <span className="qb-step-number">{i + 1}</span>
-          <div>
-            <strong>{['识别题目与考点', '提取图形', '生成讲解与步骤', '组装终审草稿'][i]}</strong>
-            <small>
-              {[s.task, s.model, s.ms != null ? (s.ms / 1000).toFixed(2) + ' 秒' : null]
-                .filter(Boolean)
-                .join(' · ')}
-            </small>
-            {s.note && <p>{s.note}</p>}
-          </div>
-          <span>{s.state}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 function fromAnalysis(base: Draft, a: z.infer<typeof PhotoAnalysis>): Draft {
   const p = a.objectivePayload;
   const fields = formatFields(a.questionFormat);
@@ -70,6 +43,8 @@ export function PhotoQuestionImport({
   busy,
   setBusy,
   onManual,
+  onPhoto,
+  modelStatus,
   onReview,
   onSuggestions,
   onUploading,
@@ -86,11 +61,14 @@ export function PhotoQuestionImport({
   busy: boolean;
   setBusy: (v: boolean) => void;
   onManual: () => void;
-  onReview: (v: Draft) => void;
+  onPhoto: () => void;
+  modelStatus: ReactNode;
+  onReview: (v: Draft) => QuestionIssue | undefined;
   onSuggestions: (s: string[]) => void;
 }) {
   const [steps, setSteps] = useState(newSteps),
     [analysis, setAnalysis] = useState<z.infer<typeof PhotoAnalysis>>(),
+    [pause, setPause] = useState(false),
     [next, setNext] = useState(0);
   function resetFiles(key: keyof Attachments, v: UploadedAsset[]) {
     setFiles({ [key]: v });
@@ -101,12 +79,15 @@ export function PhotoQuestionImport({
   function mark(i: number, step: Step) {
     setSteps((old) => old.map((s, n) => (i === n ? step : s)));
   }
-  async function start() {
-    if (busy || !files.stem[0]) return;
+  async function start(from = next, single = false) {
+    if (busy || uploading || !files.stem[0] || from >= 4) return;
+    onPhoto();
     setBusy(true);
+    setSteps((old) => old.map((s, n) => (n < from ? s : { state: '等待' })));
+    setNext(from);
     let d = draft,
       a = analysis,
-      i = next,
+      i = from,
       started = 0,
       task = '';
     const photos = {
@@ -140,15 +121,16 @@ export function PhotoQuestionImport({
         onSuggestions(a.suggestedKnowledge);
         done(result);
         i++;
+        if (pause || single) return;
       }
       if (!a) throw Error('请重新选择题目图片并开始识别');
       if (i === 1) {
-        if (a.questionFormat === 'DRAWING') {
+        if (d.questionFormat === 'DRAWING') {
           begin('photo-geometry');
           const result = await questionAI({
             action: 'photo-geometry',
             ...photos,
-            editorType: a.editorType!,
+            editorType: d.geometryDocument!.editorType,
             continueOnProblem: d.continueOnProblem,
             studentEditorType: d.studentEditorType,
           });
@@ -156,6 +138,7 @@ export function PhotoQuestionImport({
             ...d,
             geometryDocument: result.geometryDocument,
             answerGeometryDocument: result.answerGeometryDocument,
+            explanation: null,
           };
           update(d);
           done(result);
@@ -166,7 +149,7 @@ export function PhotoQuestionImport({
             schoolId,
             questionAssetId: photos.questionAssetId,
           });
-          d = { ...d, stemSvg: result.stemSvg };
+          d = { ...d, stemSvg: result.stemSvg, explanation: null };
           update(d);
           done(result);
         } else {
@@ -174,20 +157,31 @@ export function PhotoQuestionImport({
           setNext(i + 1);
         }
         i++;
+        if (single) return;
       }
       if (i === 2) {
-        begin(d.questionFormat === 'DRAWING' ? 'animation' : 'explain');
-        const cmd = explanationCommand(d, schoolId);
-        const result = await questionAI(cmd);
-        d = { ...d, explanation: result.explanation };
-        update(d);
-        done(result);
+        const missing = answerIssue(d);
+        if (missing) {
+          mark(i, { state: '跳过', note: '补全标准答案后可生成讲解。' });
+          setNext(i + 1);
+        } else {
+          begin(d.questionFormat === 'DRAWING' ? 'animation' : 'explain');
+          const cmd = explanationCommand(d, schoolId);
+          const result = await questionAI(cmd);
+          d = { ...d, explanation: result.explanation };
+          update(d);
+          done(result);
+        }
         i++;
+        if (single) return;
       }
       if (i === 3) {
         begin('assemble');
-        onReview(d);
-        done();
+        const issue = onReview(d);
+        if (issue) {
+          mark(i, { state: '待人工补全', note: issue.message });
+          setNext(4);
+        } else done();
       }
     } catch (e) {
       mark(i, { state: '失败', task, ms: performance.now() - started, note: (e as Error).message });
@@ -196,17 +190,37 @@ export function PhotoQuestionImport({
       setBusy(false);
     }
   }
+  const progress = (
+    <PhotoProgress steps={steps} busy={busy || uploading} rerun={(i) => void start(i, true)} />
+  );
   if (!active)
     return steps.some((s) => s.state !== '等待') ? (
       <details className="panel">
         <summary>查看 AI 录入记录</summary>
-        <Progress steps={steps} />
+        {progress}
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy || uploading}
+          onClick={() => void start(0)}
+        >
+          重新识别全部
+        </button>
       </details>
     ) : null;
   return (
     <section className="panel">
       <h2>拍照 AI 录入</h2>
+      {modelStatus}
       <fieldset disabled={busy}>
+        <div className="qb-tabs" role="group" aria-label="识别模式">
+          <button type="button" aria-pressed={!pause} onClick={() => setPause(false)}>
+            一键全自动
+          </button>
+          <button type="button" aria-pressed={pause} onClick={() => setPause(true)}>
+            识别后先核对再建图
+          </button>
+        </div>
         <div className="form-grid">
           <Uploader
             onUploading={onUploading}
@@ -235,7 +249,8 @@ export function PhotoQuestionImport({
           schoolId={schoolId}
         />
       </fieldset>
-      <Progress steps={steps} />
+      {progress}
+      {analysis && next === 1 && !busy && <PhotoAnalysisFields draft={draft} update={update} />}
       <div className="button-row">
         <button
           type="button"
@@ -243,7 +258,11 @@ export function PhotoQuestionImport({
           disabled={busy || uploading || !files.stem.length || next >= 4}
           onClick={() => void start()}
         >
-          {steps.some((s) => s.state === '失败') ? '重试该步骤' : '开始 AI 智能解析生成'}
+          {steps.some((s) => s.state === '失败')
+            ? '重试该步骤'
+            : next > 0
+              ? '继续后续步骤'
+              : '开始 AI 智能解析生成'}
         </button>
         <button
           type="button"
@@ -253,6 +272,16 @@ export function PhotoQuestionImport({
         >
           直接进入手动编辑补充
         </button>
+        {steps[0].state !== '等待' && (
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy || uploading}
+            onClick={() => void start(0)}
+          >
+            重新识别全部
+          </button>
+        )}
       </div>
     </section>
   );

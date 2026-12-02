@@ -23,7 +23,7 @@ export type SolidPreviewProps = {
   scene: ReconstructedDrawing3D;
   theme: EditorTheme;
   link: boolean;
-  setLink: (link: boolean) => void;
+  setLink?: (link: boolean) => void;
   linkedIds?: ReadonlySet<string>;
   linkedFace?: LinkedFace;
   select: (face?: LinkedFace) => void;
@@ -273,9 +273,11 @@ export function SolidPreview({
               辅助投影面
             </button>
           )}
-          <button type="button" aria-pressed={link} onClick={() => setLink(!link)}>
-            二维-三维联动
-          </button>
+          {setLink && (
+            <button type="button" aria-pressed={link} onClick={() => setLink(!link)}>
+              二维-三维联动
+            </button>
+          )}
         </div>
         <details className="geo-solid-details">
           <summary>

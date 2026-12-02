@@ -23,8 +23,10 @@ export function useSolidPreview(
   selected: string[],
   verify: boolean,
   automatic = false,
+  sameDrawing = true,
 ) {
-  const [link, setLink] = useState(true);
+  const [linkEnabled, setLink] = useState(true);
+  const link = sameDrawing && linkEnabled;
   const [entityHover, setEntityHover] = useState<{ id: string; face?: LinkedFace }>();
   const [faceHover, setFaceHover] = useState<LinkedFace>();
   const [faceSelection, setFaceSelection] = useState<LinkedFace>();
@@ -66,6 +68,7 @@ export function useSolidPreview(
   );
 
   function hoverEntity(target?: EntityHover) {
+    if (!sameDrawing) return;
     if (!target) return setEntityHover(undefined);
     const id = typeof target === 'string' ? target : target.id;
     const face =

@@ -41,7 +41,13 @@ export async function QuestionsView({
           title="创建题目"
           description="先确认题意、参考答案与评分细则，再用于正式作业。"
         />
-        <QuestionEditor area={area} schoolId={schoolId} taxonomy={taxonomy} />
+        <QuestionEditor
+          key={area + ':' + a.id + ':' + schoolId}
+          ownerId={a.id}
+          area={area}
+          schoolId={schoolId}
+          taxonomy={taxonomy}
+        />
       </>
     );
   const questions = await domain.listQuestions(database, a, schoolId);
@@ -68,8 +74,9 @@ export async function QuestionsView({
         </>
       );
     }
+    const stemIds = [...new Set([...q.assetIds, ...(q.reference.privateStemAssetIds ?? [])])];
     const attachments = await database.list('storedAsset', {
-      id: { in: [...q.assetIds, ...q.reference.assetIds] },
+      id: { in: [...stemIds, ...q.reference.assetIds] },
     });
     const metadata = (ids: string[]) =>
       ids.flatMap((id) => {
@@ -84,6 +91,8 @@ export async function QuestionsView({
           description={`当前版本 v${q.version}。已有作业仍引用原版本。`}
         />
         <QuestionEditor
+          key={q.id}
+          ownerId={a.id}
           area={area}
           taxonomy={
             schoolId === parent.schoolId
@@ -94,7 +103,7 @@ export async function QuestionsView({
           initial={q}
           questionId={q.questionId}
           schoolId={parent.schoolId}
-          initialAssets={{ stem: metadata(q.assetIds), reference: metadata(q.reference.assetIds) }}
+          initialAssets={{ stem: metadata(stemIds), reference: metadata(q.reference.assetIds) }}
         />
       </>
     );

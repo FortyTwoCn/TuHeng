@@ -8,6 +8,7 @@ export function TaxonomyPicker({
   draft,
   update,
   schoolId,
+  working,
   suggestions = [],
 }: {
   catalog: Taxonomy;
@@ -15,6 +16,7 @@ export function TaxonomyPicker({
   draft: Draft;
   update: Update;
   schoolId?: string | null;
+  working: (value: boolean) => void;
   suggestions?: string[];
 }) {
   const [adding, setAdding] = useState<'chapter' | 'knowledge'>();
@@ -28,29 +30,41 @@ export function TaxonomyPicker({
     setName(value);
     setError('');
   }
-  async function save() {
-    if (!name.trim() || !adding) return;
+  async function save(kind = adding, title = name.trim()) {
+    if (!title || !kind || busy) return;
     setBusy(true);
+    working(true);
     setError('');
     try {
-      const cmd = {
-        kind: adding,
-        title: name.trim(),
-        schoolId,
-        ...(adding === 'knowledge' ? { chapterId: current?.id, chapter: draft.chapter } : {}),
-      };
-      const row = await questionRequest<{
-        id: string;
-        title: string;
-        chapter: string;
-        chapterId: string;
-      }>('/taxonomy', cmd);
-      if (adding === 'chapter') {
-        onCatalog({ ...catalog, chapters: [...catalog.chapters, row] });
-        update({ chapter: row.title });
-      } else {
-        onCatalog({ ...catalog, knowledgePoints: [...catalog.knowledgePoints, row] });
-        update({ knowledgeIds: [...draft.knowledgeIds, row.id] });
+      let updated = catalog;
+      let chapter = current;
+      if (kind === 'chapter' || !chapter) {
+        const chapterName = kind === 'chapter' ? title : draft.chapter.trim();
+        if (!chapterName) throw Error('请先选择或新增章节后再添加知识点');
+        chapter = await questionRequest<Taxonomy['chapters'][number]>('/taxonomy', {
+          kind: 'chapter',
+          title: chapterName,
+          schoolId,
+        });
+        updated = { ...catalog, chapters: [...catalog.chapters, chapter] };
+        onCatalog(updated);
+        update({ chapter: chapter.title });
+      }
+      if (kind === 'knowledge') {
+        const existing = updated.knowledgePoints.find(
+          (p) => p.title === title && p.chapter === chapter.title,
+        );
+        const point =
+          existing ??
+          (await questionRequest<Taxonomy['knowledgePoints'][number]>('/taxonomy', {
+            kind,
+            title,
+            schoolId,
+            chapterId: chapter.id,
+          }));
+        if (!existing)
+          onCatalog({ ...updated, knowledgePoints: [...updated.knowledgePoints, point] });
+        update({ knowledgeIds: [...new Set([...draft.knowledgeIds, point.id])] });
         setSearch('');
       }
       setAdding(undefined);
@@ -58,6 +72,7 @@ export function TaxonomyPicker({
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      working(false);
     }
   }
   const points = catalog.knowledgePoints.filter((p) => p.title.includes(search.trim()));
@@ -67,7 +82,15 @@ export function TaxonomyPicker({
       <div className="qb-inline">
         <label>
           章节
-          <select value={draft.chapter} onChange={(e) => update({ chapter: e.target.value })}>
+          <select
+            disabled={busy}
+            value={draft.chapter}
+            onChange={(e) => {
+              setError('');
+              setAdding(undefined);
+              update({ chapter: e.target.value });
+            }}
+          >
             <option value="">未分章</option>
             {draft.chapter && !current && <option>{draft.chapter}</option>}
             {catalog.chapters.map((c) => (
@@ -78,9 +101,14 @@ export function TaxonomyPicker({
         <button
           type="button"
           className="button secondary"
-          onClick={() => start('chapter', current ? '' : draft.chapter)}
+          disabled={busy}
+          onClick={() =>
+            !current && draft.chapter
+              ? void save('chapter', draft.chapter.trim())
+              : start('chapter')
+          }
         >
-          ＋ 新增章节
+          {!current && draft.chapter ? '一键创建推荐章节 “' + draft.chapter + '”' : '＋ 新增章节'}
         </button>
       </div>
       <div className="qb-inline">
@@ -96,8 +124,12 @@ export function TaxonomyPicker({
         <button
           type="button"
           className="button secondary"
-          disabled={!current}
-          onClick={() => start('knowledge', search)}
+          disabled={busy}
+          onClick={() =>
+            draft.chapter.trim()
+              ? start('knowledge', search)
+              : setError('请先选择或新增章节后再添加知识点')
+          }
         >
           ＋ 新增知识点
         </button>
@@ -123,7 +155,7 @@ export function TaxonomyPicker({
             type="button"
             className="button primary"
             disabled={busy || !name.trim()}
-            onClick={save}
+            onClick={() => void save()}
           >
             创建并选中
           </button>
@@ -149,9 +181,13 @@ export function TaxonomyPicker({
             <button
               key={s}
               type="button"
-              disabled={!current}
+              disabled={busy}
               className="button ghost"
-              onClick={() => start('knowledge', s)}
+              onClick={() =>
+                draft.chapter.trim()
+                  ? void save('knowledge', s)
+                  : setError('请先选择或新增章节后再添加知识点')
+              }
             >
               {s}
             </button>

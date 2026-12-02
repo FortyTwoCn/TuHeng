@@ -333,7 +333,11 @@ export async function ErrorBook({ a, segments }: { a: Actor; segments: string[] 
   if (segments[1]) {
     const entry = await database.get('errorBookEntry', segments[1]);
     domain.ensure(entry?.ownerId === a.id, 'NOT_FOUND', 404);
-    const { question: q } = await domain.viewAttempt(database, a, entry.attemptId);
+    const { question: q, requiresCadAnswer } = await domain.viewAttempt(
+      database,
+      a,
+      entry.attemptId,
+    );
     return (
       <>
         <PageTitle
@@ -356,6 +360,7 @@ export async function ErrorBook({ a, segments }: { a: Actor; segments: string[] 
           <StemFigure svg={q.stemSvg} />
           <SubmissionEditor
             reviewEntryId={entry.id}
+            requiresCadAnswer={requiresCadAnswer}
             objective={studentFields(q.objectivePayload)}
             independentEditor={q.continueOnProblem ? null : q.studentEditorType}
             problemGeometry={q.geometryDocument}

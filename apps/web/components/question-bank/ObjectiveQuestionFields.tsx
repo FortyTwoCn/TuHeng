@@ -1,6 +1,18 @@
 import { createId, type ChoicePayload, type FillBlankPayload } from '@tuheng/contracts';
 import type { Objective } from './model';
 
+export function removeChoice(p: ChoicePayload, key: string): ChoicePayload {
+  const correctKeys: string[] = [];
+  const options = p.options
+    .filter((o) => o.key !== key)
+    .map((o, i) => {
+      const nextKey = String.fromCharCode(65 + i);
+      if (p.correctKeys.includes(o.key)) correctKeys.push(nextKey);
+      return { ...o, key: nextKey };
+    });
+  return { ...p, options, correctKeys };
+}
+
 export function ObjectiveQuestionFields({
   value,
   onChange,
@@ -79,13 +91,7 @@ function ChoiceFields({
             className="button ghost"
             aria-label={'删除选项 ' + o.key}
             disabled={p.options.length <= 2}
-            onClick={() =>
-              change({
-                ...p,
-                options: p.options.filter((x) => x.key !== o.key),
-                correctKeys: p.correctKeys.filter((k) => k !== o.key),
-              })
-            }
+            onClick={() => change(removeChoice(p, o.key))}
           >
             删除
           </button>
@@ -96,8 +102,9 @@ function ChoiceFields({
         className="button secondary"
         disabled={p.options.length >= 10}
         onClick={() => {
-          const key = [...'ABCDEFGHIJ'].find((k) => !p.options.some((o) => o.key === k))!;
-          change({ ...p, options: [...p.options, { key, text: '' }] });
+          const normalized = removeChoice(p, '');
+          const key = String.fromCharCode(65 + normalized.options.length);
+          change({ ...normalized, options: [...normalized.options, { key, text: '' }] });
         }}
       >
         ＋ 添加选项
@@ -121,39 +128,47 @@ function BlankFields({
       {p.blanks.map((b, i) => (
         <fieldset key={b.id}>
           <legend>第 {i + 1} 空</legend>
-          <div className="form-grid">
-            <label>
-              空位说明
-              <input
-                value={b.label ?? ''}
-                maxLength={200}
-                onChange={(e) => replace(i, { label: e.target.value })}
-              />
-            </label>
-            <label>
-              标准答案
-              <input
-                value={b.acceptedAnswers[0] ?? ''}
-                onChange={(e) =>
-                  replace(i, { acceptedAnswers: [e.target.value, ...b.acceptedAnswers.slice(1)] })
-                }
-              />
-            </label>
-            <label className="span-2">
-              等价答案（每行一个）
-              <textarea
-                rows={2}
-                value={b.acceptedAnswers.slice(1).join('\n')}
-                onChange={(e) =>
-                  replace(i, {
-                    acceptedAnswers: [b.acceptedAnswers[0] ?? '', ...e.target.value.split('\n')],
-                  })
-                }
-              />
-            </label>
-          </div>
+          <label>
+            第 {i + 1} 空 · 标准答案
+            <input
+              value={b.acceptedAnswers[0] ?? ''}
+              maxLength={2000}
+              onChange={(e) =>
+                replace(i, { acceptedAnswers: [e.target.value, ...b.acceptedAnswers.slice(1)] })
+              }
+            />
+          </label>
           <details>
-            <summary>答案比对设置</summary>
+            <summary>
+              高级比对选项
+              {(b.label ||
+                b.acceptedAnswers.slice(1).some(Boolean) ||
+                b.caseSensitive ||
+                b.numericTolerance != null) &&
+                ' · 已设置'}
+            </summary>
+            <div className="form-grid">
+              <label>
+                空位说明
+                <input
+                  value={b.label ?? ''}
+                  maxLength={200}
+                  onChange={(e) => replace(i, { label: e.target.value })}
+                />
+              </label>
+              <label className="span-2">
+                等价答案（每行一个）
+                <textarea
+                  rows={2}
+                  value={b.acceptedAnswers.slice(1).join('\n')}
+                  onChange={(e) =>
+                    replace(i, {
+                      acceptedAnswers: [b.acceptedAnswers[0] ?? '', ...e.target.value.split('\n')],
+                    })
+                  }
+                />
+              </label>
+            </div>
             <label className="check">
               <input
                 type="checkbox"

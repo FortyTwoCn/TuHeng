@@ -87,6 +87,7 @@ it.each([
       rubric: fixture.rubric,
       confirmed: true,
       geometryDocument: stem,
+      answerGeometryDocument: addDrawing(stem, 'point', 'view-0', [{ x: 12, y: 8 }], 'student'),
     };
     const q = await createQuestion(db, teacher, questionInput);
     const assignment = await createAssignment(db, teacher, {
@@ -277,7 +278,7 @@ it.each([
         geometry: stem,
         idempotencyKey: crypto.randomUUID(),
       }),
-    ).rejects.toMatchObject({ code: 'ANSWER_EVIDENCE_REQUIRED' });
+    ).rejects.toMatchObject({ code: 'CAD_ANSWER_REQUIRED' });
     const key = crypto.randomUUID();
     const [attempt, retry] = await Promise.all(
       [0, 1].map(() =>
@@ -297,7 +298,17 @@ it.each([
     const next = await createQuestion(
       db,
       teacher,
-      { ...questionInput, geometryDocument: changed },
+      {
+        ...questionInput,
+        geometryDocument: changed,
+        answerGeometryDocument: addDrawing(
+          changed,
+          'point',
+          'view-0',
+          [{ x: 12, y: 8 }],
+          'student',
+        ),
+      },
       false,
       q.questionId,
     );
@@ -320,6 +331,10 @@ it.each([
     const { constructionAnimation: stemAnimation, ...gradingStem } = stem;
     expect(stemAnimation?.steps.length).toBeGreaterThan(1);
     expect(request.geometryEvidence?.problemDocument).toEqual(gradingStem);
+    expect(request.geometryEvidence?.referenceDocument?.entities).toEqual(
+      questionInput.answerGeometryDocument.entities,
+    );
+    expect(request.geometryEvidence?.referenceDocument?.constructionAnimation).toBeUndefined();
     expect(request.geometryEvidence?.answerDocument.constructionAnimation).toBeUndefined();
     expect(request.geometryEvidence?.narrative).not.toContain('作答讲解与正式图纸一同保留');
     const evaluation = evaluationFixture();
@@ -346,7 +361,7 @@ it.each([
     expect(review.suggestions[0].geometryHighlights[0]).toEqual([
       ...new Set([answer.entities.at(-1)!.id, ...cited.entityIds]),
     ]);
-    expect(result.versions.prompt).toBe('geometry-review/1.6.0');
+    expect(result.versions.prompt).toBe('geometry-review/1.7.0');
     expect(request.geometryEvidence?.narrative).toContain('实际测量值 10 mm');
     expect(request.geometryEvidence?.narrative).toContain('用户覆盖文字 "100"');
     expect(request.geometryEvidence?.answerDocument.entities.map((e) => e.kind)).toEqual(

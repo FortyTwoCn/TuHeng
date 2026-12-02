@@ -51,6 +51,27 @@ export const FillBlankPayload = z
   .refine((p) => unique(p.blanks.map((b) => b.id)), '填空 ID 重复');
 export type FillBlankPayload = z.infer<typeof FillBlankPayload>;
 export const ObjectivePayload = z.union([ChoicePayload, FillBlankPayload]);
+// Editable versions can preserve unfinished rows. Formal versions use ObjectivePayload above.
+export const PendingObjectivePayload = z.union([
+  z.strictObject({
+    mode: ChoicePayload.shape.mode,
+    options: z
+      .array(z.strictObject({ key: identifier, text: z.string().max(2000) }))
+      .min(2)
+      .max(10),
+    correctKeys: z.array(identifier).max(10),
+  }),
+  z.strictObject({
+    blanks: z
+      .array(
+        FillBlankPayload.shape.blanks.element.extend({
+          acceptedAnswers: z.array(z.string().max(2000)).max(100),
+        }),
+      )
+      .min(1)
+      .max(20),
+  }),
+]);
 export const ObjectiveAnswer = z.union([
   z.array(identifier).max(10).refine(unique),
   z.record(identifier, z.string().max(2000)).refine((v) => Object.keys(v).length <= 20),

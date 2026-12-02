@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   AnimatedExplanation,
+  assertUnchangedProblem,
   ConstructionAnimationDocument,
   DrawingFields,
   GeometryDocument,
@@ -25,7 +26,11 @@ function buildDrawing(
 ) {
   const input = row.parse(raw);
   const defaults = stem ?? createDocument(editorType);
-  const entities = z.array(row).min(1).max(2000).parse(input.entities);
+  const entities = z
+    .array(row)
+    .min(stem ? 0 : 1)
+    .max(2000)
+    .parse(input.entities);
   const references = new Map(stem?.entities.map((e) => [e.id, e]));
   const suppliedLayers = z
     .array(z.object({ role: z.string() }).passthrough())
@@ -87,13 +92,27 @@ function buildDrawing(
 }
 export function normalizePhotoGeometry(raw: unknown, cmd: Reconstruction) {
   const response = z
-    .strictObject({ geometryDocument: row, answerGeometryDocument: row })
+    .strictObject({ geometryDocument: row, answerGeometryDocument: row.nullish() })
     .parse(raw);
   const geometryDocument = buildDrawing(response.geometryDocument, cmd.editorType);
   if (geometryDocument.editorType !== cmd.editorType) throw new Error('EDITOR_MISMATCH');
   const editor = cmd.continueOnProblem ? cmd.editorType : cmd.studentEditorType!;
   const base = cmd.continueOnProblem ? geometryDocument : createDocument(editor);
-  const answerGeometryDocument = buildDrawing(response.answerGeometryDocument, editor, base);
+  const answerGeometryDocument = response.answerGeometryDocument
+    ? buildDrawing(response.answerGeometryDocument, editor, base)
+    : null;
+  if (!answerGeometryDocument?.entities.some(isSubmissionGeometry)) {
+    DrawingFields.superRefine(validateDrawingFields).parse({ geometryDocument });
+    if (answerGeometryDocument) {
+      if (cmd.continueOnProblem) assertUnchangedProblem(geometryDocument, answerGeometryDocument);
+      else if (
+        answerGeometryDocument.editorType !== editor ||
+        answerGeometryDocument.entities.length
+      )
+        throw Error('INVALID_REFERENCE_LAYERS');
+    }
+    return { geometryDocument, answerGeometryDocument: null };
+  }
   return DrawingFields.superRefine(validateDrawingFields).parse({
     geometryDocument,
     answerGeometryDocument,

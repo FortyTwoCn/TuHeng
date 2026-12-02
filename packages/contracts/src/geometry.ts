@@ -920,6 +920,7 @@ export const GeometryEvidence = z
     editorType: EditorType,
     continueOnProblem: z.boolean().optional(),
     problemDocument: GeometryDocument.nullable(),
+    referenceDocument: GeometryDocument.optional(),
     answerDocument: GeometryDocument,
     derivedRelations: z.array(GeometryRelation).max(10000),
     narrative: z.string().max(GEOMETRY_EVIDENCE_NARRATIVE_LIMIT),
@@ -927,6 +928,7 @@ export const GeometryEvidence = z
   .refine(
     (e) =>
       e.editorType === e.answerDocument.editorType &&
+      (!e.referenceDocument || e.referenceDocument.editorType === e.editorType) &&
       (e.continueOnProblem === false || e.editorType === e.problemDocument?.editorType),
     '几何证据的编辑器类型与实际文档不一致',
   );

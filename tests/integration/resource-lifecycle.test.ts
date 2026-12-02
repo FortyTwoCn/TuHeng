@@ -1,3 +1,4 @@
+import { drawingPair } from '../question-bank-fixture';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import { database, prisma } from '@tuheng/database';
@@ -35,9 +36,11 @@ const tag = crypto.randomUUID();
 let schoolId: string, classId: string, teacher: Actor, student: Actor, root: Actor;
 let bytes: Buffer, assignmentId: string, itemId: string, questionVersionId: string;
 const file = () => ({ name: 'verified-image.dat', bytes });
+const diagrams = drawingPair();
 function question(assetIds: string[], referenceIds: string[] = []) {
   const f = requestFixture();
   return {
+    ...diagrams,
     title: '资源归档测试-' + tag,
     content: f.question.content,
     type: f.question.type,
@@ -237,11 +240,13 @@ describe.sequential('private object lifecycle with PostgreSQL and S3', () => {
     const a = await submitAnswer(database, student, {
       itemId,
       assetIds: [transformed.id],
+      geometry: diagrams.answerGeometryDocument,
       idempotencyKey: crypto.randomUUID(),
     });
     const b = await submitAnswer(database, student, {
       itemId,
       assetIds: [transformed.id],
+      geometry: diagrams.answerGeometryDocument,
       idempotencyKey: crypto.randomUUID(),
     });
     expect(a.id).not.toBe(b.id);
@@ -278,7 +283,11 @@ describe.sequential('private object lifecycle with PostgreSQL and S3', () => {
       title: '自测归档',
       folderId: null,
       mode: 'COMBINED',
-      question: question([combined.id], [combined.id]),
+      question: {
+        ...question([combined.id], [combined.id]),
+        geometryDocument: null,
+        answerGeometryDocument: null,
+      },
     });
     const selfItem = await prisma.selfTestItem.findFirstOrThrow({ where: { setId: set.id } });
     const self = await uploadAsset(student, {
@@ -304,6 +313,7 @@ describe.sequential('private object lifecycle with PostgreSQL and S3', () => {
     await submitAnswer(database, student, {
       reviewEntryId: entry.id,
       assetIds: [review.id],
+      geometry: diagrams.answerGeometryDocument,
       idempotencyKey: crypto.randomUUID(),
     });
     await archivePendingAssets(1, review.id);

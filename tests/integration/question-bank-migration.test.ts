@@ -23,6 +23,9 @@ it('upgrades a populated pre-question-bank schema, retaining legacy knowledge ID
         ('v','q',1,'原题','作答','OTHER','第一章',100,'{old}','{"version":"ref-1"}','{"version":"rubric-1"}');
       INSERT INTO "SubmissionAttempt" ("id","ownerId","questionVersionId","version","idempotencyKey","source") VALUES ('a','teacher','v',1,'key','SELFTEST');`);
     await client.query(await readFile(dir + '/' + migration + '/migration.sql', 'utf8'));
+    await client.query(
+      await readFile(dir + '/2026120202_question_svg_sources/migration.sql', 'utf8'),
+    );
     expect((await client.query('SELECT * FROM "QuestionVersion"')).rows[0]).toMatchObject({
       id: 'v',
       version: 1,

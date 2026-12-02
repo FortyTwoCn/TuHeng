@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Badge, Empty } from '@tuheng/ui';
 import { BookOpen, Building2, LockKeyhole, Search } from 'lucide-react';
@@ -41,6 +41,21 @@ export function QuestionBankList({
     [knowledge, setKnowledge] = useState(''),
     [search, setSearch] = useState('');
   const scoped = rows.filter((q) => q.visibility === scope);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    try {
+      const message = sessionStorage.getItem('tuheng:question-notice');
+      if (message) {
+        sessionStorage.removeItem('tuheng:question-notice');
+        queueMicrotask(() => setNotice(message));
+        timer = setTimeout(() => setNotice(''), 6000);
+      }
+    } catch {
+      /* Session storage may be disabled. */
+    }
+    return () => clearTimeout(timer);
+  }, []);
   const points = new Map(
     scoped.flatMap((q) =>
       !chapter || q.chapter === chapter ? q.points.map((p) => [p.id, p.title] as const) : [],
@@ -58,6 +73,11 @@ export function QuestionBankList({
   );
   return (
     <section className="panel question-workbench">
+      {notice && (
+        <p role="status" className="qb-toast">
+          {notice}
+        </p>
+      )}
       <div className="qb-tabs qb-library-tabs" role="group" aria-label="题库范围">
         {(['PUBLIC', 'SCHOOL', 'PRIVATE'] as const)
           .filter((k) => k !== 'SCHOOL' || schoolId)
@@ -148,7 +168,7 @@ export function QuestionBankList({
                   {q.confirmed ? '教师已确认' : '待确认'}
                 </Badge>
               </div>
-              <h3>{q.title}</h3>
+              <h3>{q.title || '未命名草稿'}</h3>
               <div className="metadata">
                 <span>{q.chapter || '未分章'}</span>
                 {q.points.map((p) => (
@@ -171,7 +191,7 @@ export function QuestionBankList({
               {q.canEdit && (
                 <>
                   <Link className="button secondary" href={path + query}>
-                    编辑新版本
+                    {q.confirmed ? '编辑新版本' : '继续编辑确认'}
                   </Link>
                   <ActionButton
                     name="question-disable"

@@ -7,7 +7,12 @@ export * from './question-bank';
 export * from './question-ai';
 export * from './question-svg';
 export * from './geometry-stem';
-import { questionBankFields, validateQuestionFields } from './question-bank';
+import {
+  PendingObjectivePayload,
+  QuestionExplanation,
+  questionBankFields,
+  validateQuestionFields,
+} from './question-bank';
 export * from './construction-animation';
 export { geometryDocumentJsonSchema } from './geometry-json-schema';
 import {
@@ -98,7 +103,10 @@ export const QuestionDraftInput = z
     chapter: z.string().max(200),
     knowledgeIds: z.array(z.string()).max(20),
     assetIds: z.array(z.string()).max(10),
-    reference: Reference,
+    reference: Reference.extend({
+      // Editing sources belong to this version and are omitted from teaching and grading views.
+      privateStemAssetIds: z.array(z.string().min(1)).max(10).optional(),
+    }),
     rubric: Rubric,
     confirmed: z.boolean(),
   })
@@ -108,6 +116,35 @@ export const QuestionInput = QuestionDraftInput.refine(
   '正式题目和参考答案须经教师确认',
 );
 export type QuestionInput = z.infer<typeof QuestionInput>;
+export const PendingQuestionInput = z
+  .object({
+    ...QuestionDraftInput.shape,
+    title: z.string().max(200),
+    content: z.string().max(12000),
+    objectivePayload: PendingObjectivePayload.nullish(),
+    explanation: QuestionExplanation.extend({ summary: z.string().max(8000) }).nullish(),
+    rubric: z.object({
+      ...Rubric.shape,
+      maxPoints: Points,
+      items: z
+        .array(Criterion.extend({ name: z.string(), correctness: z.string(), maxPoints: Points }))
+        .min(1),
+    }),
+  })
+  .superRefine((q, ctx) => {
+    if (!q.objectivePayload) return;
+    const format = 'options' in q.objectivePayload ? 'CHOICE' : 'FILL_BLANK';
+    if (q.questionFormat !== format)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['objectivePayload'],
+        message: '草稿答案与所选题型不一致',
+      });
+  });
+export const BankQuestionInput = QuestionInput.refine(
+  (q) => q.questionFormat !== 'DRAWING' || (!!q.geometryDocument && !!q.answerGeometryDocument),
+  { path: ['answerGeometryDocument'], message: '请使用标准编辑器补全题目与参考答案图形' },
+);
 export const GradingRequest = z
   .object({
     contractVersion: z.literal('1'),
@@ -140,6 +177,7 @@ export const GradingRequest = z
       'geometry-review/1.0.0',
       'geometry-review/1.5.0',
       'geometry-review/1.6.0',
+      'geometry-review/1.7.0',
     ]),
     modelConfigId: z.string().nullable(),
     teacherRequirements: z.string().max(4000).optional(),
@@ -153,7 +191,9 @@ export const GradingRequest = z
   .refine(
     (r) =>
       !r.geometryEvidence ||
-      ['geometry-review/1.5.0', 'geometry-review/1.6.0'].includes(r.promptVersion),
+      ['geometry-review/1.5.0', 'geometry-review/1.6.0', 'geometry-review/1.7.0'].includes(
+        r.promptVersion,
+      ),
     'CAD 作答需要支持 3.0 图纸的提示词版本',
   );
 export type GradingRequest = z.infer<typeof GradingRequest>;
