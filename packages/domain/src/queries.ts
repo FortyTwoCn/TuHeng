@@ -215,19 +215,23 @@ export async function viewAttempt(db: DataPort, a: Actor, id: string) {
       : false;
   const practiceReleased =
     attempt.source !== 'ASSIGNMENT' && (await practiceReferenceReleased(db, a, attempt));
+  const showReference = !!(
+    teacher ||
+    practiceReleased ||
+    (assignment?.releaseAnswers && attempt.publishedDecisionId)
+  );
   const showSuggestions = teacher || practiceReleased;
   const runs = await db.list('gradingRun', { attemptId: id }, { orderBy: 'createdAt', desc: true });
-  const suggestions = showSuggestions
-    ? await db.list('gradingSuggestion', { runId: { in: runs.map((r) => r.id) } })
-    : [];
+  const suggestions =
+    showSuggestions || (showReference && q.questionFormat !== 'DRAWING')
+      ? await db.list('gradingSuggestion', { runId: { in: runs.map((r) => r.id) } })
+      : [];
   const decisions = teacher
     ? await db.list('gradeDecision', { attemptId: id }, { orderBy: 'revision', desc: true })
     : attempt.publishedDecisionId
       ? [await db.get('gradeDecision', attempt.publishedDecisionId)]
       : [];
   const assets = await db.list('submissionAsset', { attemptId: id }, { orderBy: 'position' });
-  const showReference =
-    teacher || practiceReleased || (assignment?.releaseAnswers && attempt.publishedDecisionId);
   return {
     attempt,
     assignment,
@@ -240,7 +244,12 @@ export async function viewAttempt(db: DataPort, a: Actor, id: string) {
       errorCode: r.errorCode,
       createdAt: r.createdAt,
     })),
-    suggestions: suggestions.map((s) => {
+    objectiveComparison:
+      showReference && q.questionFormat !== 'DRAWING'
+        ? GradingResult.safeParse(suggestions.find((s) => s.runId === runs[0]?.id)?.result).data
+            ?.objectiveDetails
+        : undefined,
+    suggestions: (showSuggestions ? suggestions : []).map((s) => {
       const result = GradingResult.parse(s.result);
       const annotations = result.geometryAnnotations ?? [];
       const cited = new Set(annotations.flatMap((annotation) => annotation.relationIds));

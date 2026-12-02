@@ -4,6 +4,11 @@ import { viewAttempt, type Actor } from '@tuheng/domain';
 import { Annotation, formatPoints } from '@tuheng/contracts';
 import { Panel, PageTitle, Badge } from '@tuheng/ui';
 import { DrawingViewer } from '../components/DrawingViewer';
+import {
+  StemFigure,
+  ObjectiveReadout,
+  ExplanationView,
+} from '../components/question-bank/QuestionContent';
 import { GeometryReview } from '../components/GeometryReview';
 import { ReviewEditor } from '../components/ReviewEditor';
 import { ActionButton, TextAction } from '../components/Actions';
@@ -26,6 +31,7 @@ export async function ResultView({ a, id }: { a: Actor; id: string }) {
         annotations,
       }
     : undefined;
+  const objective = !!d.question.objectivePayload;
   return (
     <>
       <PageTitle
@@ -40,7 +46,30 @@ export async function ResultView({ a, id }: { a: Actor; id: string }) {
       />
       <div className={d.teacher ? 'review-layout' : 'dashboard-grid'}>
         <div className="review-main">
-          <Panel title="作答图纸">
+          <Panel title={objective ? '学生作答' : '作答图纸'}>
+            <p>{d.question.content}</p>
+            <StemFigure svg={d.question.stemSvg} />
+            {d.question.objectivePayload && (
+              <ObjectiveReadout
+                payload={d.question.objectivePayload}
+                answer={d.attempt.objectiveAnswer}
+                standard
+              />
+            )}
+            {d.objectiveComparison && (
+              <section>
+                <h3>自动比对建议</h3>
+                <ul>
+                  {d.objectiveComparison.map((row, i) => (
+                    <li key={row.id}>
+                      {d.question.questionFormat === 'CHOICE' ? row.id : '第 ' + (i + 1) + ' 空'} ·{' '}
+                      {row.correct ? '正确' : '错误'} · {row.explanation}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <ExplanationView value={d.question.explanation} />
             {d.attempt.geometryAnswer && (
               <GeometryReview
                 document={d.attempt.geometryAnswer}
@@ -48,14 +77,16 @@ export async function ResultView({ a, id }: { a: Actor; id: string }) {
                 geometryHighlights={suggestion?.geometryHighlights}
               />
             )}
-            <DrawingViewer
-              assets={d.assets}
-              annotations={annotations}
-              processed={processed}
-              realm={d.teacher ? 'STAFF' : 'STUDENT'}
-            />
+            {(!objective || d.assets.length > 0) && (
+              <DrawingViewer
+                assets={d.assets}
+                annotations={annotations}
+                processed={processed}
+                realm={d.teacher ? 'STAFF' : 'STUDENT'}
+              />
+            )}
           </Panel>
-          {suggestion && (
+          {suggestion && !objective && (
             <Panel>
               <SuggestionReport result={suggestion.result} />
             </Panel>
@@ -133,6 +164,7 @@ export async function ResultView({ a, id }: { a: Actor; id: string }) {
             <Panel>
               <ReviewEditor
                 attemptId={id}
+                objective={objective}
                 rubric={d.question.rubric}
                 suggestion={suggestion?.result}
                 latest={latest}
@@ -163,7 +195,7 @@ export async function ResultView({ a, id }: { a: Actor; id: string }) {
               </div>
               <div className="status-step">
                 <i />
-                <span>AI 生成建议或转人工处理</span>
+                <span>{objective ? '系统按标准答案生成比对建议' : 'AI 生成建议或转人工处理'}</span>
               </div>
               <div className="status-step">
                 <i />

@@ -33,6 +33,7 @@ test('A/B/D: teacher publishes, student uploads, teacher reviews, student views 
   await login(teacher, 'teacher');
   await teacher.goto('/teacher/questions/new');
   await teacher.getByLabel('题目名称').fill(title);
+  await teacher.getByLabel('作答方式', { exact: true }).selectOption('IMAGE');
   await teacher
     .getByLabel('题目要求')
     .fill('已知点 A 的正面与水平投影，作出第三投影。满足长对正、高平齐、宽相等。');
@@ -44,9 +45,9 @@ test('A/B/D: teacher publishes, student uploads, teacher reviews, student views 
     .fill('通过45度辅助线转移宽度，第三投影与正面投影高平齐。允许圆弧辅助作法。');
   await teacher.getByLabel('上传参考答案', { exact: true }).setInputFiles(sample);
   await expect(teacher.locator('.uploaded')).toHaveCount(2);
-  await teacher.getByLabel('我已检查参考答案与等价正确解法，确认可作为判分依据').check();
-  await teacher.getByLabel('我已确认题意、参考答案和评分细则（保存为新版本）').check();
-  await teacher.getByRole('button', { name: '保存并确认题目版本' }).click();
+
+  await teacher.getByRole('button', { name: /下一步：预览/ }).click();
+  await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
   await expect(teacher).toHaveURL('/teacher/questions');
   // Isolated fixture members exercise ALL beyond a rendered 30-person page.
   const cls = await prisma.teachingClass.findFirstOrThrow({

@@ -6,12 +6,14 @@ import { type Rubric, type Annotation, type GradingResult, formatPoints } from '
 import { action } from './Actions';
 export function ReviewEditor({
   attemptId,
+  objective = false,
   rubric,
   suggestion,
   latest,
   assetIds,
 }: {
   attemptId: string;
+  objective?: boolean;
   rubric: Rubric;
   suggestion?: GradingResult;
   latest?: {
@@ -71,7 +73,11 @@ export function ReviewEditor({
       }}
     >
       <h2>教师复核</h2>
-      <p className="muted">根据图纸证据逐项确认。未知项必须由教师判断后才能发布。</p>
+      <p className="muted">
+        {objective
+          ? '核对学生作答和逐项比对建议，确认分数后可发布。'
+          : '根据图纸证据逐项确认。未知项必须由教师判断后才能发布。'}
+      </p>
       {rubric.items.map((c, index) => (
         <div className="score-edit" key={c.id}>
           <div className="panel-heading">
@@ -110,7 +116,9 @@ export function ReviewEditor({
       <div className="score-total">
         复核总分
         <strong>
-          {(items.reduce((s, i) => s + (Number(i.score) || 0) * 10, 0) / 10).toFixed(1)}{' '}
+          {items.some((i) => !i.score.trim())
+            ? '待确认'
+            : items.reduce((s, i) => s + Number(i.score), 0).toFixed(1)}{' '}
           <small>/ {formatPoints(rubric.maxPoints)}</small>
         </strong>
       </div>
@@ -118,98 +126,100 @@ export function ReviewEditor({
         给学生的指导
         <textarea value={feedback} required onChange={(e) => setFeedback(e.target.value)} />
       </label>
-      <details className="annotation-editor">
-        <summary>添加人工图纸批注</summary>
-        <label>
-          批注图纸
-          <select
-            value={point.assetId}
-            onChange={(e) => setPoint({ ...point, assetId: e.target.value })}
+      {!objective && (
+        <details className="annotation-editor">
+          <summary>添加人工图纸批注</summary>
+          <label>
+            批注图纸
+            <select
+              value={point.assetId}
+              onChange={(e) => setPoint({ ...point, assetId: e.target.value })}
+            >
+              {assetIds.map((id, i) => (
+                <option value={id} key={id}>
+                  作答图 {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            类型
+            <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+              {[
+                ['point', '点'],
+                ['rectangle', '矩形'],
+                ['line', '线段'],
+                ['polyline', '折线'],
+                ['text', '文本'],
+              ].map(([k, t]) => (
+                <option key={k} value={k}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="form-grid">
+            <label>
+              横坐标（0～1）
+              <input
+                type="number"
+                min="0"
+                max="1"
+                step="0.01"
+                value={point.x}
+                onChange={(e) => setPoint({ ...point, x: Number(e.target.value) })}
+              />
+            </label>
+            <label>
+              纵坐标（0～1）
+              <input
+                type="number"
+                min="0"
+                max="1"
+                step="0.01"
+                value={point.y}
+                onChange={(e) => setPoint({ ...point, y: Number(e.target.value) })}
+              />
+            </label>
+          </div>
+          <label>
+            说明
+            <input
+              value={point.text}
+              onChange={(e) => setPoint({ ...point, text: e.target.value })}
+            />
+          </label>
+          <p className="muted small">
+            坐标对应原图；矩形和线段以此处为起点，向右下延伸图幅10%。折线增加一个中间点。
+          </p>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={!point.text || !point.assetId}
+            onClick={() => {
+              const base = {
+                id: createId(),
+                assetId: point.assetId,
+                assetVersion: 'original',
+                errorId: null,
+                category: 'GUIDE' as const,
+                text: point.text,
+              };
+              const from = { x: point.x, y: point.y },
+                to = { x: Math.min(1, point.x + 0.1), y: Math.min(1, point.y + 0.1) };
+              const a: Annotation =
+                kind === 'point' || kind === 'text'
+                  ? { ...base, kind, point: from }
+                  : kind === 'polyline'
+                    ? { ...base, kind, points: [from, { x: to.x, y: from.y }, to] }
+                    : { ...base, kind, from, to };
+              setAnnotations([...annotations, a]);
+            }}
           >
-            {assetIds.map((id, i) => (
-              <option value={id} key={id}>
-                作答图 {i + 1}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          类型
-          <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-            {[
-              ['point', '点'],
-              ['rectangle', '矩形'],
-              ['line', '线段'],
-              ['polyline', '折线'],
-              ['text', '文本'],
-            ].map(([k, t]) => (
-              <option key={k} value={k}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="form-grid">
-          <label>
-            横坐标（0～1）
-            <input
-              type="number"
-              min="0"
-              max="1"
-              step="0.01"
-              value={point.x}
-              onChange={(e) => setPoint({ ...point, x: Number(e.target.value) })}
-            />
-          </label>
-          <label>
-            纵坐标（0～1）
-            <input
-              type="number"
-              min="0"
-              max="1"
-              step="0.01"
-              value={point.y}
-              onChange={(e) => setPoint({ ...point, y: Number(e.target.value) })}
-            />
-          </label>
-        </div>
-        <label>
-          说明
-          <input
-            value={point.text}
-            onChange={(e) => setPoint({ ...point, text: e.target.value })}
-          />
-        </label>
-        <p className="muted small">
-          坐标对应原图；矩形和线段以此处为起点，向右下延伸图幅10%。折线增加一个中间点。
-        </p>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={!point.text || !point.assetId}
-          onClick={() => {
-            const base = {
-              id: createId(),
-              assetId: point.assetId,
-              assetVersion: 'original',
-              errorId: null,
-              category: 'GUIDE' as const,
-              text: point.text,
-            };
-            const from = { x: point.x, y: point.y },
-              to = { x: Math.min(1, point.x + 0.1), y: Math.min(1, point.y + 0.1) };
-            const a: Annotation =
-              kind === 'point' || kind === 'text'
-                ? { ...base, kind, point: from }
-                : kind === 'polyline'
-                  ? { ...base, kind, points: [from, { x: to.x, y: from.y }, to] }
-                  : { ...base, kind, from, to };
-            setAnnotations([...annotations, a]);
-          }}
-        >
-          添加批注
-        </button>
-      </details>
+            添加批注
+          </button>
+        </details>
+      )}
       <ul className="annotation-list">
         {annotations.map((a, i) => (
           <li key={a.id}>
@@ -225,7 +235,7 @@ export function ReviewEditor({
       </ul>
       <label className="check">
         <input type="checkbox" name="aiIncorrect" />
-        记录 AI 判断有误
+        {objective ? '记录自动比对有误' : '记录 AI 判断有误'}
       </label>
       {error && (
         <p role="alert" className="alert error">

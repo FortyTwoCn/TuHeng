@@ -16,7 +16,10 @@ async function login(page: Page, who = 'teacher') {
   await expect(page).toHaveURL(new RegExp(`/${who}/dashboard`));
 }
 async function showNarration(page: Page) {
-  await page.getByRole('group', { name: '工作区模式' }).getByRole('button', { name: '讲解' }).click();
+  await page
+    .getByRole('group', { name: '工作区模式' })
+    .getByRole('button', { name: '讲解' })
+    .click();
   const tabs = page.getByRole('group', { name: '工作区视图' });
   if (await tabs.isVisible()) await tabs.getByRole('button', { name: '讲解', exact: true }).click();
 }
@@ -185,8 +188,10 @@ test('four editors load, draw, undo, export, and keep mobile views and raw pen s
   for (const type of ['VHW_PROJECTION', 'THREE_VIEW', 'ISOMETRIC', 'OBLIQUE_DIMETRIC']) {
     if (type !== 'VHW_PROJECTION') {
       await page.getByLabel('图纸类型').selectOption(type);
-      await page.getByRole('dialog', { name: '确认操作' })
-        .getByRole('button', { name: '确认继续' }).click();
+      await page
+        .getByRole('dialog', { name: '确认操作' })
+        .getByRole('button', { name: '确认继续' })
+        .click();
     }
     await draw(page, '点');
     await expect(page.locator('.geo-active [data-kind=point]')).toHaveCount(1);
@@ -308,9 +313,11 @@ test('teacher geometry question is versioned and student submits a pure vector s
     .click();
   await expect(teacher).toHaveURL('/teacher/questions/new');
   await teacher.getByLabel('参考作图与关键步骤').fill('对应投影的横坐标一致。');
-  await teacher.getByLabel('我已检查参考答案与等价正确解法，确认可作为判分依据').check();
-  await teacher.getByLabel('我已确认题意、参考答案和评分细则（保存为新版本）').check();
-  await teacher.getByRole('button', { name: '保存并确认题目版本' }).click();
+
+  await teacher.getByRole('button', { name: '标准答案图形', exact: true }).click();
+  await draw(teacher, '实线', 110, 90);
+  await teacher.getByRole('button', { name: /下一步：预览/ }).click();
+  await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
   await expect(teacher).toHaveURL('/teacher/questions');
   await teacher.goto('/teacher/assignments/new');
   await teacher.getByLabel('作业标题').fill(title);

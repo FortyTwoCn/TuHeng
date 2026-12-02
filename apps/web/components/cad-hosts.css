@@ -36,6 +36,11 @@
   margin-block: 16px 28px;
 }
 
+/* 给独立作答的主画布与原题参考图并排留出空间。 */
+.cad-assignment[data-independent='true']:not(:has(.geo-expanded)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .cad-answer-sheet,
 .cad-task-panel {
   min-width: 0;

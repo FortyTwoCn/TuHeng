@@ -11,6 +11,7 @@ import type { WorkspaceLayout } from './useWorkspaceLayout';
 export function useWorkspaceFeatures({
   doc,
   drawingRevision,
+  autoPreviewSolid,
   layout,
   readOnly,
   selected,
@@ -22,6 +23,7 @@ export function useWorkspaceFeatures({
 }: {
   doc: GeometryDocument;
   drawingRevision: object;
+  autoPreviewSolid: boolean;
   layout: WorkspaceLayout;
   readOnly: boolean;
   selected: string[];
@@ -55,7 +57,14 @@ export function useWorkspaceFeatures({
     [doc, auditNeeded],
   );
   const verify = layout.solidEnabled && !!preliminary?.canReconstruct3D;
-  const solid = useSolidPreview(doc, revision, layout.showSolid, selected, verify);
+  const solid = useSolidPreview(
+    doc,
+    revision,
+    layout.showSolid,
+    selected,
+    verify,
+    autoPreviewSolid,
+  );
   const audit = useDrawingAudit(
     solid.audit ??
       (verify && preliminary ? { ...preliminary, canReconstruct3D: false } : preliminary),

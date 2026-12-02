@@ -22,6 +22,7 @@ export function useSolidPreview(
   active: boolean,
   selected: string[],
   verify: boolean,
+  automatic = false,
 ) {
   const [link, setLink] = useState(true);
   const [entityHover, setEntityHover] = useState<{ id: string; face?: LinkedFace }>();
@@ -44,7 +45,9 @@ export function useSolidPreview(
       ? verification
       : undefined;
   const scene =
-    presentedRevision === revision && current?.result?.ok ? current.result.scene : undefined;
+    (automatic || presentedRevision === revision) && current?.result?.ok
+      ? current.result.scene
+      : undefined;
   const linkedFace =
     active && scene && link ? (faceHover ?? (entityHover ? undefined : faceSelection)) : undefined;
   const linked3D = useMemo(

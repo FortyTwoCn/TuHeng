@@ -7,6 +7,10 @@ import { useRouter } from 'next/navigation';
 import { Uploader, type UploadedAsset } from './Uploader';
 import { action } from './Actions';
 import type { GeometryDocument } from '@tuheng/contracts';
+import { createDocument } from '@tuheng/geometry-core';
+import type { EditorType, ObjectiveAnswer } from '@tuheng/contracts';
+import { ObjectiveAnswerFields } from './question-bank/ObjectiveAnswerFields';
+import type { StudentObjective } from './question-bank/model';
 import { GeometryEditor } from '@tuheng/geometry-editor';
 export function SubmissionEditor({
   itemId,
@@ -15,6 +19,9 @@ export function SubmissionEditor({
   initial = [],
   problemGeometry,
   draftGeometry,
+  independentEditor,
+  objective,
+  draftObjective,
   assignmentTask,
   children,
 }: {
@@ -24,6 +31,9 @@ export function SubmissionEditor({
   initial?: UploadedAsset[];
   problemGeometry?: GeometryDocument | null;
   draftGeometry?: GeometryDocument | null;
+  independentEditor?: EditorType | null;
+  objective?: StudentObjective;
+  draftObjective?: ObjectiveAnswer | null;
   assignmentTask?: {
     number: number;
     count: number;
@@ -56,8 +66,19 @@ export function SubmissionEditor({
     setMessage('');
   }
   const [geometry, setGeometry] = useState<GeometryDocument | undefined>(
-    draftGeometry ?? problemGeometry ?? undefined,
+    () =>
+      draftGeometry ??
+      (independentEditor ? createDocument(independentEditor) : (problemGeometry ?? undefined)),
   );
+  const [answer, setAnswer] = useState<ObjectiveAnswer>(
+    () => draftObjective ?? (objective && 'options' in objective ? [] : {}),
+  );
+  const objectiveAnswer = objective ? answer : undefined;
+  const hasAnswer = objective
+    ? Array.isArray(answer)
+      ? answer.length > 0
+      : Object.values(answer).some((s) => s.trim())
+    : !!(assets.length || geometry?.entities.some(isSubmissionGeometry));
   const uploader = (
     <Uploader
       value={assets}
@@ -86,7 +107,12 @@ export function SubmissionEditor({
               setBusy(true);
               const revision = changes.current;
               try {
-                await action('draft', { itemId, assetIds: assets.map((a) => a.id), geometry });
+                await action('draft', {
+                  itemId,
+                  assetIds: assets.map((a) => a.id),
+                  geometry,
+                  objectiveAnswer,
+                });
                 if (changes.current === revision) {
                   setDraftState('saved');
                   setMessage('草稿已保存，可稍后继续。');
@@ -107,7 +133,7 @@ export function SubmissionEditor({
         )}
         <button
           className="button primary"
-          disabled={(!assets.length && !geometry?.entities.some(isSubmissionGeometry)) || busy}
+          disabled={!hasAnswer || busy}
           onClick={async () => {
             if (!(await confirmAction('正式提交后将保存为独立作答版本，是否提交？'))) return;
             setBusy(true);
@@ -119,6 +145,7 @@ export function SubmissionEditor({
                 reviewEntryId,
                 assetIds: assets.map((a) => a.id),
                 idempotencyKey: key.current,
+                objectiveAnswer,
                 geometry,
               });
               router.push(`/student/results/${result.id}`);
@@ -131,7 +158,7 @@ export function SubmissionEditor({
           }}
         >
           {assignmentTask && <Send size={16} aria-hidden="true" />}
-          {busy ? '处理中…' : '正式提交并排队批改'}
+          {busy ? '处理中…' : objective ? '正式提交作答' : '正式提交并排队批改'}
         </button>
       </div>
       {message && (
@@ -142,12 +169,16 @@ export function SubmissionEditor({
     </>
   );
   return (
-    <div className={assignmentTask ? 'submission-editor cad-assignment' : 'submission-editor'}>
+    <div
+      data-independent={!!independentEditor}
+      className={assignmentTask ? 'submission-editor cad-assignment' : 'submission-editor'}
+    >
       {geometry && (
         <div className="cad-answer-sheet">
           <GeometryEditor
             value={geometry}
-            problemDocument={problemGeometry ?? undefined}
+            problemDocument={independentEditor ? undefined : (problemGeometry ?? undefined)}
+            referenceInitiallyOpen={!!independentEditor}
             referenceDocument={problemGeometry}
             referenceTitle="题目参考图纸"
             onChange={(next) => {
@@ -227,7 +258,18 @@ export function SubmissionEditor({
         </>
       ) : (
         <>
-          {uploader}
+          {objective ? (
+            <ObjectiveAnswerFields
+              payload={objective}
+              answer={answer}
+              change={(v) => {
+                edited();
+                setAnswer(v);
+              }}
+            />
+          ) : (
+            uploader
+          )}
           {actions}
           <p className="muted small">提交时间由服务器记录。关闭页面不会取消已创建的批改任务。</p>
         </>

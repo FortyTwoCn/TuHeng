@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { ConfirmationProvider } from '@tuheng/ui';
 import { SiteFooter } from '../components/SiteFooter';
 import './globals.css';
+import '../components/question-bank/question-bank.css';
 import '../components/cad-hosts.css';
 import '../components/identity/organization.css';
 import '../components/organization/workspace.css';

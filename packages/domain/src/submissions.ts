@@ -115,7 +115,7 @@ export async function saveDraft(
     const question = await tx.get('questionVersion', questionVersionId);
     ensure(question, 'QUESTION_NOT_FOUND');
     const draftObjectiveAnswer = validateObjectiveAnswer(question, objectiveAnswer, true);
-    const draftGeometry = validateAnswerGeometry(question, geometry);
+    const draftGeometry = validateAnswerGeometry(question, geometry, true);
     const objectiveDraft = objectiveAnswer === undefined ? {} : { draftObjectiveAnswer };
     const s = (await tx.list('submission', { userId: a.id, itemId }))[0];
     return s

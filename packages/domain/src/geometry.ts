@@ -4,6 +4,7 @@ import { DomainError, ensure } from './policy';
 export function validateAnswerGeometry(
   question: import('zod').infer<typeof DrawingFields>,
   input: unknown,
+  draft = false,
 ) {
   if (input == null) return undefined;
   const stem = question.geometryDocument;
@@ -16,7 +17,7 @@ export function validateAnswerGeometry(
     if (question.continueOnProblem === false) {
       ensure(answer.editorType === question.studentEditorType, 'ANSWER_EDITOR_MISMATCH');
       ensure(
-        answer.entities.length && answer.entities.every(isSubmissionGeometry),
+        (draft || answer.entities.length > 0) && answer.entities.every(isSubmissionGeometry),
         'INDEPENDENT_ANSWER_LAYER_REQUIRED',
       );
     }

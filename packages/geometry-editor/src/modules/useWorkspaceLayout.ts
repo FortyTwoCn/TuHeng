@@ -15,6 +15,7 @@ export function useWorkspaceLayout(
   requestedMode: WorkspaceMode,
   enabled: WorkspaceModules = {},
   readOnly = false,
+  referenceInitiallyOpen = false,
 ) {
   const [previousMode, setPreviousMode] = useState(requestedMode);
   const [mode, setMode] = useState(requestedMode);
@@ -26,7 +27,7 @@ export function useWorkspaceLayout(
   const [reference, setReference] = useState<{
     placement: ReferencePlacement;
     visibility: 'closed' | 'open' | 'minimized';
-  }>({ placement: 'docked', visibility: 'closed' });
+  }>({ placement: 'docked', visibility: referenceInitiallyOpen ? 'open' : 'closed' });
 
   function changeMode(next: WorkspaceMode) {
     setMode(next);

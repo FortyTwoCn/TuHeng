@@ -4,12 +4,11 @@ import { database } from '@tuheng/database';
 import * as domain from '@tuheng/domain';
 import type { Actor } from '@tuheng/domain';
 import { Panel, PageTitle, Empty, Badge } from '@tuheng/ui';
-import { formatPoints } from '@tuheng/contracts';
 import { ClipboardList, ArrowRight } from 'lucide-react';
 import { Stat, Status, date } from './shared';
-import { QuestionEditor } from '../components/QuestionEditor';
+import { assignmentOptions } from '../lib/assignment-questions';
 import { AssignmentEditor } from '../components/AssignmentEditor';
-import { ActionButton, ExportButton } from '../components/Actions';
+import { ExportButton } from '../components/Actions';
 import { recentTeachingAudit } from '../../../packages/infrastructure/src/audit-queries';
 export async function TeacherDashboard({ a }: { a: Actor }) {
   const [classes, assignments, reviews, recent] = await Promise.all([
@@ -121,170 +120,7 @@ export async function TeacherDashboard({ a }: { a: Actor }) {
     </>
   );
 }
-export async function QuestionsView({
-  a,
-  segments,
-  selectedSchool,
-}: {
-  a: Actor;
-  segments: string[];
-  selectedSchool?: string;
-}) {
-  domain.ensure(
-    a.kind === 'TEACHER' || a.kind === 'SCHOOL_ADMIN' || a.kind === 'SITE_ADMIN',
-    'FORBIDDEN',
-    403,
-  );
-  const area = a.kind === 'SCHOOL_ADMIN' ? 'school' : a.kind === 'SITE_ADMIN' ? 'admin' : 'teacher';
-  const schoolId = a.schoolId ?? (a.kind === 'SITE_ADMIN' ? (selectedSchool ?? null) : null);
-  const school = schoolId ? await database.get('school', schoolId) : null;
-  if (schoolId) domain.ensure(school?.active, 'SCHOOL_DISABLED', 403);
-  const query =
-    area === 'admin'
-      ? schoolId
-        ? '?schoolId=' + encodeURIComponent(schoolId)
-        : '?scope=platform'
-      : '';
-  const knowledge = await domain.scopedKnowledge(database, schoolId ?? null);
-  if (segments[1] === 'new')
-    return (
-      <>
-        <PageTitle
-          eyebrow="QUESTION LIBRARY"
-          title="创建题目"
-          description="先确认题意、参考答案与评分细则，再用于正式作业。"
-        />
-        <QuestionEditor area={area} schoolId={schoolId} knowledge={knowledge} />
-      </>
-    );
-  const questions = await domain.listQuestions(database, a, schoolId);
-  if (segments[1]) {
-    const q = questions.find((q) => q.id === segments[1]);
-    domain.ensure(q, 'NOT_FOUND', 404);
-    const parent = await database.get('question', q.questionId);
-    domain.ensure(parent && q.canEdit, 'NOT_FOUND', 404);
-    const attachments = await database.list('storedAsset', {
-      id: { in: [...q.assetIds, ...q.reference.assetIds] },
-    });
-    const metadata = (ids: string[]) =>
-      ids.flatMap((id) => {
-        const asset = attachments.find((row) => row.id === id);
-        return asset ? [{ id, name: asset.name, mime: asset.mime }] : [];
-      });
-    return (
-      <>
-        <PageTitle
-          eyebrow="QUESTION VERSION"
-          title="编辑题目 · 保存新版本"
-          description={`当前版本 v${q.version}。已有作业仍引用原版本。`}
-        />
-        <QuestionEditor
-          area={area}
-          knowledge={knowledge}
-          initial={q}
-          questionId={q.questionId}
-          schoolId={parent.schoolId}
-          initialAssets={{ stem: metadata(q.assetIds), reference: metadata(q.reference.assetIds) }}
-        />
-      </>
-    );
-  }
-  const latestByQuestion = new Map<string, (typeof questions)[number]>();
-  for (const q of questions) {
-    if ((latestByQuestion.get(q.questionId)?.version ?? 0) < q.version)
-      latestByQuestion.set(q.questionId, q);
-  }
-  const latest = [...latestByQuestion.values()];
-  return (
-    <>
-      <PageTitle
-        eyebrow="REUSABLE & VERSIONED"
-        title="题库管理"
-        description="以版本保存题目、答案与评分依据，让历史作答可追溯。"
-        action={
-          <Link className="button primary" href={`/${area}/questions/new${query}`}>
-            ＋ 创建题目
-          </Link>
-        }
-      />
-      {area === 'admin' && (
-        <div className="button-row">
-          {!school && (
-            <Link prefetch={false} className="button secondary" href="/admin/questions?choose=1">
-              选择学校题库
-            </Link>
-          )}
-          {school && (
-            <Link className="button secondary" href="/admin/questions?scope=platform">
-              返回平台题库
-            </Link>
-          )}
-        </div>
-      )}
-      <Panel title={`可用题库 · ${latest.length} 道`}>
-        {latest.length ? (
-          <div className="table-scroll">
-            <table className="score-table">
-              <thead>
-                <tr>
-                  <th>题目 / 章节</th>
-                  <th>版本</th>
-                  <th>状态</th>
-                  <th>满分</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {latest.map((q) => (
-                  <tr key={q.id}>
-                    <td>
-                      <strong>{q.title}</strong>
-                      <p className="small muted">{q.chapter}</p>
-                    </td>
-                    <td>v{q.version}</td>
-                    <td>
-                      <Badge tone={q.confirmed ? 'green' : 'amber'}>
-                        {q.confirmed ? '教师已确认' : '待确认'}
-                      </Badge>
-                    </td>
-                    <td>{formatPoints(q.maxPoints)}</td>
-                    <td>
-                      {q.canEdit && (
-                        <Link className="button ghost" href={`/${area}/questions/${q.id}${query}`}>
-                          编辑新版本
-                        </Link>
-                      )}
-                      {q.confirmed && (
-                        <ActionButton name="question-copy" data={{ schoolId, versionId: q.id }}>
-                          复制到个人题库
-                        </ActionButton>
-                      )}
-                      {q.canEdit && (
-                        <ActionButton
-                          name="question-disable"
-                          data={{ id: q.questionId, schoolId }}
-                          confirm="停用后不能加入新作业，历史作业保留。"
-                          className="button ghost"
-                        >
-                          停用
-                        </ActionButton>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Empty
-            title="创建第一道工程图学题目"
-            description="上传题干与参考答案，设置可核验的评分细则。"
-          />
-        )}
-      </Panel>
-    </>
-  );
-}
+export { QuestionsView } from './question-bank';
 export async function NewAssignment({
   a,
   selectedSchool,
@@ -312,16 +148,7 @@ export async function NewAssignment({
         classes={classes}
         initialSchool={selectedSchool}
         initialClassId={initialClassId}
-        questions={questions.map(
-          ({ id, title, version, maxPoints, confirmed, schoolId, visibility }) => ({
-            id,
-            title,
-            version,
-            maxPoints,
-            confirmed,
-            schoolId: visibility === 'PUBLIC' ? null : schoolId,
-          }),
-        )}
+        questions={assignmentOptions(questions)}
       />
     </>
   );

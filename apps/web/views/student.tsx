@@ -8,6 +8,8 @@ import { Panel, PageTitle, Empty, Badge } from '@tuheng/ui';
 import { ArrowRight, BookOpen, Compass } from 'lucide-react';
 import { AssignmentCard, Stat, NoAssignments, date } from './shared';
 import { QuestionEditor } from '../components/QuestionEditor';
+import { StemFigure } from '../components/question-bank/QuestionContent';
+import { studentFields } from '../components/question-bank/model';
 import { SubmissionEditor } from '../components/SubmissionEditor';
 import { TextAction } from '../components/Actions';
 export async function StudentDashboard({ a }: { a: Actor }) {
@@ -331,8 +333,7 @@ export async function ErrorBook({ a, segments }: { a: Actor; segments: string[] 
   if (segments[1]) {
     const entry = await database.get('errorBookEntry', segments[1]);
     domain.ensure(entry?.ownerId === a.id, 'NOT_FOUND', 404);
-    const q = await database.get('questionVersion', entry.questionVersionId);
-    domain.ensure(q, 'NOT_FOUND');
+    const { question: q } = await domain.viewAttempt(database, a, entry.attemptId);
     return (
       <>
         <PageTitle
@@ -352,7 +353,13 @@ export async function ErrorBook({ a, segments }: { a: Actor; segments: string[] 
               查看原题
             </a>
           ))}
-          <SubmissionEditor reviewEntryId={entry.id} problemGeometry={q.geometryDocument} />
+          <StemFigure svg={q.stemSvg} />
+          <SubmissionEditor
+            reviewEntryId={entry.id}
+            objective={studentFields(q.objectivePayload)}
+            independentEditor={q.continueOnProblem ? null : q.studentEditorType}
+            problemGeometry={q.geometryDocument}
+          />
         </Panel>
         <Link href={`/student/results/${entry.attemptId}`}>查看原始作答与错误解析 →</Link>
       </>

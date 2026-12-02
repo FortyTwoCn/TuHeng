@@ -190,7 +190,13 @@ async function workspaceView(
       'classes',
       'announcements',
     ].includes(section) &&
-    segments.length > 2
+    segments.length > 2 &&
+    !(
+      section === 'questions' &&
+      segments.length === 3 &&
+      segments[1] !== 'new' &&
+      segments[2] === 'detail'
+    )
   )
     notFound();
   const organizations =
@@ -228,11 +234,7 @@ async function workspaceView(
       schoolId: search.schoolId,
       classId: search.classId,
     });
-  if (
-    area === 'admin' &&
-    section === 'questions' &&
-    (search.choose === '1' || (!search.schoolId && search.scope !== 'platform'))
-  )
+  if (area === 'admin' && section === 'questions' && search.choose === '1')
     return ChooseSchool({ a, path: '/admin/questions', title: '学校题库', search });
   if (area === 'admin' && section === 'assignments' && (!search.schoolId || search.choose === '1'))
     return ChooseSchool({ a, path: '/admin/' + segments.join('/'), title: '学校作业', search });
@@ -246,7 +248,8 @@ async function workspaceView(
           : segments[1]
             ? await AssignmentDetails({ a, id: segments[1] })
             : await AssignmentList({ a, area, search });
-    else if (section === 'questions') view = await QuestionsView({ a, segments });
+    else if (section === 'questions')
+      view = await QuestionsView({ a, bank: search.bank, segments });
     else notFound();
   } else if (area === 'student') {
     requireRole(a, 'STUDENT');
@@ -263,7 +266,8 @@ async function workspaceView(
   } else if (area === 'teacher') {
     requireRole(a, 'TEACHER', 'TEACHING_ASSISTANT');
     if (section === 'dashboard') view = await TeacherDashboard({ a });
-    else if (section === 'questions') view = await QuestionsView({ a, segments });
+    else if (section === 'questions')
+      view = await QuestionsView({ a, bank: search.bank, segments });
     else if (section === 'assignments')
       view =
         segments[1] === 'new'
@@ -290,7 +294,12 @@ async function workspaceView(
             ? await AssignmentDetails({ a, id: segments[1], selectedSchool: search.schoolId })
             : await AssignmentList({ a, area: 'admin', search });
     else if (section === 'questions')
-      view = await QuestionsView({ a, segments, selectedSchool: search.schoolId });
+      view = await QuestionsView({
+        a,
+        bank: search.bank,
+        segments,
+        selectedSchool: search.schoolId,
+      });
     else if (section === 'models') view = await ModelsView({ a, search });
     else if (section === 'jobs') view = await JobsView({ a, search });
     else if (section === 'audit') view = await AuditView({ a, search });

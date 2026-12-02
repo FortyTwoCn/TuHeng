@@ -86,7 +86,7 @@ test('T03/A04: a mobile task configuration link opens the requested module and r
   await expect(detail).toBeVisible();
   await expect(detail).toContainText('grading.selftest');
   await page.getByRole('button', { name: '返回列表', exact: true }).click();
-  await expect(page.getByLabel('搜索模块', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('搜索任务', { exact: true })).toBeVisible();
   await expect(page.locator('[data-record-id="grading.selftest"]')).toHaveAttribute(
     'aria-pressed',
     'true',

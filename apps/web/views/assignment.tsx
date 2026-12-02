@@ -9,6 +9,8 @@ import { ActionButton } from '../components/Actions';
 import { SubmissionEditor } from '../components/SubmissionEditor';
 import { DrawingViewer } from '../components/DrawingViewer';
 import { GeometryEditor } from '@tuheng/geometry-editor';
+import { StemFigure, ObjectiveReadout } from '../components/question-bank/QuestionContent';
+import { studentFields, formats } from '../components/question-bank/model';
 import { date, Status } from './shared';
 export async function AssignmentDetails({
   a,
@@ -72,10 +74,12 @@ export async function AssignmentDetails({
           const details = (
             <>
               <div className="metadata">
+                <span>{formats[item.question.questionFormat]}</span>
                 <span>题目版本 v{item.question.version}</span>
                 {item.question.chapter && <span>{item.question.chapter}</span>}
               </div>
-              {assets.length > 0 && (
+              <StemFigure svg={item.question.stemSvg} />
+              {assets.length > 0 && !item.question.stemSvg && (
                 <DrawingViewer assets={assets} realm={a.kind === 'STUDENT' ? 'STUDENT' : 'STAFF'} />
               )}
               <details>
@@ -113,7 +117,12 @@ export async function AssignmentDetails({
           const acceptsAnswer =
             item.attempts.length < assignment.maxAttempts &&
             (assignment.allowLate || new Date() <= assignment.dueAt);
-          if (!teacher && !manager && acceptsAnswer && item.question.geometryDocument)
+          if (
+            !teacher &&
+            !manager &&
+            acceptsAnswer &&
+            (item.question.geometryDocument || item.question.studentEditorType)
+          )
             return (
               <SubmissionEditor
                 key={item.id}
@@ -121,6 +130,9 @@ export async function AssignmentDetails({
                 initial={draft}
                 problemGeometry={item.question.geometryDocument}
                 draftGeometry={own?.draftGeometry}
+                independentEditor={
+                  item.question.continueOnProblem ? null : item.question.studentEditorType
+                }
                 assignmentTask={{
                   number: index + 1,
                   count: items.length,
@@ -152,6 +164,9 @@ export async function AssignmentDetails({
                   documentName="题干图纸"
                 />
               )}
+              {item.question.objectivePayload && (teacher || manager || !acceptsAnswer) && (
+                <ObjectiveReadout payload={item.question.objectivePayload} standard />
+              )}
               {teacher ? (
                 <>
                   <h3>学生提交</h3>
@@ -179,9 +194,14 @@ export async function AssignmentDetails({
                   {acceptsAnswer ? (
                     <SubmissionEditor
                       itemId={item.id}
+                      objective={studentFields(item.question.objectivePayload)}
+                      draftObjective={own?.draftObjectiveAnswer}
                       initial={draft}
                       problemGeometry={item.question.geometryDocument}
                       draftGeometry={own?.draftGeometry}
+                      independentEditor={
+                        item.question.continueOnProblem ? null : item.question.studentEditorType
+                      }
                     />
                   ) : (
                     <div className="alert">当前不开放新提交。已有作答和成绩可以继续查看。</div>

@@ -15,12 +15,18 @@ export function Uploader({
   target,
   realm,
   label = '上传作答图纸',
+  imageOnly = false,
+  limit = 10,
+  onUploading,
 }: {
   value: UploadedAsset[];
   onChange: (v: UploadedAsset[]) => void;
   target: AssetUploadTarget;
   realm: AuthRealm;
   label?: string;
+  imageOnly?: boolean;
+  limit?: number;
+  onUploading?: (active: boolean) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null),
     cameraRef = useRef<HTMLInputElement>(null);
@@ -28,14 +34,19 @@ export function Uploader({
     [error, setError] = useState(''),
     [failed, setFailed] = useState<File[]>([]);
   async function upload(files: File[]) {
+    onUploading?.(true);
     setProgress(0);
     setError('');
     const next = [...value],
       fail: File[] = [];
     for (const file of files) {
-      if (next.length >= 10) {
-        setError('每组最多10张图');
+      if (next.length >= limit) {
+        setError(`每组最多 ${limit} 个文件`);
         break;
+      }
+      if (imageOnly && !['image/jpeg', 'image/png'].includes(file.type)) {
+        setError('请选择 JPG 或 PNG 图片');
+        continue;
       }
       try {
         const asset = await new Promise<UploadedAsset>((resolve, reject) => {
@@ -71,8 +82,9 @@ export function Uploader({
     }
     setFailed(fail);
     setProgress(null);
+    onUploading?.(false);
   }
-  const pdfAllowed = ['QUESTION', 'REFERENCE', 'DOCUMENT'].includes(target.kind);
+  const pdfAllowed = !imageOnly && ['QUESTION', 'REFERENCE', 'DOCUMENT'].includes(target.kind);
   const accept = pdfAllowed ? 'image/jpeg,image/png,application/pdf' : 'image/jpeg,image/png';
   return (
     <div className="uploader">
@@ -110,7 +122,7 @@ export function Uploader({
           ref={fileRef}
           type="file"
           accept={accept}
-          multiple
+          multiple={limit > 1}
           hidden
           aria-label={label}
           onChange={(e) => {

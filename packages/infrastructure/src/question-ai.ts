@@ -201,6 +201,7 @@ export async function runQuestionAI(actor: Actor, input: unknown) {
       ...data,
       confirmed: false as const,
       invocationId: plan.id,
+      modelName: plan.modelName,
       warnings: [...new Set(warnings)],
     };
   } catch (error) {
@@ -209,11 +210,12 @@ export async function runQuestionAI(actor: Actor, input: unknown) {
         ? error.code
         : 'QUESTION_AI_FAILED';
     await finishQuestionAI(database, plan.id, code);
-    if (error instanceof DomainError) throw error;
+    if (error instanceof DomainError)
+      throw new DomainError(code, error.status, error.message + '（' + plan.modelName + '）');
     throw new DomainError(
       code,
       code === 'AI_DAILY_BUDGET_LIMIT' || code === 'AI_CONCURRENCY_LIMIT' ? 429 : 502,
-      '「' + plan.taskName + '」调用失败，请根据错误码检查配置或重试此步骤',
+      '「' + plan.taskName + '」调用失败（' + plan.modelName + '），请检查配置或重试此步骤',
     );
   }
 }

@@ -124,16 +124,18 @@ test('school catalog, teacher class deep link, school question versions and revi
     await schoolPage.goto('/school/questions/new');
     const title = '画出点的投影 ' + tag;
     await schoolPage.getByLabel('题目名称').fill(title);
+    await schoolPage.getByLabel('作答方式', { exact: true }).selectOption('IMAGE');
     await schoolPage.getByLabel('题目要求').fill('请补充点的水平投影并说明作图步骤。');
     await schoolPage.getByLabel('点的投影规律', { exact: true }).check();
     await schoolPage.getByLabel('参考作图与关键步骤').fill('检查对应点的长对正和宽相等。');
-    await schoolPage.getByLabel('我已检查参考答案与等价正确解法，确认可作为判分依据').check();
-    await schoolPage.getByLabel('我已确认题意、参考答案和评分细则（保存为新版本）').check();
-    await schoolPage.getByRole('button', { name: '保存并确认题目版本' }).click();
+
+    await schoolPage.getByRole('button', { name: /下一步：预览/ }).click();
+    await schoolPage.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
     await expect(schoolPage).toHaveURL('/school/questions');
     await schoolPage.getByRole('link', { name: '编辑新版本' }).click();
     await schoolPage.getByLabel('题目名称').fill(title + ' 第二版');
-    await schoolPage.getByRole('button', { name: '保存并确认题目版本' }).click();
+    await schoolPage.getByRole('button', { name: /下一步：预览/ }).click();
+    await schoolPage.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
     await expect(schoolPage).toHaveURL('/school/questions');
     await schoolPage.goto('/school/assignments');
     await schoolPage.getByRole('link', { name: /布置作业/ }).click();

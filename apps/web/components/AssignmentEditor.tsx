@@ -6,6 +6,8 @@ import type { AudienceSelection, AccountKind, ReviewerAssignment } from '@tuheng
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AssignmentQuestionPicker } from './question-bank/AssignmentQuestionPicker';
+import type { AssignmentOption } from '../lib/assignment-questions';
 import { action } from './Actions';
 export function AssignmentEditor({
   classes,
@@ -18,14 +20,7 @@ export function AssignmentEditor({
   classes: { id: string; name: string }[];
   initialSchool?: string;
   initialClassId?: string;
-  questions: {
-    id: string;
-    title: string;
-    version: number;
-    maxPoints: number;
-    confirmed: boolean;
-    schoolId: string | null;
-  }[];
+  questions: AssignmentOption[];
 }) {
   const router = useRouter(),
     [selected, setSelected] = useState<string[]>([]),
@@ -194,37 +189,17 @@ export function AssignmentEditor({
           />
         </section>
       )}
-      <section className="panel">
-        <h2>从已确认题库选择</h2>
-        {questions
-          .filter((q) => q.confirmed && (!q.schoolId || q.schoolId === audience.schoolId))
-          .map((q) => (
-            <label className="question-choice" key={q.id}>
-              <input
-                type="checkbox"
-                checked={selected.includes(q.id)}
-                onChange={(e) =>
-                  setSelected(
-                    e.target.checked ? [...selected, q.id] : selected.filter((id) => id !== q.id),
-                  )
-                }
-              />
-              <span>
-                {q.title}
-                <small>版本 {q.version}</small>
-              </span>
-              <strong>{(q.maxPoints / 10).toFixed(1)} 分</strong>
-            </label>
-          ))}
-        <p>
-          已选 {selected.length} 题 · 总分{' '}
-          {(
-            questions.filter((q) => selected.includes(q.id)).reduce((s, q) => s + q.maxPoints, 0) /
-            10
-          ).toFixed(1)}{' '}
-          分
-        </p>
-      </section>
+      <AssignmentQuestionPicker
+        key={audience.schoolId}
+        initial={questions}
+        loadSchool={
+          identity.kind === 'SITE_ADMIN' && audience.schoolId !== initialSchool
+            ? audience.schoolId
+            : undefined
+        }
+        selected={selected}
+        select={setSelected}
+      />
       {error && (
         <p role="alert" className="alert error">
           {error}

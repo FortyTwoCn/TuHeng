@@ -16,9 +16,11 @@ export async function verifyOnboardedTeaching(teacher: Page, student: Page, stud
   await draw(teacher, '实线');
   await expect(teacher.locator('[data-kind=segment][data-style=PROBLEM_VISIBLE]')).toHaveCount(1);
   await teacher.getByLabel('参考作图与关键步骤').fill('检查对应点的长对正、高平齐和宽相等关系。');
-  await teacher.getByLabel('我已检查参考答案与等价正确解法，确认可作为判分依据').check();
-  await teacher.getByLabel('我已确认题意、参考答案和评分细则（保存为新版本）').check();
-  await teacher.getByRole('button', { name: '保存并确认题目版本' }).click();
+
+  await teacher.getByRole('button', { name: '标准答案图形', exact: true }).click();
+  await draw(teacher, '实线', 110, 90);
+  await teacher.getByRole('button', { name: /下一步：预览/ }).click();
+  await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
   await expect(teacher).toHaveURL('/teacher/questions');
   await teacher.goto('/teacher/assignments/new');
   await teacher.getByLabel('作业标题').fill(title);

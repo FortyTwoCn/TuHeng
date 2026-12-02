@@ -17,7 +17,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: 'npm run dev',
+    command: process.env.TEST_PRODUCTION_BUILD === '1' ? 'npm start' : 'npm run dev',
     url: `${process.env.TEST_APP_ORIGIN ?? 'http://localhost:3000'}/login`,
     reuseExistingServer: !process.env.CI,
     timeout: 120000,

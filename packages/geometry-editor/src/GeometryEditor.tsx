@@ -51,6 +51,8 @@ export interface GeometryEditorProps {
   correctionEntityIds?: string[];
   onExport?: (text: string, kind: DrawingTextKind) => void;
   workspaceMode?: WorkspaceMode;
+  autoPreviewSolid?: boolean;
+  referenceInitiallyOpen?: boolean;
   enabledModules?: WorkspaceModules;
   referenceDocument?: GeometryDocument | null;
   referenceTitle?: string;
@@ -84,6 +86,8 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
       correctionEntityIds,
       onExport,
       workspaceMode = 'drafting',
+      autoPreviewSolid = false,
+      referenceInitiallyOpen = false,
       enabledModules,
       referenceDocument,
       referenceTitle,
@@ -95,7 +99,12 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
     const initialLineRole = questionAuthoring && role === 'teacher' ? 'PROBLEM' : 'ANSWER';
     const lineRoles: readonly LayerRole[] =
       role === 'teacher' && !questionAuthoring ? LayerRole.options : [initialLineRole];
-    const layout = useWorkspaceLayout(workspaceMode, enabledModules, readOnly);
+    const layout = useWorkspaceLayout(
+      workspaceMode,
+      enabledModules,
+      readOnly,
+      referenceInitiallyOpen,
+    );
     const locked = readOnly || layout.editingLocked;
     const model = useEditorDocumentSession({
       editorType,
@@ -141,6 +150,7 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
     const features = useWorkspaceFeatures({
       doc,
       drawingRevision: revision,
+      autoPreviewSolid,
       layout,
       readOnly,
       selected,

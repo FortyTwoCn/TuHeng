@@ -260,7 +260,9 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
         suggestion = GradingResult.parse(review.suggestions[0].result);
       expect(suggestion.totalPoints).toBe(format === 'CHOICE' ? 100 : 67);
       expect(suggestion.objectiveDetails?.length).toBe(format === 'CHOICE' ? 2 : 3);
-      expect((await bank.viewAttempt(db, student, at.id)).suggestions).toHaveLength(0);
+      const pending = await bank.viewAttempt(db, student, at.id);
+      expect(pending.suggestions).toHaveLength(0);
+      expect(pending.objectiveComparison).toBeUndefined();
       expect(await db.list('gradeDecision', { attemptId: at.id })).toHaveLength(0);
       const entry = await bank.collectError(db, student, at.id);
       const practice = await bank.submitAnswer(db, student, {
@@ -277,9 +279,13 @@ describe.sequential('题库作用域、不可变作答与确定性复核', () =>
         annotations: [],
       });
       await bank.publishGrade(db, owner, decision.id);
-      expect((await bank.viewAttempt(db, student, at.id)).question.objectivePayload).toEqual(
-        payload,
-      );
+      const released = await bank.viewAttempt(db, student, at.id);
+      expect(released.question.objectivePayload).toEqual(payload);
+      expect(released.objectiveComparison).toEqual(suggestion.objectiveDetails);
+      await db.update('assignment', ass.id, { releaseAnswers: false });
+      const withheld = await bank.viewAttempt(db, student, at.id);
+      expect(withheld.objectiveComparison).toBeUndefined();
+      expect(withheld.question.explanation).toBeNull();
     },
   );
   it('queues a separate-editor geometry answer with both versioned reference and original stem', async () => {

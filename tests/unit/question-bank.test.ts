@@ -78,6 +78,11 @@ describe('题库契约与教师确认', () => {
         pair.answerGeometryDocument.editorType,
       );
     }
+    const empty = { ...separate.answerGeometryDocument, entities: [] };
+    expect(validateAnswerGeometry(separate, empty, true)?.entities).toEqual([]);
+    expect(() => validateAnswerGeometry(separate, empty)).toThrow(
+      'INDEPENDENT_ANSWER_LAYER_REQUIRED',
+    );
     const changed = structuredClone(same.answerGeometryDocument);
     const p = changed.entities.find((e) => e.kind === 'point')!;
     p.position.x += 2;

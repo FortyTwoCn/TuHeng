@@ -81,6 +81,7 @@ export async function beginQuestionAI(db: DataPort, actor: Actor, cmd: QuestionA
       images,
       errorCode,
       taskName: AITaskRegistry[taskKey].name,
+      modelName: snapshot?.model.model ?? null,
       nativeSchema: snapshot?.parameters.outputMode === 'json_schema',
       schoolId,
     };
