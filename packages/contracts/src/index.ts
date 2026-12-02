@@ -3,6 +3,11 @@ export * from './site-settings';
 export { createId } from './id';
 import { z } from 'zod';
 export * from './geometry';
+export * from './question-bank';
+export * from './question-ai';
+export * from './question-svg';
+export * from './geometry-stem';
+import { questionBankFields, validateQuestionFields } from './question-bank';
 export * from './construction-animation';
 export { geometryDocumentJsonSchema } from './geometry-json-schema';
 import {
@@ -74,26 +79,34 @@ export const Annotation = z.discriminatedUnion('kind', [
   z.object({ ...AnnotationBase, kind: z.literal('text'), point: Position }),
 ]);
 export type Annotation = z.infer<typeof Annotation>;
-export const QuestionInput = z.object({
-  title: z.string().min(1).max(200),
-  content: z.string().min(1).max(12000),
-  type: z.enum([
-    'POINT_PROJECTION',
-    'LINE_PROJECTION',
-    'PLANE_PROJECTION',
-    'PROJECTION_RELATION',
-    'THREE_VIEWS',
-    'GEOMETRIC_CONSTRUCTION',
-    'OTHER',
-  ]),
-  chapter: z.string().max(200),
-  knowledgeIds: z.array(z.string()).max(20),
-  assetIds: z.array(z.string()).max(10),
-  reference: Reference,
-  rubric: Rubric,
-  confirmed: z.boolean(),
-  geometryDocument: GeometryDocument.nullish(),
-});
+export const QuestionDraftInput = z
+  .object({
+    ...questionBankFields,
+    title: z.string().min(1).max(200),
+    content: z.string().min(1).max(12000),
+    type: z
+      .enum([
+        'POINT_PROJECTION',
+        'LINE_PROJECTION',
+        'PLANE_PROJECTION',
+        'PROJECTION_RELATION',
+        'THREE_VIEWS',
+        'GEOMETRIC_CONSTRUCTION',
+        'OTHER',
+      ])
+      .default('OTHER'),
+    chapter: z.string().max(200),
+    knowledgeIds: z.array(z.string()).max(20),
+    assetIds: z.array(z.string()).max(10),
+    reference: Reference,
+    rubric: Rubric,
+    confirmed: z.boolean(),
+  })
+  .superRefine(validateQuestionFields);
+export const QuestionInput = QuestionDraftInput.refine(
+  (q) => q.confirmed && q.reference.verified,
+  '正式题目和参考答案须经教师确认',
+);
 export type QuestionInput = z.infer<typeof QuestionInput>;
 export const GradingRequest = z
   .object({
@@ -108,7 +121,10 @@ export const GradingRequest = z
       assets: z.array(AssetRef),
       knowledgeIds: z.array(z.string()),
     }),
-    reference: Reference.extend({ assets: z.array(AssetRef) }),
+    reference: Reference.extend({
+      assets: z.array(AssetRef),
+      geometryDocument: GeometryDocument.optional(),
+    }),
     rubric: Rubric,
     submissionAssets: z.array(AssetRef).max(10),
     geometryEvidence: GeometryEvidence.optional(),
@@ -211,6 +227,9 @@ export const GradingResult = z.object({
   annotations: z.array(Annotation),
   geometryAnnotations: z.array(GeometryAnnotation).max(100).optional(),
   analysis: Analysis,
+  objectiveDetails: z
+    .array(z.object({ id: z.string(), correct: z.boolean(), explanation: z.string() }))
+    .optional(),
   knowledgePerformance: z.array(
     z.object({
       knowledgeId: z.string(),

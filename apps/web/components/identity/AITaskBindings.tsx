@@ -2,7 +2,7 @@
 import { useConfirmation } from '@tuheng/ui';
 import { Field, Num, Check, OutputMode, number, string, yes, type Center } from './AIFields';
 import { identityMessage } from './client';
-import { AITaskParameters } from '@tuheng/contracts';
+import { AIModelConfig, AITaskParameters } from '@tuheng/contracts';
 export function AITaskBindings({
   data,
   busy,
@@ -58,7 +58,11 @@ export function AITaskBindings({
                   {task.outputSchema}
                 </p>
                 <p className="muted">
-                  必须支持文本；题干、参考或作答含图片时，还需要图片能力。声明和协议测试分别核对，保存不会替代评分质量评估。
+                  {task.requiresImages
+                    ? '此任务需要支持图片输入的模型。'
+                    : taskKey.startsWith('grading.')
+                      ? '含图片的批改请求需要支持图片输入的模型。'
+                      : '此任务使用文本与结构化数据。'}
                 </p>
                 <p className="configuration-version">
                   当前生效规则诊断：
@@ -79,7 +83,12 @@ export function AITaskBindings({
                       {data.providers.map((provider) => (
                         <optgroup key={provider.id} label={provider.name}>
                           {data.models
-                            .filter((m) => m.providerId === provider.id)
+                            .filter(
+                              (m) =>
+                                m.providerId === provider.id &&
+                                (!task.requiresImages ||
+                                  AIModelConfig.safeParse(m.versions[0]?.config).data?.images),
+                            )
                             .map((m) => (
                               <option key={m.id} value={m.id}>
                                 {m.name}
@@ -96,7 +105,7 @@ export function AITaskBindings({
                   <Num
                     name="maxOutputTokens"
                     value={p.maxOutputTokens}
-                    title="本模块输出 Token 上限"
+                    title="本任务输出 Token 上限"
                     min={128}
                     max={128000}
                   />
@@ -116,19 +125,19 @@ export function AITaskBindings({
                   <Num
                     name="perSchoolPerDay"
                     value={p.perSchoolPerDay}
-                    title="本模块每校每日请求上限"
+                    title="本任务每校每日请求上限"
                   />
                   <Num
                     name="perUserPerDay"
                     value={p.perUserPerDay}
-                    title="本模块每人每日请求上限"
+                    title="本任务每人每日请求上限"
                     max={10000}
                   />
                 </details>
                 <Check name="enabled" value={binding?.enabled ?? false} title="启用此规则" />
                 <div className="configuration-save">
                   <button className="button primary" disabled={busy}>
-                    保存模块规则
+                    保存任务绑定
                   </button>
                 </div>
                 {binding && (

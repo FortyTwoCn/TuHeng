@@ -145,7 +145,7 @@ export async function QuestionsView({
         ? '?schoolId=' + encodeURIComponent(schoolId)
         : '?scope=platform'
       : '';
-  const knowledge = await database.list('knowledgePoint');
+  const knowledge = await domain.scopedKnowledge(database, schoolId ?? null);
   if (segments[1] === 'new')
     return (
       <>
@@ -157,16 +157,12 @@ export async function QuestionsView({
         <QuestionEditor area={area} schoolId={schoolId} knowledge={knowledge} />
       </>
     );
-  const questions = await domain.listQuestions(database, a);
+  const questions = await domain.listQuestions(database, a, schoolId);
   if (segments[1]) {
     const q = questions.find((q) => q.id === segments[1]);
     domain.ensure(q, 'NOT_FOUND', 404);
     const parent = await database.get('question', q.questionId);
-    domain.ensure(
-      parent && (a.kind !== 'SITE_ADMIN' || parent.schoolId === schoolId),
-      'NOT_FOUND',
-      404,
-    );
+    domain.ensure(parent && q.canEdit, 'NOT_FOUND', 404);
     const attachments = await database.list('storedAsset', {
       id: { in: [...q.assetIds, ...q.reference.assetIds] },
     });
@@ -193,16 +189,12 @@ export async function QuestionsView({
       </>
     );
   }
-  const ownedIds = new Set(
-    (await database.list('question', { ownerId: a.id, schoolId, selfTest: false })).map(
-      (row) => row.id,
-    ),
-  );
-  const latest = questions.filter(
-    (q) =>
-      ownedIds.has(q.questionId) &&
-      !questions.some((v) => v.questionId === q.questionId && v.version > q.version),
-  );
+  const latestByQuestion = new Map<string, (typeof questions)[number]>();
+  for (const q of questions) {
+    if ((latestByQuestion.get(q.questionId)?.version ?? 0) < q.version)
+      latestByQuestion.set(q.questionId, q);
+  }
+  const latest = [...latestByQuestion.values()];
   return (
     <>
       <PageTitle
@@ -229,7 +221,7 @@ export async function QuestionsView({
           )}
         </div>
       )}
-      <Panel title={`个人题库 · ${latest.length} 道`}>
+      <Panel title={`可用题库 · ${latest.length} 道`}>
         {latest.length ? (
           <div className="table-scroll">
             <table className="score-table">
@@ -257,27 +249,26 @@ export async function QuestionsView({
                     </td>
                     <td>{formatPoints(q.maxPoints)}</td>
                     <td>
-                      <Link className="button ghost" href={`/${area}/questions/${q.id}${query}`}>
-                        编辑新版本
-                      </Link>
-                      <ActionButton
-                        name="question"
-                        data={{
-                          schoolId,
-                          sourceVersionId: q.id,
-                          question: { ...q, title: `${q.title}（副本）` },
-                        }}
-                      >
-                        复制
-                      </ActionButton>
-                      <ActionButton
-                        name="question-disable"
-                        data={{ id: q.questionId }}
-                        confirm="停用后不能加入新作业，历史作业保留。"
-                        className="button ghost"
-                      >
-                        停用
-                      </ActionButton>
+                      {q.canEdit && (
+                        <Link className="button ghost" href={`/${area}/questions/${q.id}${query}`}>
+                          编辑新版本
+                        </Link>
+                      )}
+                      {q.confirmed && (
+                        <ActionButton name="question-copy" data={{ schoolId, versionId: q.id }}>
+                          复制到个人题库
+                        </ActionButton>
+                      )}
+                      {q.canEdit && (
+                        <ActionButton
+                          name="question-disable"
+                          data={{ id: q.questionId, schoolId }}
+                          confirm="停用后不能加入新作业，历史作业保留。"
+                          className="button ghost"
+                        >
+                          停用
+                        </ActionButton>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -307,13 +298,7 @@ export async function NewAssignment({
   const schoolId = a.schoolId ?? selectedSchool;
   const classes = schoolId ? (await domain.teachingScope(database, a, schoolId)).classes : [];
   const initialClassId = classes.find((cls) => cls.id === classId)?.id;
-  const questions = await domain.listQuestions(database, a);
-  const scope = new Map(
-    (await database.list('question', { ownerId: a.id, selfTest: false })).map((q) => [
-      q.id,
-      q.schoolId,
-    ]),
-  );
+  const questions = await domain.listQuestions(database, a, schoolId);
   return (
     <>
       <PageTitle
@@ -327,9 +312,16 @@ export async function NewAssignment({
         classes={classes}
         initialSchool={selectedSchool}
         initialClassId={initialClassId}
-        questions={questions
-          .filter((q) => scope.has(q.questionId))
-          .map((q) => ({ ...q, schoolId: scope.get(q.questionId) ?? null }))}
+        questions={questions.map(
+          ({ id, title, version, maxPoints, confirmed, schoolId, visibility }) => ({
+            id,
+            title,
+            version,
+            maxPoints,
+            confirmed,
+            schoolId: visibility === 'PUBLIC' ? null : schoolId,
+          }),
+        )}
       />
     </>
   );

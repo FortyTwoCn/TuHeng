@@ -1,4 +1,5 @@
 import {
+  AITaskRegistry,
   AIProviderConfig,
   AIModelConfig,
   AITaskParameters,
@@ -9,21 +10,7 @@ import {
 } from '@tuheng/contracts';
 import type { DataPort } from './entities';
 
-// Only actual business entry points. Each retains its own input/output contract.
-export const AITaskRegistry = {
-  'grading.assignment': {
-    name: '作业批改建议',
-    inputSchema: 'GradingRequest/1',
-    outputSchema: 'GradingResult/1',
-    lane: 'formal',
-  },
-  'grading.selftest': {
-    name: '自测与错题练习',
-    inputSchema: 'GradingRequest/1',
-    outputSchema: 'GradingResult/1',
-    lane: 'selftest',
-  },
-} as const;
+export { AITaskRegistry } from '@tuheng/contracts';
 export function requiredGradingCapabilities(input: GradingRequest) {
   return {
     text: true as const,
@@ -53,8 +40,19 @@ export function aiRouteDiagnostic(
 }
 export async function planAIInvocation(
   tx: DataPort,
-  taskKey: AITaskKey,
+  taskKey: Extract<AITaskKey, 'grading.assignment' | 'grading.selftest'>,
   request: GradingRequest,
+) {
+  return planAITaskInvocation(tx, taskKey, {
+    ...requiredGradingCapabilities(request),
+    promptVersion: request.promptVersion,
+    strategyVersion: request.strategyVersion,
+  });
+}
+export async function planAITaskInvocation(
+  tx: DataPort,
+  taskKey: AITaskKey,
+  request: { images?: boolean; promptVersion: string; strategyVersion: string },
 ): Promise<{ snapshot: AISnapshot | null; errorCode: string | null }> {
   const binding = (
     await tx.list('aITaskBindingVersion', { taskKey }, { orderBy: 'version', desc: true, take: 1 })
@@ -81,7 +79,10 @@ export async function planAIInvocation(
     parameters = AITaskParameters.safeParse(binding.parameters);
   if (!provider.success || !model.success || !parameters.success)
     return { snapshot: null, errorCode: 'AI_CONFIGURATION_INVALID' };
-  const required = requiredGradingCapabilities(request);
+  const required = {
+    text: true as const,
+    images: AITaskRegistry[taskKey].requiresImages || !!request.images,
+  };
   const errorCode = aiRouteDiagnostic(
     { ...providerRow, credentialConfigured: !!pv.secretId, config: provider.data },
     { ...modelRow, config: model.data },

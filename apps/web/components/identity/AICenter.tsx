@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageTitle } from '@tuheng/ui';
-import { AIModelConfig, AIProviderConfig } from '@tuheng/contracts';
+import { AITaskKey, AIModelConfig, AIProviderConfig } from '@tuheng/contracts';
 import type { Center } from './AIFields';
 import { AIProviderEditor } from './AIProviderEditor';
 import { AIModelEditor } from './AIModelEditor';
@@ -15,7 +15,7 @@ import { Reauthentication, type ReauthenticationHandle } from './Reauthenticatio
 const tabs = [
   ['providers', '供应商'],
   ['models', '模型目录'],
-  ['bindings', '模块规则'],
+  ['bindings', '任务绑定'],
   ['calls', '调用记录'],
 ] as const;
 const stateName = (row: { enabled: boolean; archived: boolean }) =>
@@ -44,11 +44,10 @@ export function AICenter({
   const [providerId, setProviderId] = useState<string | null>(null),
     [modelId, setModelId] = useState<string | null>(null),
     [taskKey, setTaskKey] = useState(
-      initialTaskKey === 'grading.selftest' ? initialTaskKey : 'grading.assignment',
+      AITaskKey.safeParse(initialTaskKey).success ? initialTaskKey : 'grading.assignment',
     ),
     [detail, setDetail] = useState(
-      initialTab === 'bindings' &&
-        ['grading.assignment', 'grading.selftest'].includes(initialTaskKey),
+      initialTab === 'bindings' && AITaskKey.safeParse(initialTaskKey).success,
     ),
     [draftKey, setDraftKey] = useState(0);
   const [providerQuery, setProviderQuery] = useState(''),
@@ -341,7 +340,7 @@ export function AICenter({
           )}
           {tab === 'bindings' && (
             <ConfigurationList
-              label="模块"
+              label="任务"
               query={taskQuery}
               setQuery={setTaskQuery}
               items={tasks}

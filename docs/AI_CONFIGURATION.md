@@ -6,14 +6,30 @@
 
 ## AI 中心
 
-入口：`/admin/models`。按“供应商 → 模型 → 模块规则”配置，三者分别有版本。
+入口：`/admin/models`。按“供应商 → 模型 → 任务绑定”配置，三者分别有版本。
 
 1. **供应商**：设置 Base URL、协议、加密密钥、超时、总并发和日请求预算。支持 `OPENAI_CHAT_COMPLETIONS` 与 `ANTHROPIC_MESSAGES`。
 2. **模型**：填写供应商实际模型 ID，明确文本、图像、结构化输出、温度与 token 参数能力。必要时覆盖协议、Base URL 或相对 endpoint；不能仅凭“兼容接口”推断图像和 JSON Schema 能力。
-3. **模块规则**：为 `grading.assignment`（正式作业建议）和 `grading.selftest`（私有自测建议）分别选择模型、输出模式、参数及学校/个人日预算。
+3. 在**任务绑定**中分别设置七项任务的模型、输出模式、参数及学校和个人日预算。作业与自测评分分别使用 `grading.assignment` 和 `grading.selftest`。
 4. 保存、检查并启用所需记录。后台提供的模型测试会调用实际服务并可能计费；协议替身测试通过不能证明真实模型准确率。
 
 供应商总并发及预算由 Redis 跨 Worker 共享。无合法配置、能力不符、密钥失效或预算受限时，任务显示相应状态，不生成替代分数。配置变更形成新版本，无需重启；旧运行仍使用创建时的快照。
+
+### 题库辅助任务
+
+教师在 `POST /api/questions/ai` 中用 `action` 选择步骤。图片参数使用统一上传接口返回的私有资源 ID。成功响应含 `invocationId`、`warnings` 和 `confirmed: false`，教师核对后通过既有建题接口保存正式版本。
+
+| action | 任务绑定 | 输入 | 返回字段 |
+| --- | --- | --- | --- |
+| `photo-analyze` | `question.analyze` | `questionAssetId`、可选 `answerAssetId` | 题型、题干、候选答案、章节知识点和编辑器建议 |
+| `image-to-svg` | `question.image_to_svg` | `questionAssetId` | `stemSvg` |
+| `photo-geometry` | `question.extract_geometry` | 图片 ID、`editorType`、`continueOnProblem`、独立作答时的 `studentEditorType` | `geometryDocument`、`answerGeometryDocument` |
+| `explain` | `question.explain` | 标题、题干、客观题型和 `objectivePayload` | `explanation` |
+| `animation` | `question.animation` | 标题、题干、作图模式和两份图纸 | 带 `constructionAnimation` 的 `explanation` |
+
+缺少参考答案时，拍照识别保留可读的选项和填空，把尚待教师补全的 `correctKeys` 或 `acceptedAnswers` 标为 `null`。
+
+前三项要求模型支持图片。绑定缺失时接口返回 HTTP 409、`AI_BINDING_NOT_CONFIGURED` 和具体任务名称。每次重试使用该步骤当前生效的绑定并生成一条调用记录。
 
 ### 密钥与服务出口
 

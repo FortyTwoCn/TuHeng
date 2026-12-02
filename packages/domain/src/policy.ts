@@ -3,8 +3,9 @@ export class DomainError extends Error {
   constructor(
     public code: string,
     public status = 400,
+    message = code,
   ) {
-    super(code);
+    super(message);
   }
 }
 export function ensure(condition: unknown, code: string, status = 400): asserts condition {

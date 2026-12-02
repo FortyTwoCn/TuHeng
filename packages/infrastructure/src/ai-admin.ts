@@ -205,7 +205,7 @@ export async function saveAIConfiguration(
           AIProviderConfig.parse(pv.config),
           AIModelConfig.parse(mv.config),
           input.parameters,
-          false,
+          AITaskRegistry[input.taskKey].requiresImages,
         );
         ensure(!error, error ?? 'INVALID_BINDING');
         if (input.enabled)
@@ -323,7 +323,7 @@ export async function aiCenter(actor: Actor, query = '') {
     })),
   );
   const diagnostics = Object.fromEntries(
-    Object.keys(AITaskRegistry).map((taskKey) => {
+    AITaskKey.options.map((taskKey) => {
       const binding = bindings.find((b) => b.taskKey === taskKey),
         model = models.find((m) => m.id === binding?.modelId),
         provider = safeProviders.find((p) => p.id === model?.providerId);
@@ -336,7 +336,12 @@ export async function aiCenter(actor: Actor, query = '') {
       return [
         taskKey,
         {
-          errorCode: aiRouteDiagnostic(providerInput, modelInput, binding),
+          errorCode: aiRouteDiagnostic(
+            providerInput,
+            modelInput,
+            binding,
+            AITaskRegistry[taskKey].requiresImages,
+          ),
           imageErrorCode: aiRouteDiagnostic(providerInput, modelInput, binding, true),
         },
       ];

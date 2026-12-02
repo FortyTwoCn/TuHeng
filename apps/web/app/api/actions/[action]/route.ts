@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   AssetUploadTarget,
+  ObjectiveAnswer,
   GeometryDocument,
   AudienceSelection,
   ReviewerAssignment,
@@ -35,7 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       (
         await limitedBody(
           request,
-          ['question', 'draft', 'submit', 'selftest'].includes(action) ? 2_000_000 : 150000,
+          ['question', 'draft', 'submit', 'selftest'].includes(action) ? 6_000_000 : 150000,
         )
       ).toString(),
     );
@@ -61,9 +62,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         );
         break;
       }
+      case 'question-copy': {
+        const p = z
+          .object({
+            versionId: id,
+            visibility: z.enum(['PRIVATE', 'SCHOOL']).default('PRIVATE'),
+            schoolId: id.nullish(),
+          })
+          .parse(body);
+        result = await domain.copyQuestion(database, a, p.versionId, p.visibility, p.schoolId);
+        break;
+      }
       case 'question-disable': {
-        const p = z.object({ id }).parse(body);
-        result = await domain.disableQuestion(database, a, p.id);
+        const p = z.object({ id, schoolId: id.nullish() }).parse(body);
+        result = await domain.disableQuestion(database, a, p.id, p.schoolId);
         break;
       }
       case 'assignment': {
@@ -98,11 +110,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         const p = z
           .object({
             itemId: id,
-            assetIds: z.array(id).max(10),
+            assetIds: z.array(id).max(10).default([]),
             geometry: GeometryDocument.optional(),
+            objectiveAnswer: ObjectiveAnswer.nullish(),
           })
           .parse(body);
-        result = await domain.saveDraft(database, a, p.itemId, p.assetIds, p.geometry);
+        result = await domain.saveDraft(
+          database,
+          a,
+          p.itemId,
+          p.assetIds,
+          p.geometry,
+          p.objectiveAnswer,
+        );
         break;
       }
       case 'submit': {
@@ -111,9 +131,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
             itemId: id.optional(),
             selfTestItemId: id.optional(),
             reviewEntryId: id.optional(),
-            assetIds: z.array(id).max(10),
+            assetIds: z.array(id).max(10).default([]),
             idempotencyKey: z.string().uuid(),
             geometry: GeometryDocument.optional(),
+            objectiveAnswer: ObjectiveAnswer.nullish(),
           })
           .parse(body);
         result = await domain.submitAnswer(

@@ -499,9 +499,18 @@ test('AI: browser provider versions mask keys, model and module forms; responsiv
   await page.getByRole('combobox', { name: '供应商', exact: true }).selectOption({ label: name });
   await page.getByLabel('模型显示名', { exact: true }).fill(name + ' model');
   await page.getByLabel('供应商实际 model ID', { exact: true }).fill('browser-test-model');
+  await page.getByLabel('声明支持图片输入（不代表已测试）').uncheck();
   await page.getByRole('button', { name: '保存模型版本', exact: true }).click();
   await expect(page.getByRole('heading', { name: name + ' model', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '模块规则', exact: true }).click();
+  await page.getByRole('button', { name: '任务绑定', exact: true }).click();
+  await expect(page.locator('.configuration-list [data-record-id]')).toHaveCount(7);
+  await page.locator('.configuration-list [data-record-id="question.image_to_svg"]').click();
+  await expect(
+    page.getByRole('heading', { name: '题库 · 题目插图转 SVG', exact: true }),
+  ).toBeVisible();
+  const eligibleModels = page.getByRole('combobox', { name: '调用模型' }).locator('option');
+  await expect(eligibleModels.filter({ hasText: name + ' model' })).toHaveCount(0);
+  await page.getByRole('button', { name: '返回列表', exact: true }).click();
   await page.locator('.configuration-list [data-record-id="grading.assignment"]').click();
   await expect(
     page.locator('.configuration-detail').getByText('grading.assignment', { exact: false }),
@@ -513,7 +522,7 @@ test('AI: browser provider versions mask keys, model and module forms; responsiv
   await rule.getByLabel('启用此规则', { exact: true }).uncheck();
   await rule.getByRole('combobox', { name: '输出模式', exact: true }).selectOption('prompt_json');
   await rule.getByLabel('temperature（空白不发送）', { exact: true }).fill('');
-  await rule.getByRole('button', { name: '保存模块规则', exact: true }).click();
+  await rule.getByRole('button', { name: '保存任务绑定', exact: true }).click();
   await expect
     .poll(async () => {
       const data = await (await page.request.get('/api/ai')).json();
@@ -525,7 +534,7 @@ test('AI: browser provider versions mask keys, model and module forms; responsiv
     })
     .toBe(true);
   await page.reload();
-  await page.getByRole('button', { name: '模块规则', exact: true }).click();
+  await page.getByRole('button', { name: '任务绑定', exact: true }).click();
   await page.locator('.configuration-list [data-record-id="grading.assignment"]').click();
   await expect(rule.getByRole('combobox', { name: '调用模型', exact: true })).toHaveValue(/.+/);
   for (const [width, height] of [

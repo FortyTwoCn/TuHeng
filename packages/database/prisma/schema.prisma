@@ -48,6 +48,8 @@ model User {
   school                  School?                 @relation(fields: [schoolId], references: [id])
   enrollments             Enrollment[]
   grants                  TeachingGrant[]
+  questionChapters        QuestionChapter[]
+  knowledgePoints         KnowledgePoint[]
   questions               Question[]
   assets                  StoredAsset[]
   submissions             Submission[]
@@ -128,11 +130,36 @@ model TeachingGrant {
   @@index([classId])
 }
 
+model QuestionChapter {
+  id              String           @id @default(uuid())
+  title           String
+  schoolId        String?
+  createdById     String?
+  sortOrder       Int              @default(0)
+  createdAt       DateTime         @default(now())
+  school          School?          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  createdBy       User?            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  knowledgePoints KnowledgePoint[]
+
+  @@unique([schoolId, title])
+  @@index([schoolId, sortOrder])
+}
+
 model KnowledgePoint {
-  id       String              @id @default(uuid())
-  title    String
-  chapter  String
-  evidence KnowledgeEvidence[]
+  schoolId        String?
+  chapterId       String?
+  createdById     String?
+  createdAt       DateTime            @default(now())
+  school          School?             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  questionChapter QuestionChapter?    @relation(fields: [chapterId], references: [id], onDelete: Restrict)
+  createdBy       User?               @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  id              String              @id @default(uuid())
+  title           String
+  chapter         String
+  evidence        KnowledgeEvidence[]
+
+  @@unique([schoolId, chapterId, title])
+  @@index([chapterId])
 }
 
 model Question {
@@ -149,32 +176,41 @@ model Question {
   school     School?           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   versions   QuestionVersion[]
 
+  @@index([visibility, active])
+  @@index([schoolId, visibility, active])
   @@index([ownerId, active])
   @@index([schoolId, active])
 }
 
 model QuestionVersion {
-  id               String              @id @default(uuid())
-  questionId       String
-  version          Int
-  title            String
-  content          String
-  type             String
-  chapter          String
-  maxPoints        Int
-  knowledgeIds     String[]
-  assetIds         String[]
-  reference        Json
-  rubric           Json
-  analysis         Json?
-  geometryDocument Json?
-  confirmed        Boolean             @default(false)
-  createdAt        DateTime            @default(now())
-  question         Question            @relation(fields: [questionId], references: [id])
-  items            AssignmentItem[]
-  selfItems        SelfTestItem[]
-  attempts         SubmissionAttempt[]
-  errors           ErrorBookEntry[]
+  id                     String              @id @default(uuid())
+  questionId             String
+  version                Int
+  title                  String
+  content                String
+  type                   String
+  chapter                String
+  maxPoints              Int
+  knowledgeIds           String[]
+  assetIds               String[]
+  reference              Json
+  rubric                 Json
+  analysis               Json?
+  questionFormat         String              @default("DRAWING")
+  objectivePayload       Json?
+  stemSvg                String?
+  answerGeometryDocument Json?
+  continueOnProblem      Boolean             @default(true)
+  studentEditorType      String?
+  explanation            Json?
+  geometryDocument       Json?
+  confirmed              Boolean             @default(false)
+  createdAt              DateTime            @default(now())
+  question               Question            @relation(fields: [questionId], references: [id])
+  items                  AssignmentItem[]
+  selfItems              SelfTestItem[]
+  attempts               SubmissionAttempt[]
+  errors                 ErrorBookEntry[]
 
   @@unique([questionId, version])
 }
@@ -214,14 +250,15 @@ model AssignmentItem {
 }
 
 model Submission {
-  id            String              @id @default(uuid())
-  userId        String
-  itemId        String
-  draftAssetIds String[]
-  draftGeometry Json?
-  attempts      SubmissionAttempt[]
-  user          User                @relation(fields: [userId], references: [id])
-  item          AssignmentItem      @relation(fields: [itemId], references: [id])
+  id                   String              @id @default(uuid())
+  userId               String
+  itemId               String
+  draftAssetIds        String[]
+  draftObjectiveAnswer Json?
+  draftGeometry        Json?
+  attempts             SubmissionAttempt[]
+  user                 User                @relation(fields: [userId], references: [id])
+  item                 AssignmentItem      @relation(fields: [itemId], references: [id])
 
   @@unique([userId, itemId])
 }
@@ -237,6 +274,7 @@ model SubmissionAttempt {
   source                String
   submittedAt           DateTime          @default(now())
   publishedDecisionId   String?           @unique
+  objectiveAnswer       Json?
   geometryAnswer        Json?
   geometrySchemaVersion String?
   storageContext        Json?
@@ -545,14 +583,16 @@ model LoginThrottle {
 }
 
 model School {
-  id            String     @id @default(uuid())
-  code          String     @unique
-  name          String
-  active        Boolean    @default(true)
-  rosterVersion Int        @default(0)
-  createdAt     DateTime   @default(now())
-  users         User[]
-  questions     Question[]
+  id               String            @id @default(uuid())
+  code             String            @unique
+  name             String
+  active           Boolean           @default(true)
+  rosterVersion    Int               @default(0)
+  createdAt        DateTime          @default(now())
+  users            User[]
+  questions        Question[]
+  questionChapters QuestionChapter[]
+  knowledgePoints  KnowledgePoint[]
 }
 
 model IdentitySequence {

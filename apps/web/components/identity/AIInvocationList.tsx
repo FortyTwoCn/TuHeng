@@ -1,11 +1,11 @@
 'use client';
+import { AITaskRegistry } from '@tuheng/contracts';
 import { useState, useEffect } from 'react';
 import type { listAIInvocations } from '../../../../packages/infrastructure/src/ai-records';
 import { identityMessage } from './client';
 type Result = Awaited<ReturnType<typeof listAIInvocations>>;
 const taskNames: Record<string, string> = {
-  'grading.assignment': '作业批改建议',
-  'grading.selftest': '自测与错题练习',
+  ...Object.fromEntries(Object.entries(AITaskRegistry).map(([k, v]) => [k, v.name])),
   'admin.model-test': '管理员协议测试',
 };
 const states: Record<string, string> = {

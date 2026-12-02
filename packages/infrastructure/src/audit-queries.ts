@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { AITaskRegistry } from '@tuheng/contracts';
 import { prisma } from '@tuheng/database';
 import { requireRole, type Actor } from '@tuheng/domain';
 import {
@@ -36,6 +37,8 @@ const sources: Record<AuditResource, Prisma.Sql> = {
       WHERE v."questionId" = q.id ORDER BY v.version DESC LIMIT 1) v ON TRUE`,
   questionVersion: Prisma.sql`SELECT v.id, v.title || ' v' || v.version AS name, NULL::text AS identifier, q."schoolId" AS school_id
     FROM "QuestionVersion" v JOIN "Question" q ON q.id = v."questionId"`,
+  chapter: Prisma.sql`SELECT id, title AS name, NULL::text AS identifier, "schoolId" AS school_id FROM "QuestionChapter"`,
+  knowledge: Prisma.sql`SELECT id, title AS name, NULL::text AS identifier, "schoolId" AS school_id FROM "KnowledgePoint"`,
   attempt: Prisma.sql`SELECT a.id, q.title || ' · 作答 v' || a.version AS name, NULL::text AS identifier, u."schoolId" AS school_id
     FROM "SubmissionAttempt" a JOIN "QuestionVersion" q ON q.id = a."questionVersionId"
     JOIN "User" u ON u.id = a."ownerId"`,
@@ -56,6 +59,12 @@ const sources: Record<AuditResource, Prisma.Sql> = {
   binding: Prisma.sql`SELECT id, CASE "taskKey"
       WHEN 'grading.assignment' THEN '正式作业批改'
       WHEN 'grading.selftest' THEN '自测批改'
+      ${Prisma.join(
+        Object.entries(AITaskRegistry)
+          .filter(([key]) => key.startsWith('question.'))
+          .map(([key, task]) => Prisma.sql`WHEN ${key}::text THEN ${task.name}::text`),
+        ' ',
+      )}
       ELSE '任务规则' END || ' v' || version AS name,
     NULL::text AS identifier, NULL::text AS school_id FROM "AITaskBindingVersion"`,
   smtp: Prisma.sql`SELECT id, '邮件服务 v' || version AS name, NULL::text AS identifier, NULL::text AS school_id FROM "SMTPConfigurationVersion"`,

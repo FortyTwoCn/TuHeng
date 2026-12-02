@@ -101,6 +101,8 @@ export function QuestionEditor({
                 : [],
           }));
           const question = {
+            ...initial,
+            draft: !selftest && f.get('confirmed') !== 'on',
             geometryDocument: geometry,
             title: String(f.get('title')),
             content: String(f.get('content')),

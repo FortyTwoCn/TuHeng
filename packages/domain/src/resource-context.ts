@@ -4,6 +4,7 @@ import {
   type AssetUploadTarget,
 } from '@tuheng/contracts';
 import type { Actor, DataPort, Entities } from './entities';
+import { editableQuestion, questionBankScope } from './question-access';
 import { requireSchoolScope } from './identity';
 import { checkSubmissionWindow, ensure, requireAssignmentRecipient, requireRole } from './policy';
 import { archiveAssetKey } from './resource-paths';
@@ -16,12 +17,16 @@ export async function questionScope(
   const existing = target.questionId ? await db.get('question', target.questionId) : null;
   if (target.questionId) {
     ensure(
-      existing?.ownerId === actor.id && existing.selfTest === !!target.selfTest,
+      existing &&
+        existing.selfTest === !!target.selfTest &&
+        (!target.selfTest || existing.ownerId === actor.id),
       'QUESTION_FORBIDDEN',
       403,
     );
     ensure(
-      target.schoolId === undefined || target.schoolId === existing.schoolId,
+      target.schoolId === undefined ||
+        target.schoolId === existing.schoolId ||
+        (existing.visibility === 'PUBLIC' && actor.kind === 'SITE_ADMIN'),
       'SCOPE_MISMATCH',
       403,
     );
@@ -32,6 +37,14 @@ export async function questionScope(
     : target.schoolId === undefined
       ? (actor.schoolId ?? null)
       : target.schoolId;
+  if (!target.selfTest) {
+    const selected =
+      target.schoolId === undefined && existing?.ownerId === actor.id && actor.kind === 'SITE_ADMIN'
+        ? existing.schoolId
+        : target.schoolId;
+    const scope = await questionBankScope(db, actor, selected);
+    if (existing) ensure(editableQuestion(actor, existing, scope), 'QUESTION_FORBIDDEN', 403);
+  }
   if (schoolId) {
     requireSchoolScope(actor, schoolId);
     ensure((await db.get('school', schoolId))?.active, 'SCHOOL_DISABLED', 403);
@@ -121,7 +134,13 @@ export async function bindUploadedAssets(
     if (visited.has(id)) return;
     visited.add(id);
     const asset = await tx.get('storedAsset', id);
-    ensure(asset?.ownerId === actor.id, 'ASSET_FORBIDDEN', 403);
+    const reuse =
+      context.kind === 'QUESTION' &&
+      !context.selfTest &&
+      reusableQuestionAssets.has(id) &&
+      asset?.storageContext?.kind === 'QUESTION' &&
+      !asset.storageContext.selfTest;
+    ensure(asset && (asset.ownerId === actor.id || reuse), 'ASSET_FORBIDDEN', 403);
     ensure(
       context.kind === 'QUESTION'
         ? ['QUESTION', 'REFERENCE'].includes(asset.purpose)
@@ -138,12 +157,7 @@ export async function bindUploadedAssets(
       const archivedAnswer = AnswerStorageContext.safeParse(prior);
       ensure(
         archiveAssetKey(prior, id, asset.mime, asset.parentId) === targetKey ||
-          (context.kind === 'QUESTION' &&
-            prior.kind === 'QUESTION' &&
-            reusableQuestionAssets.has(id) &&
-            !context.selfTest &&
-            !prior.selfTest &&
-            context.schoolId === prior.schoolId) ||
+          reuse ||
           (answer.success &&
             archivedAnswer.success &&
             archivedAnswer.data.userId === answer.data.userId &&

@@ -2,7 +2,15 @@ import { z } from 'zod';
 
 export const AIProtocol = z.enum(['OPENAI_CHAT_COMPLETIONS', 'ANTHROPIC_MESSAGES']);
 export const AIOutputMode = z.enum(['json_schema', 'json_object', 'prompt_json']);
-export const AITaskKey = z.enum(['grading.assignment', 'grading.selftest']);
+export const AITaskKey = z.enum([
+  'grading.assignment',
+  'grading.selftest',
+  'question.analyze',
+  'question.image_to_svg',
+  'question.extract_geometry',
+  'question.explain',
+  'question.animation',
+]);
 export type AITaskKey = z.infer<typeof AITaskKey>;
 export const AIBaseURL = z
   .url()
@@ -113,3 +121,60 @@ export function aiConfigurationError(
     return 'AI_PROTOCOL_OUTPUT_UNSUPPORTED';
   return null;
 }
+
+// Only actual business entry points. Each retains its own input/output contract.
+export const AITaskRegistry = {
+  'grading.assignment': {
+    name: '作业批改建议',
+    requiresImages: false,
+    inputSchema: 'GradingRequest/1',
+    outputSchema: 'GradingResult/1',
+    lane: 'formal',
+  },
+  'grading.selftest': {
+    name: '自测与错题练习',
+    requiresImages: false,
+    inputSchema: 'GradingRequest/1',
+    outputSchema: 'GradingResult/1',
+    lane: 'selftest',
+  },
+  'question.analyze': {
+    name: '题库 · 题目识别与分类',
+    requiresImages: true,
+    inputSchema: 'QuestionPhotos/1',
+    outputSchema: 'PhotoAnalysis/1',
+  },
+  'question.image_to_svg': {
+    name: '题库 · 题目插图转 SVG',
+    requiresImages: true,
+    inputSchema: 'QuestionImage/1',
+    outputSchema: 'SanitizedQuestionSvg/1',
+  },
+  'question.extract_geometry': {
+    name: '题库 · 作图题图形重建',
+    requiresImages: true,
+    inputSchema: 'QuestionGeometryPhotos/1',
+    outputSchema: 'QuestionDrawingPair/1',
+  },
+  'question.explain': {
+    name: '题库 · 客观题讲解生成',
+    requiresImages: false,
+    inputSchema: 'ObjectiveQuestion/1',
+    outputSchema: 'QuestionExplanation/1',
+  },
+  'question.animation': {
+    name: '题库 · 作图步骤与动画讲解',
+    requiresImages: false,
+    inputSchema: 'QuestionDrawingPair/1',
+    outputSchema: 'AnimatedQuestionExplanation/1',
+  },
+} as const satisfies Record<
+  AITaskKey,
+  {
+    name: string;
+    requiresImages: boolean;
+    inputSchema: string;
+    outputSchema: string;
+    lane?: string;
+  }
+>;

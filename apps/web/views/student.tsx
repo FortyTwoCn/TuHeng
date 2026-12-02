@@ -218,7 +218,7 @@ export async function SelfTests({ a, segments }: { a: Actor; segments: string[] 
         />
         <QuestionEditor
           selftest
-          knowledge={await database.list('knowledgePoint')}
+          knowledge={await domain.scopedKnowledge(database, a.schoolId ?? null)}
           folders={folders}
         />
       </>
@@ -398,7 +398,10 @@ export async function ErrorBook({ a, segments }: { a: Actor; segments: string[] 
         description="保留原始作答与得分，带着具体反馈再次练习。"
       />
       {entries.length ? (
-        <ErrorBookList entries={errorRows} knowledge={await database.list('knowledgePoint')} />
+        <ErrorBookList
+          entries={errorRows}
+          knowledge={await domain.scopedKnowledge(database, a.schoolId ?? null)}
+        />
       ) : (
         <Panel>
           <Empty

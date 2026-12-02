@@ -173,8 +173,13 @@ export async function downloadAsset(actor: Actor, id: string) {
   return { asset, buffer: await getObject(asset.objectKey) };
 }
 
-export async function readAsset(actor: Actor, id: string, proxy: boolean) {
-  const asset = await canReadAsset(database, actor, id);
+export async function readAsset(
+  actor: Actor,
+  id: string,
+  proxy: boolean,
+  selectedSchoolId?: string,
+) {
+  const asset = await canReadAsset(database, actor, id, selectedSchoolId);
   // Only archived image edits can use an unsigned link. Originals and grading
   // evidence are stored and served privately.
   const allowPublicRead =

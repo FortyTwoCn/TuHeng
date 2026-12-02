@@ -51,7 +51,10 @@ export async function invocationProvider(invocationId: string): Promise<VisionPr
         throw new ProviderError('AI_MODEL_DISABLED', false);
       if (
         !owner?.active ||
-        (invocation.schoolId && (!school?.active || owner.schoolId !== invocation.schoolId))
+        (invocation.schoolId &&
+          (!school?.active ||
+            (owner.schoolId !== invocation.schoolId &&
+              !(owner.kind === 'SITE_ADMIN' && snapshot.taskKey.startsWith('question.')))))
       )
         throw new ProviderError('AI_SCOPE_DISABLED', false);
       if (input.images.length && !snapshot.model.images)

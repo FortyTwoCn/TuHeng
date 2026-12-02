@@ -1,4 +1,7 @@
 import { AssetArchiveContext, GradingRequest, GradingResult } from '@tuheng/contracts';
+import { visibleQuestion, editableQuestion, questionBankScope } from './question-access';
+import { scopedKnowledge } from './question-taxonomy';
+export { visibleQuestionVersions as listQuestions } from './question-access';
 import type { Actor, DataPort, Entities } from './entities';
 import {
   ensure,
@@ -63,6 +66,25 @@ export async function listAssignments(db: DataPort, a: Actor, selectedSchoolId?:
     ).values(),
   ].sort((a, b) => b.dueAt.getTime() - a.dueAt.getTime());
 }
+function withheldReference(q: Entities['questionVersion']) {
+  const payload = q.objectivePayload;
+  return {
+    ...q,
+    reference: { ...q.reference, content: '成绩发布且教师开放后可见', assetIds: [] },
+    analysis: null,
+    answerGeometryDocument: null,
+    explanation: null,
+    objectivePayload:
+      payload &&
+      ('options' in payload
+        ? { mode: payload.mode, options: payload.options }
+        : { blanks: payload.blanks.map(({ id, label }) => ({ id, label })) }),
+    geometryDocument: q.geometryDocument && {
+      ...q.geometryDocument,
+      constructionAnimation: undefined,
+    },
+  };
+}
 export async function assignmentDetails(
   db: DataPort,
   a: Actor,
@@ -111,6 +133,10 @@ export async function assignmentDetails(
     'NOT_AVAILABLE',
     403,
   );
+  const draft = assignment.status === 'DRAFT';
+  const draftScope = draft
+    ? await questionBankScope(db, a, selectedSchool ?? assignment.schoolId ?? a.schoolId)
+    : null;
   const items = await db.list('assignmentItem', { assignmentId: id }, { orderBy: 'position' });
   return {
     assignment: a.kind === 'STUDENT' ? { ...assignment, audience: undefined } : assignment,
@@ -120,6 +146,10 @@ export async function assignmentDetails(
       items.map(async (item) => {
         const q = await db.get('questionVersion', item.questionVersionId);
         ensure(q, 'NOT_FOUND');
+        if (draft) {
+          const parent = await db.get('question', q.questionId);
+          ensure(parent && visibleQuestion(a, parent, draftScope), 'QUESTION_FORBIDDEN', 403);
+        }
         const grantedRecipients = assignment.audienceRevision
           ? (await db.list('assignmentRecipient', { assignmentId: id, active: true }))
               .filter((r) => r.reviewerIds.includes(a.id))
@@ -145,19 +175,35 @@ export async function assignmentDetails(
             attempts.some((at) => at.ownerId === a.id && at.publishedDecisionId));
         return {
           ...item,
-          question: allowedReference
-            ? q
-            : {
-                ...q,
-                reference: { ...q.reference, content: '成绩发布且教师开放后可见', assetIds: [] },
-                analysis: null,
-              },
+          question: allowedReference ? q : withheldReference(q),
           submissions,
           attempts,
         };
       }),
     ),
   };
+}
+// A practice retry inherits the original assignment's answer-release decision, even after another retry.
+async function practiceReferenceReleased(
+  db: DataPort,
+  a: Actor,
+  start: Entities['submissionAttempt'],
+) {
+  let attempt = start;
+  const seen = new Set<string>();
+  while (attempt.source === 'REVIEW' && !seen.has(attempt.id)) {
+    seen.add(attempt.id);
+    const link = (await db.list('reviewAttempt', { attemptId: attempt.id }))[0];
+    const entry = link && (await db.get('errorBookEntry', link.entryId));
+    const origin = entry?.ownerId === a.id && (await db.get('submissionAttempt', entry.attemptId));
+    if (!origin || origin.ownerId !== a.id || origin.questionVersionId !== start.questionVersionId)
+      return false;
+    attempt = origin;
+  }
+  if (attempt.source === 'SELFTEST') return true;
+  if (attempt.source !== 'ASSIGNMENT' || !attempt.publishedDecisionId) return false;
+  const { assignment } = await attemptContext(db, a, attempt.id);
+  return !!assignment?.releaseAnswers;
 }
 export async function viewAttempt(db: DataPort, a: Actor, id: string) {
   const { attempt, assignment } = await attemptContext(db, a, id);
@@ -167,7 +213,9 @@ export async function viewAttempt(db: DataPort, a: Actor, id: string) {
     attempt.source === 'ASSIGNMENT' && assignment
       ? await isAssignmentReviewer(db, a, assignment, attempt.ownerId)
       : false;
-  const showSuggestions = teacher || attempt.source !== 'ASSIGNMENT';
+  const practiceReleased =
+    attempt.source !== 'ASSIGNMENT' && (await practiceReferenceReleased(db, a, attempt));
+  const showSuggestions = teacher || practiceReleased;
   const runs = await db.list('gradingRun', { attemptId: id }, { orderBy: 'createdAt', desc: true });
   const suggestions = showSuggestions
     ? await db.list('gradingSuggestion', { runId: { in: runs.map((r) => r.id) } })
@@ -179,20 +227,12 @@ export async function viewAttempt(db: DataPort, a: Actor, id: string) {
       : [];
   const assets = await db.list('submissionAsset', { attemptId: id }, { orderBy: 'position' });
   const showReference =
-    teacher ||
-    attempt.source !== 'ASSIGNMENT' ||
-    (assignment?.releaseAnswers && attempt.publishedDecisionId);
+    teacher || practiceReleased || (assignment?.releaseAnswers && attempt.publishedDecisionId);
   return {
     attempt,
     assignment,
     teacher: !!teacher,
-    question: showReference
-      ? q
-      : {
-          ...q,
-          reference: { ...q.reference, content: '参考答案未开放', assetIds: [] },
-          analysis: null,
-        },
+    question: showReference ? q : withheldReference(q),
     assets: await db.list('storedAsset', { id: { in: assets.map((s) => s.assetId) } }),
     runs: runs.map((r) => ({
       id: r.id,
@@ -266,15 +306,6 @@ export async function listReviews(db: DataPort, a: Actor) {
     })),
   );
 }
-export async function listQuestions(db: DataPort, a: Actor) {
-  requireRole(a, 'TEACHER', 'SCHOOL_ADMIN', 'ADMIN');
-  const qs = await db.list('question', { ownerId: a.id, active: true });
-  return db.list(
-    'questionVersion',
-    { questionId: { in: qs.map((q) => q.id) } },
-    { orderBy: 'createdAt', desc: true },
-  );
-}
 export async function listSelfTests(db: DataPort, a: Actor) {
   const sets = await db.list(
     'selfTestSet',
@@ -295,12 +326,15 @@ export async function listErrors(db: DataPort, a: Actor) {
     { orderBy: 'createdAt', desc: true },
   );
   return Promise.all(
-    entries.map(async (e) => ({
-      ...e,
-      question: await db.get('questionVersion', e.questionVersionId),
-      attempt: await db.get('submissionAttempt', e.attemptId),
-      reviews: await db.list('reviewAttempt', { entryId: e.id }),
-    })),
+    entries.map(async (e) => {
+      const q = await db.get('questionVersion', e.questionVersionId);
+      return {
+        ...e,
+        question: q && withheldReference(q),
+        attempt: await db.get('submissionAttempt', e.attemptId),
+        reviews: await db.list('reviewAttempt', { entryId: e.id }),
+      };
+    }),
   );
 }
 export async function mastery(db: DataPort, a: Actor) {
@@ -311,7 +345,7 @@ export async function mastery(db: DataPort, a: Actor) {
   });
   const active = new Set(attempts.map((at) => at.publishedDecisionId));
   const current = evidence.filter((e) => active.has(e.decisionId));
-  const knowledge = await db.list('knowledgePoint');
+  const knowledge = await scopedKnowledge(db, a.schoolId ?? null);
   return knowledge.map((k) => {
     const rows = current.filter((e) => e.knowledgeId === k.id);
     return {
@@ -326,6 +360,7 @@ export async function canReadAsset(
   db: DataPort,
   a: Actor,
   id: string,
+  selectedSchoolId?: string | null,
 ): Promise<Entities['storedAsset']> {
   const asset = await db.get('storedAsset', id);
   ensure(asset, 'NOT_FOUND', 404);
@@ -342,7 +377,11 @@ export async function canReadAsset(
   }
   if (
     asset.ownerId === a.id &&
-    (a.kind === 'SITE_ADMIN' || asset.storageSchoolId === (a.schoolId ?? null))
+    (a.kind === 'SITE_ADMIN'
+      ? selectedSchoolId === undefined ||
+        !asset.storageSchoolId ||
+        asset.storageSchoolId === selectedSchoolId
+      : asset.storageSchoolId === (a.schoolId ?? null))
   ) {
     if (asset.state === 'STAGED') {
       const session =
@@ -370,11 +409,30 @@ export async function canReadAsset(
       reference = q.reference.assetIds.includes(id);
     if (!stem && !reference) continue;
     const owner = await db.get('question', q.questionId);
-    if (owner?.ownerId === a.id) return asset;
+    if (
+      owner?.ownerId === a.id &&
+      (a.kind === 'SITE_ADMIN'
+        ? selectedSchoolId === undefined || !owner.schoolId || owner.schoolId === selectedSchoolId
+        : owner.schoolId === (a.schoolId ?? null))
+    )
+      return asset;
+    if (
+      owner &&
+      q.confirmed &&
+      q.reference.verified &&
+      hasRole(a, 'TEACHER', 'SCHOOL_ADMIN', 'ADMIN')
+    ) {
+      const schoolId = await questionBankScope(db, a, selectedSchoolId);
+      if (
+        (stem && visibleQuestion(a, owner, schoolId)) ||
+        (reference && editableQuestion(a, owner, schoolId))
+      )
+        return asset;
+    }
     const items = await db.list('assignmentItem', { questionVersionId: q.id });
     for (const item of items) {
       const ass = await db.get('assignment', item.assignmentId);
-      if (!ass) continue;
+      if (ass?.status !== 'PUBLISHED') continue;
       const grant = await isAssignmentReviewer(db, a, ass);
       if (grant) return asset;
       let enrolled = false;
@@ -384,7 +442,7 @@ export async function canReadAsset(
       } catch {
         /* other assigned references may authorize this asset */
       }
-      if (enrolled && ass.status === 'PUBLISHED' && new Date() >= ass.startsAt) {
+      if (enrolled && new Date() >= ass.startsAt) {
         if (stem) return asset;
         if (ass.releaseAnswers) {
           const s = (await db.list('submission', { userId: a.id, itemId: item.id }))[0];

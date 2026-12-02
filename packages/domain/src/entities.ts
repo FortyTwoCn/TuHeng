@@ -1,6 +1,8 @@
 import type {
   Role,
   QuestionInput,
+  QuestionVisibility,
+  ObjectiveAnswer,
   GeometryDocument,
   AssetArchiveContext,
   AssetPurpose,
@@ -114,18 +116,32 @@ export interface Entities {
   };
   enrollment: Row & { userId: string; classId: string };
   teachingGrant: Row & { userId: string; classId: string };
-  knowledgePoint: Row & { title: string; chapter: string };
+  questionChapter: Row & {
+    title: string;
+    schoolId: string | null;
+    createdById: string | null;
+    sortOrder: number;
+    createdAt: Date;
+  };
+  knowledgePoint: Row & {
+    title: string;
+    chapter: string;
+    chapterId: string | null;
+    schoolId: string | null;
+    createdById: string | null;
+    createdAt: Date;
+  };
   question: Row & {
     ownerId: string;
     schoolId: string | null;
     selfTest: boolean;
     courseId: string | null;
-    visibility: string;
+    visibility: QuestionVisibility;
     active: boolean;
     createdAt: Date;
   };
   questionVersion: Row &
-    QuestionInput & {
+    Omit<QuestionInput, 'visibility'> & {
       questionId: string;
       version: number;
       maxPoints: number;
@@ -156,6 +172,7 @@ export interface Entities {
     userId: string;
     itemId: string;
     draftAssetIds: string[];
+    draftObjectiveAnswer?: ObjectiveAnswer | null;
     draftGeometry?: GeometryDocument | null;
   };
   submissionAttempt: Row & {
@@ -168,6 +185,7 @@ export interface Entities {
     source: string;
     submittedAt: Date;
     publishedDecisionId: string | null;
+    objectiveAnswer?: ObjectiveAnswer | null;
     geometryAnswer?: GeometryDocument | null;
     geometrySchemaVersion?: string | null;
     storageContext?: AnswerStorageContext;
@@ -250,6 +268,7 @@ export interface Entities {
     outputTokens: number | null;
     durationMs: number | null;
     billingUncertain: boolean;
+    finishedAt: Date | null;
     createdAt: Date;
   };
   modelConfigurationVersion: Row & {
@@ -380,7 +399,7 @@ export interface DataPort {
   list<K extends Table>(
     table: K,
     where?: Where<Entities[K]>,
-    options?: { take?: number; orderBy?: keyof Entities[K]; desc?: boolean },
+    options?: { take?: number | null; orderBy?: keyof Entities[K]; desc?: boolean },
   ): Promise<Entities[K][]>;
   create<K extends Table>(table: K, data: Partial<Entities[K]>): Promise<Entities[K]>;
   createMany<K extends Table>(table: K, rows: Partial<Entities[K]>[]): Promise<void>;

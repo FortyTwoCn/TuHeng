@@ -92,8 +92,16 @@ for (const [id, title, chapter] of [
   ['line', '直线投影对应关系', '第二章'],
   ['plane', '投影面的空间理解', '第三章'],
   ['drawing', '图线表达与作图规范', '制图基础'],
-])
-  await prisma.knowledgePoint.upsert({ where: { id }, create: { id, title, chapter }, update: {} });
+]) {
+  const section =
+    (await prisma.questionChapter.findFirst({ where: { title: chapter, schoolId: null } })) ??
+    (await prisma.questionChapter.create({ data: { title: chapter } }));
+  await prisma.knowledgePoint.upsert({
+    where: { id },
+    create: { id, title, chapter, chapterId: section.id },
+    update: {},
+  });
+}
 await ensureBucket();
 if (process.env.SEED_DEMO_RESOURCES === '1') {
   const { seedResourceDemo } = await import('./seed-resource-demo');

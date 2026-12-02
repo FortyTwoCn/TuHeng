@@ -18,6 +18,8 @@ export type AuditResource =
   | 'assignment'
   | 'question'
   | 'questionVersion'
+  | 'chapter'
+  | 'knowledge'
   | 'attempt'
   | 'decision'
   | 'appeal'
@@ -95,6 +97,8 @@ export const auditActions = {
   ROSTER_ISSUES_EXPORTED: organization('导出导入异常行', 'import'),
   CLASS_EXPORTED: teaching('导出班级成绩', 'class'),
   QUESTION_VERSION_CREATED: teaching('保存题目版本', 'questionVersion'),
+  QUESTION_CHAPTER_CREATED: teaching('新建题库章节', 'chapter'),
+  QUESTION_KNOWLEDGE_CREATED: teaching('新建题库知识点', 'knowledge'),
   QUESTION_DISABLED: teaching('停用题目', 'question'),
   ASSIGNMENT_CREATED: teaching('创建作业草稿', 'assignment'),
   ASSIGNMENT_PUBLISHED: teaching('发布作业', 'assignment'),
@@ -139,6 +143,7 @@ export const auditDetailReferences = {
   classId: 'class',
   targetClassId: 'class',
   offeringId: 'offering',
+  chapterId: 'chapter',
   modelId: 'model',
 } as const;
 export const auditDetailLists = {

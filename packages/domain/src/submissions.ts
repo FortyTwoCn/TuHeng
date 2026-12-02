@@ -1,6 +1,7 @@
 import { planAIInvocation } from './ai-routing';
 import { GradingRequest, isSubmissionGeometry } from '@tuheng/contracts';
 import { exportGeometryBundle } from '@tuheng/geometry-core';
+import { validateObjectiveAnswer, recordObjectiveSuggestion } from './objective-grading';
 import { validateAnswerGeometry } from './geometry';
 import type { Actor, DataPort, Entities } from './entities';
 import { ensure, audit } from './policy';
@@ -12,6 +13,8 @@ export async function scheduleRun(
 ) {
   const question = await tx.get('questionVersion', attempt.questionVersionId);
   ensure(question, 'QUESTION_NOT_FOUND');
+  if (question.questionFormat !== 'DRAWING')
+    return recordObjectiveSuggestion(tx, question, attempt);
   const ref = async (id: string) => {
     const a = await tx.get('storedAsset', id);
     ensure(a, 'ASSET_NOT_FOUND');
@@ -35,6 +38,14 @@ export async function scheduleRun(
     },
     reference: {
       ...question.reference,
+      ...(question.answerGeometryDocument
+        ? {
+            geometryDocument: {
+              ...question.answerGeometryDocument,
+              constructionAnimation: undefined,
+            },
+          }
+        : {}),
       assets: await Promise.all(question.reference.assetIds.map(ref)),
     },
     rubric: question.rubric,
@@ -44,7 +55,8 @@ export async function scheduleRun(
           geometryEvidence: {
             schemaVersion: bundle.document.schemaVersion,
             editorType: bundle.document.editorType,
-            problemDocument,
+            problemDocument: problemDocument ?? null,
+            ...(question.continueOnProblem === false ? { continueOnProblem: false } : {}),
             answerDocument: bundle.document,
             derivedRelations: bundle.derivedRelations,
             narrative: bundle.narrative,
@@ -92,6 +104,7 @@ export async function saveDraft(
   itemId: string,
   assetIds: string[],
   geometry?: unknown,
+  objectiveAnswer?: unknown,
 ) {
   return db.transaction(async (tx) => {
     const { context, questionVersionId } = await answerStorageContext(tx, a, {
@@ -100,16 +113,21 @@ export async function saveDraft(
     });
     await bindUploadedAssets(tx, a, assetIds, context);
     const question = await tx.get('questionVersion', questionVersionId);
-    const draftGeometry = validateAnswerGeometry(question?.geometryDocument, geometry);
+    ensure(question, 'QUESTION_NOT_FOUND');
+    const draftObjectiveAnswer = validateObjectiveAnswer(question, objectiveAnswer, true);
+    const draftGeometry = validateAnswerGeometry(question, geometry);
+    const objectiveDraft = objectiveAnswer === undefined ? {} : { draftObjectiveAnswer };
     const s = (await tx.list('submission', { userId: a.id, itemId }))[0];
     return s
       ? tx.update('submission', s.id, {
+          ...objectiveDraft,
           draftAssetIds: assetIds,
           ...(draftGeometry ? { draftGeometry } : {}),
         })
       : tx.create('submission', {
           userId: a.id,
           itemId,
+          ...objectiveDraft,
           draftAssetIds: assetIds,
           ...(draftGeometry ? { draftGeometry } : {}),
         });
@@ -125,11 +143,13 @@ export async function submitAnswer(
     assetIds: string[];
     idempotencyKey: string;
     geometry?: unknown;
+    objectiveAnswer?: unknown;
   },
   quota = 20,
 ) {
   ensure(
-    (input.assetIds.length > 0 || input.geometry != null) && input.assetIds.length <= 10,
+    (input.assetIds.length > 0 || input.geometry != null || input.objectiveAnswer != null) &&
+      input.assetIds.length <= 10,
     'ANSWER_EVIDENCE_REQUIRED',
   );
   ensure(
@@ -182,9 +202,12 @@ export async function submitAnswer(
       if (context.kind === 'SELFTEST_ANSWER') selfTestItemId = context.itemId;
     }
     const question = await tx.get('questionVersion', questionVersionId);
-    const geometryAnswer = validateAnswerGeometry(question?.geometryDocument, input.geometry);
+    ensure(question, 'QUESTION_NOT_FOUND');
+    const objectiveAnswer = validateObjectiveAnswer(question, input.objectiveAnswer, false);
+    const geometryAnswer = validateAnswerGeometry(question, input.geometry);
     ensure(
-      input.assetIds.length ||
+      objectiveAnswer ||
+        input.assetIds.length ||
         geometryAnswer?.entities.some(isSubmissionGeometry),
       'ANSWER_EVIDENCE_REQUIRED',
     );
@@ -197,6 +220,7 @@ export async function submitAnswer(
       version,
       idempotencyKey: input.idempotencyKey,
       storageContext: context,
+      ...(objectiveAnswer ? { objectiveAnswer } : {}),
       ...(geometryAnswer
         ? { geometryAnswer, geometrySchemaVersion: geometryAnswer.schemaVersion }
         : {}),

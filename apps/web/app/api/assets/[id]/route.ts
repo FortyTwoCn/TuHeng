@@ -13,6 +13,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       await actor(realm),
       id,
       query.get('proxy') === '1',
+      query.get('schoolId') ?? undefined,
     );
     if (location) return resourceRedirect(location);
     return new Response(stream, {

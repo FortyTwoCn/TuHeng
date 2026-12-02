@@ -43,11 +43,11 @@ class PrismaDataPort implements DataPort {
   async list<K extends Table>(
     name: K,
     where: Where<Entities[K]> = {},
-    options: { take?: number; orderBy?: keyof Entities[K]; desc?: boolean } = {},
+    options: { take?: number | null; orderBy?: keyof Entities[K]; desc?: boolean } = {},
   ) {
     return (await this.table(name).findMany({
       where,
-      take: options.take ?? 10000,
+      take: options.take === null ? undefined : (options.take ?? 10000),
       ...(options.orderBy ? { orderBy: { [options.orderBy]: options.desc ? 'desc' : 'asc' } } : {}),
     })) as Entities[K][];
   }

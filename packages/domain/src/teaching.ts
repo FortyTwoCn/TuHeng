@@ -1,112 +1,25 @@
-import { QuestionInput, Rubric } from '@tuheng/contracts';
-import type { AudienceSelection } from '@tuheng/contracts';
+import { Rubric, type AudienceSelection } from '@tuheng/contracts';
 import { resolveAudience, freezeAssignmentAudience, teachingScope } from './audience';
-import { requireAssignmentManager } from './policy';
+import { questionBankScope, visibleQuestion } from './question-access';
 import type { Actor, DataPort } from './entities';
-import { ensure, requireRole, requireClass, audit } from './policy';
-import { bindUploadedAssets, questionScope } from './resource-context';
-export async function createQuestion(
-  db: DataPort,
-  a: Actor,
-  input: unknown,
-  privateSelf = false,
-  questionId?: string,
-  schoolId?: string | null,
-  sourceVersionId?: string,
-) {
-  const data = QuestionInput.parse(input);
-  if (data.geometryDocument) {
-    const stemLayer = data.geometryDocument.layers.find((l) => l.role === 'PROBLEM')!.id;
-    ensure(
-      data.geometryDocument.entities.every((e) => e.layerId === stemLayer),
-      'QUESTION_GEOMETRY_MUST_BE_STEM',
-    );
-  }
-  if (!privateSelf) requireRole(a, 'TEACHER', 'SCHOOL_ADMIN', 'ADMIN');
-  else {
-    data.confirmed = false;
-    data.reference.verified = false;
-    data.reference.source = 'STUDENT';
-  }
-  for (const id of data.knowledgeIds)
-    ensure(await db.get('knowledgePoint', id), 'UNKNOWN_KNOWLEDGE');
-  ensure(
-    data.rubric.items.every((i) => i.knowledgeIds.every((k) => data.knowledgeIds.includes(k))),
-    'RUBRIC_KNOWLEDGE_MISMATCH',
-  );
-  if (!privateSelf && data.confirmed) ensure(data.reference.verified, 'REFERENCE_NOT_VERIFIED');
-  return db.transaction(async (tx) => {
-    const scope = await questionScope(tx, a, { questionId, schoolId, selfTest: privateSelf });
-    const q =
-      scope.existing ??
-      (await tx.create('question', {
-        ownerId: a.id,
-        visibility: 'PRIVATE',
-        courseId: null,
-        schoolId: scope.schoolId,
-        selfTest: privateSelf,
-      }));
-    ensure(
-      new Set(data.assetIds).size === data.assetIds.length &&
-        new Set(data.reference.assetIds).size === data.reference.assetIds.length,
-      'DUPLICATE_ASSETS',
-    );
-    const previous = sourceVersionId ? await tx.get('questionVersion', sourceVersionId) : null;
-    if (sourceVersionId) {
-      const source = previous && (await tx.get('question', previous.questionId));
-      ensure(
-        source?.ownerId === a.id && !source.selfTest && source.schoolId === q.schoolId,
-        'QUESTION_SCOPE_FORBIDDEN',
-        403,
-      );
-    }
-    const previousVersions = previous
-      ? [previous]
-      : scope.existing
-        ? await tx.list('questionVersion', { questionId: q.id })
-        : [];
-    const reusable = new Set(
-      previousVersions.flatMap((v) => [...v.assetIds, ...v.reference.assetIds]),
-    );
-    await bindUploadedAssets(
-      tx,
-      a,
-      [...new Set([...data.assetIds, ...data.reference.assetIds])],
-      {
-        kind: 'QUESTION',
-        schoolId: q.schoolId,
-        questionId: q.id,
-        selfTest: q.selfTest,
-      },
-      reusable,
-    );
-    const versions = await tx.list(
-      'questionVersion',
-      { questionId: q.id },
-      { orderBy: 'version', desc: true, take: 1 },
-    );
-    const version = await tx.create('questionVersion', {
-      ...data,
-      questionId: q.id,
-      version: (versions[0]?.version ?? 0) + 1,
-      maxPoints: data.rubric.maxPoints,
-      analysis: null,
-    });
-    await audit(tx, a, 'QUESTION_VERSION_CREATED', version.id);
-    return version;
-  });
-}
-export async function disableQuestion(db: DataPort, actor: Actor, questionId: string) {
-  requireRole(actor, 'TEACHER', 'SCHOOL_ADMIN', 'ADMIN');
-  return db.transaction(async (tx) => {
-    const question = await tx.get('question', questionId);
-    ensure(question?.ownerId === actor.id, 'FORBIDDEN', 403);
-    const updated = await tx.update('question', questionId, { active: false });
-    await audit(tx, actor, 'QUESTION_DISABLED', questionId);
-    return updated;
-  });
-}
+import { ensure, requireRole, requireClass, requireAssignmentManager, audit } from './policy';
+export { createQuestion, copyQuestion, disableQuestion } from './questions';
 
+async function requireAssignableVersions(
+  tx: DataPort,
+  a: Actor,
+  schoolId: string | null,
+  ids: string[],
+) {
+  for (const id of ids) {
+    const v = await tx.get('questionVersion', id);
+    ensure(v, 'QUESTION_NOT_FOUND');
+    const q = await tx.get('question', v.questionId);
+    ensure(q && visibleQuestion(a, q, schoolId), 'QUESTION_FORBIDDEN', 403);
+    Rubric.parse(v.rubric);
+    ensure(v.confirmed && v.reference.verified, 'QUESTION_NOT_CONFIRMED');
+  }
+}
 export async function createAssignment(
   db: DataPort,
   a: Actor,
@@ -151,17 +64,9 @@ export async function createAssignment(
     ensure(resolved.rosterVersion === input.rosterVersion, 'AUDIENCE_PREVIEW_STALE', 409);
   ensure(input.dueAt > input.startsAt, 'INVALID_DATES');
   ensure(input.questionVersionIds.length > 0, 'EMPTY_ASSIGNMENT');
-  for (const id of input.questionVersionIds) {
-    const v = await db.get('questionVersion', id);
-    ensure(v, 'QUESTION_NOT_FOUND');
-    const q = await db.get('question', v.questionId);
-    ensure(q?.ownerId === a.id && q.active && !q.selfTest, 'QUESTION_FORBIDDEN', 403);
-    const schoolId = resolved?.selection.schoolId ?? a.schoolId ?? null;
-    ensure(!q.schoolId || q.schoolId === schoolId, 'QUESTION_SCOPE_FORBIDDEN', 403);
-    Rubric.parse(v.rubric);
-    ensure(v.confirmed && v.reference.verified, 'QUESTION_NOT_CONFIRMED');
-  }
   return db.transaction(async (tx) => {
+    const schoolId = await questionBankScope(tx, a, resolved?.selection.schoolId ?? a.schoolId);
+    await requireAssignableVersions(tx, a, schoolId, input.questionVersionIds);
     const { questionVersionIds, reviewerIds } = input;
     const data = {
       title: input.title,
@@ -210,7 +115,21 @@ export async function publishAssignment(
     ensure(ass, 'NOT_FOUND', 404);
     await requireAssignmentManager(tx, a, ass);
     ensure(ass.status === 'DRAFT', 'ALREADY_PUBLISHED');
-    ensure((await tx.list('assignmentItem', { assignmentId: id })).length, 'EMPTY_ASSIGNMENT');
+    const items = await tx.list('assignmentItem', { assignmentId: id });
+    ensure(items.length, 'EMPTY_ASSIGNMENT');
+    const creator = ass.creatorId === a.id ? a : await tx.get('user', ass.creatorId);
+    ensure(
+      creator && (!('active' in creator) || creator.active),
+      'ASSIGNMENT_CREATOR_DISABLED',
+      403,
+    );
+    const schoolId = await questionBankScope(tx, creator, ass.schoolId ?? creator.schoolId);
+    await requireAssignableVersions(
+      tx,
+      creator,
+      schoolId,
+      items.map((i) => i.questionVersionId),
+    );
     if (ass.audience) await freezeAssignmentAudience(tx, a, ass, rosterVersion);
     if (ass.classId) {
       const cls = await tx.get('teachingClass', ass.classId);

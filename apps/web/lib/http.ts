@@ -25,7 +25,11 @@ export async function limitedBody(request: Request, max: number) {
   return Buffer.concat(chunks);
 }
 export function errorResponse(e: unknown) {
-  if (e instanceof DomainError) return Response.json({ error: e.code }, { status: e.status });
+  if (e instanceof DomainError)
+    return Response.json(
+      { error: e.code, ...(e.message !== e.code ? { message: e.message } : {}) },
+      { status: e.status },
+    );
   if (e instanceof SyntaxError)
     return Response.json({ error: 'INVALID_JSON_BODY' }, { status: 400 });
   if (e instanceof ZodError)
