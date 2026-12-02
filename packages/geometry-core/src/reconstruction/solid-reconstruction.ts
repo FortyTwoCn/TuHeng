@@ -1,5 +1,5 @@
 /* 组合体重建共用审核轮廓。只在证据约束成立时返回场景，并保留各面的投影来源。 */
-import type { GeometryDocument } from '@tuheng/contracts';
+import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import { drawingAuditReport, type DrawingAuditReport } from '../audit/audit-report';
 import { inspectDrawing } from '../audit/drawing-audit';
 import { projectionPlaneAxes, type ProjectionDirection } from '../projection-coordinates';
@@ -32,6 +32,7 @@ export type ReconstructedSolid3D = {
   triangleSurfaceIds: number[];
   surfaceEdges: SurfaceEdge[];
   entityToSurfaceIds: Record<string, number[]>;
+  linkedPointPositions: Record<string, { viewId: string; position: Vec2 }>;
   auxiliaryPlanes: AuxiliaryPlane[];
   displayBounds: SolidBounds;
   faceSources: { viewId: string; entityId: string }[];

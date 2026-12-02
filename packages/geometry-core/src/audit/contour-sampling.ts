@@ -13,7 +13,13 @@ import {
 } from '../primitives/parametric-geometry';
 import { distance, sub } from '../vectors';
 
-export type ContourPath = { entity: GeometryEntity; points: Vec2[]; keyPoints: Vec2[] };
+export type ContourPath = {
+  entity: GeometryEntity;
+  points: Vec2[];
+  keyPoints: Vec2[];
+  /** CAD samples before welding or aligning views, with the same indices as points. */
+  sourcePoints?: Vec2[];
+};
 export const CONTOUR_SEGMENT_LIMIT = 6000;
 type Span = {
   shape: BoundaryShape;
@@ -186,7 +192,7 @@ export function sampleContourPaths(
   const ordered = [...spans].sort(
     (a, b) => Number(b.shape.kind === 'parametric') - Number(a.shape.kind === 'parametric'),
   );
-  const sampled = new Map<Span, Pick<ContourPath, 'points' | 'keyPoints'>>();
+  const sampled = new Map<Span, Required<Omit<ContourPath, 'entity'>>>();
   let count = 0;
   for (const s of ordered) {
     const [lo, hi] = s.ends;
@@ -197,19 +203,22 @@ export function sampleContourPaths(
       const p = boundaryAt(s.shape, t);
       return s.ends.includes(t) ? weld(p) : p;
     });
+    const sourcePoints: Vec2[] = [];
     const points = knots.slice(1).flatMap((t, i) => {
       const p = smoothPoints(s.shape, knots[i], t, sag);
+      sourcePoints.push(...p.slice(i ? 1 : 0));
       count += p.length - 1;
       if (count > CONTOUR_SEGMENT_LIMIT) throw Error('轮廓采样边数超过审核上限');
       p[0] = keyPoints[i];
       p[p.length - 1] = keyPoints[i + 1];
       return p.slice(i ? 1 : 0);
     });
-    sampled.set(s, { points, keyPoints });
+    sampled.set(s, { points, keyPoints, sourcePoints });
   }
   return paths.map(({ entity, spans }): ContourPath => ({
     entity,
     points: spans.flatMap((s, i) => sampled.get(s)!.points.slice(i ? 1 : 0)),
+    sourcePoints: spans.flatMap((s, i) => sampled.get(s)!.sourcePoints.slice(i ? 1 : 0)),
     keyPoints: spans.flatMap((s) => sampled.get(s)!.keyPoints),
   }));
 }

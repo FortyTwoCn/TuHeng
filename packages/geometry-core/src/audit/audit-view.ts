@@ -104,6 +104,7 @@ export function inspectView(
     const path = {
       entity,
       points: points.map(position),
+      sourcePoints: sampled.sourcePoints?.map(position),
       keyPoints: sampled.keyPoints.map(position),
     };
     if (semanticRole === 'CENTER') result.centers.push(path);

@@ -5,7 +5,7 @@ import { referenceKey } from '../references';
 import { distance } from '../vectors';
 import { bounds3, type SolidPoint } from './spatial-math';
 import type { ProjectionSource } from './spatial-wire';
-import { indexSurfaceInk } from './surface-projection';
+import { indexSurfaceInk } from './surface-ink';
 import { sampleContourPaths } from '../audit/contour-sampling';
 
 export type AuxiliaryPlane = {
@@ -95,7 +95,7 @@ export function auxiliaryPlanes(
         const p = projectLocal(frame, a),
           q = projectLocal(frame, b);
         if (distance(p, q) < 1e-8) return [];
-        for (const id of ink(p, q)) extend(sources, viewId, id);
+        for (const { entity } of ink(p, q).keys()) extend(sources, viewId, entity.id);
         return [{ points: [liftLocal(frame, p), liftLocal(frame, q)], sources, surfaceIds }];
       },
     );

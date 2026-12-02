@@ -3,6 +3,8 @@ import type { Bounds, ConstructionVisualRole } from '@tuheng/geometry-core';
 import { beatStyle } from '../modules/animation/construction-playback';
 import { ConstructionOverlays } from '../modules/animation/ConstructionOverlays';
 import { EntityShape } from './rendering';
+import { drawingStyle } from '@tuheng/geometry-core';
+import { SurfaceLinkedSpans } from './SurfaceLinkedSpans';
 import { sheetDrawingDocument } from '../commands/sheet-drawing';
 import type { ViewportDrawingControls } from './ViewportDrawing';
 
@@ -16,7 +18,17 @@ const paintOrder: Partial<Record<ConstructionVisualRole, number>> = {
 
 // 正式图元共用一次遍历。镜头变化只更新裁剪、屏幕尺寸和渐进描边所需的参数。
 export function ViewportEntities({
-  controls: { document, selected, highlighted, correctionEntityIds, hiddenLayers, labels, playback, inspectOnly },
+  controls: {
+    document,
+    selected,
+    highlighted,
+    linkedSpans,
+    correctionEntityIds,
+    hiddenLayers,
+    labels,
+    playback,
+    inspectOnly,
+  },
   box,
   scale,
 }: {
@@ -86,6 +98,7 @@ export function ViewportEntities({
         showLabel ||
         entity.kind === 'dimension' ||
         entity.appearance?.widthMm ||
+        drawingStyle(entity, 1).strokeDasharray ||
         visual
       )
         sized.push(index);
@@ -107,7 +120,13 @@ export function ViewportEntities({
         />
       );
     });
-    return { elements, clip, sized, activeGuideCount };
+    return {
+      elements,
+      clip,
+      sized,
+      activeGuideCount,
+      entities: new Map(entries.map(({ entity }) => [entity.id, entity])),
+    };
   }, [
     document,
     sheet,
@@ -137,6 +156,14 @@ export function ViewportEntities({
       data-construction-paused={playback?.paused}
     >
       {geometry}
+      {!!linkedSpans?.length && (
+        <SurfaceLinkedSpans
+          document={document}
+          entities={layer.entities}
+          spans={linkedSpans}
+          scale={scale}
+        />
+      )}
       {playback && (
         <ConstructionOverlays
           playback={playback}

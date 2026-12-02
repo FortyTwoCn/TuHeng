@@ -1,6 +1,6 @@
 /* 直线与有限线段共用起点和方向参数，有限段的取值区间为 [0, 1]。 */
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
-import { add, sub, scale, dot, cross, point } from '../vectors';
+import { add, sub, scale, dot, cross, point, distance } from '../vectors';
 
 export function lineGeometry(doc: GeometryDocument, e: GeometryEntity) {
   if (e.kind === 'line') return { a: e.anchor, d: e.direction, finite: false };
@@ -16,6 +16,24 @@ export function foot(p: Vec2, line: LineGeometry): Vec2 {
   if (line.finite) t = Math.max(0, Math.min(1, t));
   return add(line.a, scale(line.d, t));
 }
+// Imported paths can contain repeated vertices.
+export function nearestOnPath(p: Vec2, path: Vec2[]) {
+  let nearest = path[0],
+    gap = nearest ? distance(p, nearest) : Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1],
+      d = sub(path[i], a);
+    const q = dot(d, d) > 1e-16 ? foot(p, { a, d, finite: true }) : a;
+    const next = distance(p, q);
+    if (next < gap) {
+      nearest = q;
+      gap = next;
+    }
+  }
+  return { position: nearest, gap };
+}
+export const distanceToPath = (p: Vec2, path: Vec2[]) => nearestOnPath(p, path).gap;
+
 export function intersect(a: LineGeometry, b: LineGeometry): Vec2 | null {
   const denominator = cross(a.d, b.d);
   if (Math.abs(denominator) < 1e-9) return null;

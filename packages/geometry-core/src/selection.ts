@@ -3,7 +3,7 @@ import { isCadEntity } from '@tuheng/contracts';
 import { boundaryShape, nearestOnShape } from './primitives/parametric-geometry';
 import type { GeometryDocument, GeometryEntity, Vec2 } from '@tuheng/contracts';
 import { entityPath, arcPoint } from './math';
-import { type Bounds, foot } from './primitives/line-geometry';
+import { type Bounds, distanceToPath, nearestOnPath } from './primitives/line-geometry';
 import { sub, unit, dot, distance, point, angle } from './vectors';
 import { entityInMarquee } from './marquee';
 export function selectionBounds(a: Vec2, b: Vec2): Bounds {
@@ -41,16 +41,11 @@ export function contentBounds(doc: GeometryDocument, viewId: string): Bounds {
   return { x: (minX + maxX - width) / 2, y: (minY + maxY - height) / 2, width, height };
 }
 
-// 导入的多段线和投影轮廓可以含重复顶点，拾取时把零长边视作点。
-function distanceToPath(p: Vec2, path: Vec2[]) {
-  let nearest = path.length ? distance(p, path[0]) : Infinity;
-  for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1];
-    const d = sub(path[i], a);
-    const closest = dot(d, d) > 1e-16 ? foot(p, { a, d, finite: true }) : a;
-    nearest = Math.min(nearest, distance(p, closest));
-  }
-  return nearest;
+export function nearestContourPoint(doc: GeometryDocument, entity: GeometryEntity, p: Vec2) {
+  if (entity.kind === 'point') return entity.position;
+  if (entity.kind === 'polyline') return nearestOnPath(p, entity.points).position ?? p;
+  const shape = boundaryShape(doc, entity);
+  return shape ? nearestOnShape(shape, p).position : p;
 }
 
 export function hitDistance(doc: GeometryDocument, e: GeometryEntity, p: Vec2, box: Bounds) {

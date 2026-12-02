@@ -4,6 +4,7 @@ import type { Vec2 } from '@tuheng/contracts';
 import {
   drawingViewAt,
   formatGeometryError,
+  nearestContourPoint,
   snapCandidates,
   sheetToLocal,
   type Bounds,
@@ -93,7 +94,18 @@ export function useViewportHover(
       const hits = hitTargets(doc, sheet, cssScale(), box, props.hiddenLayers, [], props.axes, 9);
       const hit = visibleHits(hits)[0];
       if (readOnly) setInspectId(hit?.id);
-      if (e.pointerType !== 'touch') props.hoverEntity?.(hit?.id);
+      if (props.hoverEntity && e.pointerType !== 'touch') {
+        const entity = hit && hit.kind !== 'reference' && doc.entities.find((e) => e.id === hit.id);
+        props.hoverEntity(
+          entity
+            ? {
+                id: entity.id,
+                viewId: entity.viewId,
+                point: nearestContourPoint(doc, entity, sheetToLocal(doc, entity.viewId, sheet)),
+              }
+            : hit?.id,
+        );
+      }
     }
     if (draft.axisDraft && !readOnly) {
       const axis = draft.axisDraft;

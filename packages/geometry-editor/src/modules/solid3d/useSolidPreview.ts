@@ -1,6 +1,8 @@
 import { useEffect, useState, useMemo } from 'react';
 import type { GeometryDocument } from '@tuheng/contracts';
-import type { DrawingReconstructionResult } from '@tuheng/geometry-core';
+import { surfacesAtEntityPoint, type DrawingReconstructionResult } from '@tuheng/geometry-core';
+import type { EntityHover } from '../../workspace/types';
+import { surfaceDrawingLinks } from './solid-view';
 
 export type LinkedFace = {
   viewId: string;
@@ -13,7 +15,7 @@ type VerificationOutcome =
   { result: DrawingReconstructionResult; error?: never } | { result?: never; error: string };
 type Verification = { revision: string; attempt: number } & VerificationOutcome;
 
-// 三维计算留在工作线程。二维和三维只交换可追溯的视图与图元 ID。
+// 网格和精确投影在工作线程中生成。移动指针时只更新实际命中的表面集合。
 export function useSolidPreview(
   doc: GeometryDocument,
   revision: string,
@@ -22,7 +24,7 @@ export function useSolidPreview(
   verify: boolean,
 ) {
   const [link, setLink] = useState(true);
-  const [entityHover, setEntityHover] = useState<string>();
+  const [entityHover, setEntityHover] = useState<{ id: string; face?: LinkedFace }>();
   const [faceHover, setFaceHover] = useState<LinkedFace>();
   const [faceSelection, setFaceSelection] = useState<LinkedFace>();
   const [attempt, setAttempt] = useState(0);
@@ -48,12 +50,46 @@ export function useSolidPreview(
   const linked3D = useMemo(
     () =>
       active && link
-        ? new Set(linkedFace ? [] : entityHover ? [entityHover] : selected)
+        ? new Set(linkedFace ? [] : entityHover ? [entityHover.id] : selected)
         : undefined,
     [active, link, linkedFace, entityHover, selected],
   );
   const view =
     linkedFace && scene?.sourceViewMapping.find(({ viewId }) => viewId === linkedFace.viewId);
+  const surfaceLinks = useMemo(
+    () =>
+      linkedFace && scene?.kind === 'SOLID' ? surfaceDrawingLinks(scene, linkedFace) : undefined,
+    [linkedFace, scene],
+  );
+
+  function hoverEntity(target?: EntityHover) {
+    if (!target) return setEntityHover(undefined);
+    const id = typeof target === 'string' ? target : target.id;
+    const face =
+      typeof target !== 'string' && scene?.kind === 'SOLID'
+        ? {
+            viewId: target.viewId,
+            entityId: id,
+            surfaceIds: surfacesAtEntityPoint(
+              scene,
+              id,
+              target.viewId,
+              target.point,
+              doc.settings.tolerance,
+            ),
+          }
+        : undefined;
+    setEntityHover((prev) => {
+      if (
+        prev?.id === id &&
+        prev.face?.viewId === face?.viewId &&
+        prev.face?.surfaceIds?.length === face?.surfaceIds.length &&
+        (!face || face.surfaceIds.every((n, i) => n === prev.face?.surfaceIds?.[i]))
+      )
+        return prev;
+      return { id, face };
+    });
+  }
 
   useEffect(() => {
     if (!verify || current) return;
@@ -107,12 +143,14 @@ export function useSolidPreview(
       setEntityHover(undefined);
       setFaceHover(undefined);
     },
-    linkedFace,
+    linkedFace: linkedFace ?? (active && link ? entityHover?.face : undefined),
     linked2D:
+      surfaceLinks?.entityIds ??
       linkedFace?.entityIds ??
       (linkedFace?.entityId ? [linkedFace.entityId] : (view?.entityIds ?? [])),
     linked3D,
-    setEntityHover,
+    linkedSpans: surfaceLinks?.spans,
+    hoverEntity,
     setFaceHover: (next: LinkedFace | undefined) =>
       setFaceHover((current) => {
         if (current?.surfaceId !== undefined && current.surfaceId === next?.surfaceId)

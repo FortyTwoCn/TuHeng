@@ -1,4 +1,4 @@
-import type { ReconstructedSolid3D } from '@tuheng/geometry-core';
+import type { ReconstructedSolid3D, SurfaceLinkedSpan } from '@tuheng/geometry-core';
 import type { LinkedFace } from './useSolidPreview';
 import type { SceneColors } from './scene-theme';
 import {
@@ -53,6 +53,20 @@ export function linkedSurfaces(
     for (const surface of solid.surfaces)
       if (surface.linkedByView[linked.viewId]) result.add(surface.id);
   return result;
+}
+
+export function surfaceDrawingLinks(solid: ReconstructedSolid3D, face: LinkedFace) {
+  const ids = face.surfaceId === undefined ? face.surfaceIds : [face.surfaceId];
+  if (!ids) return;
+  const surfaces = ids.map((id) => solid.surfaces[id]);
+  const full = new Set(surfaces.flatMap((surface) => surface.fullLinkedEntityIds));
+  const partial = new Map<string, SurfaceLinkedSpan>();
+  for (const surface of surfaces)
+    for (const spans of Object.values(surface.linkedSpansByView))
+      for (const span of spans)
+        if (!full.has(span.entityId))
+          partial.set(JSON.stringify([span.entityId, span.t0, span.t1]), span);
+  return { entityIds: [...full], spans: [...partial.values()] };
 }
 
 export function pickSolidFace(

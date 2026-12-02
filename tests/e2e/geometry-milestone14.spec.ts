@@ -6,11 +6,12 @@ import {
   loadGeometryDocument,
   localToSheet,
   projectPoint,
+  point,
+  surfacesAtEntityPoint,
   reconstructDrawing3D,
   reconstructSolid3D,
   type ReconstructedSolid3D,
 } from '@tuheng/geometry-core';
-import type { GeometryDocument } from '@tuheng/contracts';
 import {
   pickSolidFace,
   projectSolid,
@@ -21,7 +22,7 @@ import {
   axonometricCamera,
   sceneProjection,
 } from '../../packages/geometry-editor/src/modules/solid3d/scene-camera';
-import { prepareLogin } from './identity-login';
+import { drawing, openDrawing, showDraftPreview, size } from './solid-preview-fixture';
 import { choose, closePanels, settings } from './editor-controls';
 import { at } from './editor-fixture';
 import { captureCadReconstruction } from './cad-reconstruction-evidence';
@@ -35,34 +36,11 @@ test.use({
 });
 const evidence = 'docs/evidence/cad-v2-fixes',
   camera = { yaw: Math.PI - 0.66, pitch: 0.53, zoom: 1 };
-const drawing = (page: Page) => page.getByLabel('统一展开图绘图区');
-const preview = (page: Page) => page.getByRole('region', { name: '立体图三维预览' });
-async function open(page: Page, doc: GeometryDocument) {
-  const email = await prepareLogin(page, 'student', '/geometry');
-  await email.fill('student@tuheng.local');
-  await page.getByLabel('密码', { exact: true }).fill(process.env.SEED_PASSWORD!);
-  await choose(page, '登录');
-  await expect(page.locator('.geometry-editor')).toHaveAttribute('data-workspace-ready', 'true');
-  await page.getByLabel('加载几何 JSON').setInputFiles({
-    name: '投影.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(doc)),
-  });
-  await expect(drawing(page).locator('[data-entity-id]').first()).toBeAttached();
-}
-async function showDraftPreview(page: Page) {
-  await choose(page, '展开立体图 3D');
-  await preview(page).getByRole('button', { name: '生成三维模型' }).click();
-  await expect(page.locator('.geometry-editor')).toHaveAttribute('data-workspace-mode', 'drafting');
-  return preview(page).locator('canvas');
-}
 async function exported(page: Page) {
   const download = page.waitForEvent('download');
   await choose(page, '导出 JSON');
   return loadGeometryDocument(readFileSync(await (await download).path(), 'utf8'));
 }
-const size = (canvas: Locator) =>
-  canvas.evaluate((c: HTMLCanvasElement) => ({ width: c.clientWidth, height: c.clientHeight }));
 async function clickSheet(page: Page, x: number, y: number) {
   const p = await at(drawing(page), x, y);
   await page.mouse.click(p.x, p.y);
@@ -173,7 +151,7 @@ for (const backend of ['webgl', 'canvas2d'] as const)
     const doc = loadGeometryDocument(
       readFileSync('docs/geometry-examples/reconstruction/7-24-THREE-VIEW-COMPLETE.json', 'utf8'),
     );
-    await open(page, doc);
+    await openDrawing(page, doc);
     const canvas = await showDraftPreview(page);
     await expect(canvas).toHaveAttribute('data-renderer', backend);
     const result = reconstructSolid3D(doc);
@@ -192,7 +170,7 @@ for (const backend of ['webgl', 'canvas2d'] as const)
       (
         await active.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-entity-id')))
       ).sort(),
-    ).toEqual([...surface.linkedEntityIds].sort());
+    ).toEqual([...surface.fullLinkedEntityIds].sort());
     // Probe both triangle interiors and shared diagonal midpoints, excluding physical ridges.
     await expect
       .poll(() =>
@@ -297,6 +275,10 @@ for (const backend of ['webgl', 'canvas2d'] as const)
         result.solid.entityToSurfaceIds[e.id]?.length &&
         !result.solid.entityToSurfaceIds[e.id].includes(surface.id),
     )!;
+    if (line.kind !== 'segment') throw Error('缺少可悬停的线段');
+    const a = point(doc, line.startPoint),
+      b = point(doc, line.endPoint);
+    const local = { x: a.x + (b.x - a.x) * 0.48, y: a.y + (b.y - a.y) * 0.48 };
     const element = drawing(page)
       .locator('[data-entity-id="' + line.id + '"] line')
       .first();
@@ -307,7 +289,9 @@ for (const backend of ['webgl', 'canvas2d'] as const)
     await page.mouse.move(midpoint.x, midpoint.y);
     await expect(canvas).toHaveAttribute(
       'data-highlighted-surfaces',
-      result.solid.entityToSurfaceIds[line.id].join(','),
+      surfacesAtEntityPoint(result.solid, line.id, line.viewId, local, doc.settings.tolerance).join(
+        ',',
+      ),
     );
     if (backend === 'webgl') await captureCadReconstruction(page, '14-sheet-hover', evidence);
     await choose(page, '二维-三维联动');
@@ -331,7 +315,7 @@ test('三次落笔完成换面，在 V1 正交作图并双向点选 a1′', asyn
       position: { x: 24, y },
       spatial: null,
     });
-  await open(page, base);
+  await openDrawing(page, base);
   await choose(page, '新增投影面');
   const bar = page.getByRole('dialog', { name: '新增投影面（换面）' });
   await expect(bar).toContainText('X1 / V1');
@@ -439,7 +423,7 @@ test('实体前后的 V1 按空间深度显示和拾取', async ({ page }) => {
   );
   const result = reconstructSolid3D(doc);
   if (!result.ok) throw Error(result.reason);
-  await open(page, doc);
+  await openDrawing(page, doc);
   const canvas = await showDraftPreview(page);
   await expect(canvas).toHaveAttribute('data-auxiliary-planes', 'V1');
   const { width, height } = await size(canvas),
@@ -503,7 +487,7 @@ test('在保留面点选参考直线并单击偏置，分别创建平行与垂�
     ],
     false,
   );
-  await open(page, doc);
+  await openDrawing(page, doc);
   for (const [method, label] of [
     ['PARALLEL', '平行'],
     ['PERPENDICULAR', '垂直'],

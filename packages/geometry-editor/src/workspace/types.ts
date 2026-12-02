@@ -2,10 +2,16 @@ import type { GeometryDocument, LayerRole, Vec2 } from '@tuheng/contracts';
 import type { EditorSession, SessionAction } from './session';
 import type { CommandId } from '../commands/commands';
 import type { CadController } from '../commands/useCadCommand';
-import type { Bounds, DrawingAuditCheck, ObjectSnapType } from '@tuheng/geometry-core';
+import type {
+  Bounds,
+  DrawingAuditCheck,
+  ObjectSnapType,
+  SurfaceLinkedSpan,
+} from '@tuheng/geometry-core';
 import type { DrawingAppearance as Appearance } from '@tuheng/geometry-core';
 import type { ConstructionPlayback } from '../modules/animation/construction-playback';
 export type Tool = 'select' | 'pan' | 'box' | 'pen' | 'projection';
+export type EntityHover = string | { id: string; viewId: string; point: Vec2 };
 export interface Ruler {
   visible: boolean;
   origin: Vec2;
@@ -52,10 +58,11 @@ export interface EditorControls {
   axes: boolean;
   zoom: number;
   highlighted: string[];
+  linkedSpans?: SurfaceLinkedSpan[];
   correctionEntityIds?: string[];
   playback?: ConstructionPlayback;
   auditCheck?: DrawingAuditCheck;
-  hoverEntity?: (id?: string) => void;
+  hoverEntity?: (target?: EntityHover) => void;
   fitTeachingViewport?: boolean;
   hiddenLayers: string[];
   fit: CameraFit;

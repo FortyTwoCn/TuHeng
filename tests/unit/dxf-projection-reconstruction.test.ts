@@ -4,6 +4,8 @@ import {
   decodeDxfBytes,
   importDxfToDocument,
   inspectDrawing,
+  point,
+  surfacesAtEntityPoint,
   reconstructDrawing3D,
   type ReconstructedSolid3D,
 } from '@tuheng/geometry-core';
@@ -89,6 +91,50 @@ describe('外部工程图的投影布局与重建', () => {
     expect(Math.abs(mesh.volumeMm3 - 6651.59847)).toBeLessThan(6);
     assertClosed(mesh);
     const { views } = inspectDrawing(document);
+    const ink = mesh.surfaces.flatMap((s) => Object.values(s.linkedSpansByView).flat());
+    for (const view of views)
+      for (const { entity } of [...view.boundary, ...view.hidden]) {
+        const spans = ink.filter((s) => s.entityId === entity.id).sort((a, b) => a.t0 - b.t0);
+        let end = 0;
+        for (const span of spans) {
+          expect(span.t0).toBeLessThanOrEqual(end + 1e-7);
+          end = Math.max(end, span.t1);
+        }
+        expect(end).toBeCloseTo(1, 7);
+      }
+    const arc = views[0].boundary
+      .map((p) => p.entity)
+      .find((e) => e.kind === 'arc' && e.radius === 15)!;
+    if (arc.kind !== 'arc') throw Error('缺少半径 15 的拱形轮廓');
+    const center = point(document, arc.center);
+    const face = mesh.surfaces.find(
+      (f) =>
+        f.normal?.[1] === -1 &&
+        f.linkedSpansByView[arc.viewId]?.filter((s) => s.entityId === arc.id).length === 2,
+    )!;
+    const intervals = face.linkedSpansByView[arc.viewId].filter((s) => s.entityId === arc.id);
+    const knots = intervals
+      .flatMap((s) => [s.points[0], s.points.at(-1)!])
+      .sort((a, b) => a.x - b.x);
+    const high = Math.sqrt(15 ** 2 - 6 ** 2);
+    for (const [i, [dx, dy]] of [
+      [-high, 6],
+      [-6, high],
+      [6, high],
+      [high, 6],
+    ].entries()) {
+      expect(knots[i].x - center.x).toBeCloseTo(dx, 7);
+      expect(knots[i].y - center.y).toBeCloseTo(dy, 7);
+    }
+    expect(intervals.every((s) => !s.fullEntity && s.points.length > 2)).toBe(true);
+    expect(
+      surfacesAtEntityPoint(mesh, arc.id, arc.viewId, { x: center.x, y: center.y + 15 }, 0.05),
+    ).not.toContain(face.id);
+    const exitCurve = views[2].hidden.find((p) => p.entity.kind === 'curve')!.entity;
+    expect(ink.filter((s) => s.entityId === exitCurve.id).map((s) => s.fullEntity)).toEqual([
+      true,
+      true,
+    ]);
     // Reverse the visibility of an actual hole wall. The same mesh must now fail verification.
     views[0].boundary.push(views[0].hidden.pop()!);
     expect(verifyMeshProjections(mesh, views, document.settings.tolerance)).toBeUndefined();

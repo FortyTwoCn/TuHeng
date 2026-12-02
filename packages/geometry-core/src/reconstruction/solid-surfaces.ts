@@ -3,12 +3,14 @@ import type { AuditedDrawingView } from '../audit/audit-view';
 import { contourLineRole, isContourEntity } from '../audit/drawing-contours';
 import { sampleContourPaths } from '../audit/contour-sampling';
 import { projectLocal, type ProjectionFrame } from '../projection-frames';
-import { toProjectionPlane } from '../projection-coordinates';
+import { fromProjectionPlane, toProjectionPlane } from '../projection-coordinates';
 import { distance } from '../vectors';
 import { project2, viewAxes3 } from './solid-cell-geometry';
 import { dot3, sub3, type SolidPoint } from './spatial-math';
 import { meshEdges, type Mesh } from './solid-reprojection';
-import { indexSurfaceInk, linkSurfaceProjections, type SurfaceView } from './surface-projection';
+import { linkSurfaceProjections, type SurfaceView } from './surface-projection';
+import { indexSurfaceInk } from './surface-ink';
+import type { SurfaceLinkedSpan } from './surface-linked-spans';
 
 type Cylinder = { origin: SolidPoint; direction: SolidPoint; radius: number };
 export type SurfaceEdge = { vertices: [number, number]; surfaceIds: [number, number] };
@@ -19,8 +21,11 @@ export type SolidSurface = {
   cylinder?: Cylinder;
   triangleIndices: number[];
   boundaryLoops: number[][];
+  /** Includes partial associations for source tracing. */
   linkedEntityIds: string[];
   linkedByView: Record<string, string[]>;
+  fullLinkedEntityIds: string[];
+  linkedSpansByView: Record<string, SurfaceLinkedSpan[]>;
 };
 function curveProfiles(doc: GeometryDocument, views: AuditedDrawingView[]) {
   const profiles = new Map<string, { key: string; cylinder?: Cylinder }>();
@@ -58,7 +63,8 @@ function curveProfiles(doc: GeometryDocument, views: AuditedDrawingView[]) {
       const points = mesh.triangles[i].map((v) => project2(mesh.vertices[v], direction));
       const spans = points.map((p, k) => distance(p, points[(k + 1) % 3]));
       const k = spans.indexOf(Math.max(...spans));
-      for (const id of ink(points[k], points[(k + 1) % 3])) return profiles.get(id);
+      for (const { entity } of ink(points[k], points[(k + 1) % 3]).keys())
+        return profiles.get(entity.id);
     }
   };
 }
@@ -114,6 +120,8 @@ export function solidSurfaces(
       boundaryLoops: [],
       linkedEntityIds: [],
       linkedByView: Object.create(null),
+      fullLinkedEntityIds: [],
+      linkedSpansByView: Object.create(null),
     });
   }
   // Directed half-edges delimit the exterior and every hole of each connected surface.
@@ -158,6 +166,7 @@ export function solidSurfaces(
       viewId: view.view.id,
       normal,
       project: (p) => project2(p, direction),
+      toLocal: (p) => fromProjectionPlane(view.view, direction, p),
       paths: [...view.boundary, ...view.hidden],
     };
   });
@@ -174,6 +183,7 @@ export function solidSurfaces(
       viewId: system.newViewId,
       normal: frame.normal,
       project: (p) => projectLocal(frame, p),
+      toLocal: (p) => p,
       paths: sampleContourPaths(doc, entities, tolerance),
     });
   }
@@ -181,12 +191,13 @@ export function solidSurfaces(
     surfaces,
     surfaceEdges,
     triangleSurfaceIds: owners,
-    entityToSurfaceIds: linkSurfaceProjections(
+    ...linkSurfaceProjections(
       mesh,
       ridges,
       surfaces,
       owners,
       projections,
+      doc.entities.filter((e) => e.kind === 'point').filter((e) => e.scope !== 'SHEET'),
       tolerance,
     ),
   };

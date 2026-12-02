@@ -32,6 +32,7 @@ export {
 export * from './reconstruction/solid-reconstruction';
 export * from './projection-frames';
 export type { SolidSurface } from './reconstruction/solid-surfaces';
+export { surfacesAtEntityPoint, type SurfaceLinkedSpan } from './reconstruction/surface-linked-spans';
 export type { AuxiliaryPlane } from './reconstruction/auxiliary-planes';
 export type { ReconstructedSpatial3D } from './reconstruction/spatial-reconstruction';
 export * from './analysis';

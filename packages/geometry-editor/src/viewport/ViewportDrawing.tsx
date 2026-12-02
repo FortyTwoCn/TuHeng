@@ -15,6 +15,7 @@ export type ViewportDrawingControls = Pick<
   | 'labels'
   | 'selected'
   | 'highlighted'
+  | 'linkedSpans'
   | 'correctionEntityIds'
   | 'hiddenLayers'
 > &

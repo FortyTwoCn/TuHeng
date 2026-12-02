@@ -5,7 +5,7 @@ import { distance } from '../vectors';
 import { auxiliaryPlanes } from './auxiliary-planes';
 import { project2 } from './solid-cell-geometry';
 import type { SurfaceEdge } from './solid-surfaces';
-import { indexSurfaceInk } from './surface-projection';
+import { indexSurfaceInk } from './surface-ink';
 import { pointName } from './spatial-wire';
 import type { SolidPoint } from './spatial-math';
 
@@ -52,8 +52,8 @@ export function solidAuxiliaryPlanes(
       b = vertices[j];
     const sources = base.flatMap((view) =>
       Array.from(
-        view.ink(project2(a, view.direction), project2(b, view.direction)),
-        (entityId) => ({ viewId: view.id, entityId }),
+        view.ink(project2(a, view.direction), project2(b, view.direction)).keys(),
+        ({ entity }) => ({ viewId: view.id, entityId: entity.id }),
       ),
     );
     return { points: [a, b] as [SolidPoint, SolidPoint], surfaceIds, sources };

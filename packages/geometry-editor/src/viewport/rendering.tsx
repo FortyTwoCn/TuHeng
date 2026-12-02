@@ -26,6 +26,7 @@ import {
 import { semanticLineStyles } from '@tuheng/geometry-core';
 import { constructionInk } from '../modules/animation/construction-playback';
 import { ProgressiveStroke } from '../modules/animation/ProgressiveStroke';
+export const selectedStrokeWidth = (width: number) => Math.max(width + 1, 3);
 export const EntityShape = memo(function EntityShape({
   document: doc,
   entity: e,
@@ -69,7 +70,7 @@ export const EntityShape = memo(function EntityShape({
   if (animationVisual) Object.assign(appearance, constructionInk(e, animationVisual.visual, scale));
   const style = {
     ...appearance,
-    strokeWidth: selected ? Math.max(appearance.strokeWidth + 1, 3) : appearance.strokeWidth,
+    strokeWidth: selected ? selectedStrokeWidth(appearance.strokeWidth) : appearance.strokeWidth,
     fill: 'none',
     vectorEffect: 'non-scaling-stroke' as const,
   };

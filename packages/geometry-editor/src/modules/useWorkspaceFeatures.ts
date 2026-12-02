@@ -94,7 +94,7 @@ export function useWorkspaceFeatures({
     },
     resetAfterLoad() {
       animation.resetAfterLoad();
-      solid.setEntityHover(undefined);
+      solid.hoverEntity();
     },
   };
 }
