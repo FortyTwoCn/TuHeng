@@ -1,5 +1,5 @@
 /* 汇总视图级检查，按图纸类型选择实体轮廓审核或空间点的三等校验。 */
-import type { GeometryDocument } from '@tuheng/contracts';
+import { isSubmissionGeometry, type GeometryDocument } from '@tuheng/contracts';
 import { directionOf, orthographic, type ProjectionDirection } from '../projection-coordinates';
 import {
   analyzeSpatialProjections,
@@ -15,12 +15,37 @@ import {
 } from './audit-report';
 
 /** 审核和重建读取同一份分面轮廓，位置单位为图纸毫米。 */
-export function inspectDrawing(doc: GeometryDocument): {
+export function inspectDrawing(
+  doc: GeometryDocument,
+  { requireAnswer = false } = {},
+): {
   report: DrawingAuditReport;
   views: AuditedDrawingView[];
   spatial?: SpatialProjectionAnalysis;
 } {
   const toleranceMm = doc.settings.tolerance;
+  if (requireAnswer && !doc.entities.some((e) => isSubmissionGeometry(e) && e.kind !== 'text')) {
+    return {
+      views: [],
+      report: drawingAuditReport(
+        toleranceMm,
+        [
+          {
+            id: 'answer-required',
+            category: 'VIEWS',
+            severity: 'ERROR',
+            title: '缺少作答图元',
+            detail: '请在作答图层绘制或导入参考答案。题目图层不计入作答。',
+            entityIds: [],
+            viewIds: [],
+            markers: [],
+          },
+        ],
+        false,
+        undefined,
+      ),
+    };
+  }
   const checks: DrawingAuditCheck[] = [];
   const isOrthographic = orthographic(doc);
   const auxiliary = new Set(doc.auxiliarySystems.map((system) => system.newViewId));
@@ -45,13 +70,14 @@ export function inspectDrawing(doc: GeometryDocument): {
       }
     });
   const active = views.filter((v) => v.boundary.length);
+  const linework = views.every((v) =>
+    [...v.boundary, ...v.hidden].every(
+      (p) => p.entity.kind === 'segment' || p.entity.kind === 'polyline',
+    ),
+  );
   const linear =
+    linework &&
     (!views.some((v) => v.hidden.length) || views.every((v) => !v.contours.length)) &&
-    views.every((v) =>
-      [...v.boundary, ...v.hidden].every(
-        (p) => p.entity.kind === 'segment' || p.entity.kind === 'polyline',
-      ),
-    ) &&
     !checks.some(
       (c) => c.category === 'OVERLAP' || c.id.endsWith('-complexity') || c.id.endsWith('-infinite'),
     );
@@ -64,19 +90,30 @@ export function inspectDrawing(doc: GeometryDocument): {
       (v) =>
         (v.contours.length === 1 && v.contours[0].edges.length === 3) || v.boundary.length === 1,
     );
-  const spatial = analyzeSpatialProjections(
-    doc,
-    views.map(({ view }) => view),
-    linear && views.filter((v) => v.contours.length && !v.hasOpenEnds).length < 2,
-    triangles,
-  );
+  const spatial = linework
+    ? analyzeSpatialProjections(
+        doc,
+        views.map(({ view }) => view),
+        linear && views.filter((v) => v.contours.length && !v.hasOpenEnds).length < 2,
+        triangles,
+      )
+    : undefined;
   if (spatial) {
     return {
       spatial,
       views,
       report: drawingAuditReport(
         toleranceMm,
-        spatialAlignmentChecks(spatial),
+        [
+          ...spatialAlignmentChecks(spatial),
+          ...checks.filter(
+            (c) =>
+              c.category === 'LINE_STYLE' ||
+              c.category === 'OVERLAP' ||
+              c.id.endsWith('-complexity') ||
+              c.id.endsWith('-degenerate'),
+          ),
+        ],
         !!spatial.points.length,
         'DESCRIPTIVE_GEOMETRY',
       ),

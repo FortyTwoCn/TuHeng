@@ -48,6 +48,7 @@ function AnswerPreview({
         problem={problem}
         explanation={explanation}
         role="teacher"
+        showAnswerAudit
       />
       {edit && animation && explanation && (
         <details>

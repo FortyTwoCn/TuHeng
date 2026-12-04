@@ -259,7 +259,12 @@ export async function SelfTests({ a, segments }: { a: Actor; segments: string[] 
               查看题目材料
             </a>
           ))}
-          <SubmissionEditor selfTestItemId={item.id} problemGeometry={q.geometryDocument} />
+          <SubmissionEditor
+            selfTestItemId={item.id}
+            problemGeometry={q.geometryDocument}
+            continueOnProblem={q.continueOnProblem}
+            studentEditorType={q.studentEditorType}
+          />
         </Panel>
         <Panel title="练习记录">
           {attempts.length ? (
@@ -362,7 +367,8 @@ export async function ErrorBook({ a, segments }: { a: Actor; segments: string[] 
             reviewEntryId={entry.id}
             requiresCadAnswer={requiresCadAnswer}
             objective={studentFields(q.objectivePayload)}
-            independentEditor={q.continueOnProblem ? null : q.studentEditorType}
+            continueOnProblem={q.continueOnProblem}
+            studentEditorType={q.studentEditorType}
             problemGeometry={q.geometryDocument}
           />
         </Panel>

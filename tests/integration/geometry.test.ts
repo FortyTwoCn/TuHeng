@@ -24,6 +24,7 @@ import {
 import { executeGradingRun } from '../../packages/infrastructure/src/grading-runner';
 import { MockVisionProvider } from '@tuheng/ai-providers';
 import { aiFixture } from '../ai-fixture';
+import { completeLineProjections } from '../question-bank-fixture';
 import { requestFixture, evaluationFixture } from '../fixtures';
 beforeAll(async () => {
   const ai = await aiFixture();
@@ -87,7 +88,7 @@ it.each([
       rubric: fixture.rubric,
       confirmed: true,
       geometryDocument: stem,
-      answerGeometryDocument: addDrawing(stem, 'point', 'view-0', [{ x: 12, y: 8 }], 'student'),
+      answerGeometryDocument: completeLineProjections(stem),
     };
     const q = await createQuestion(db, teacher, questionInput);
     const assignment = await createAssignment(db, teacher, {
@@ -301,13 +302,7 @@ it.each([
       {
         ...questionInput,
         geometryDocument: changed,
-        answerGeometryDocument: addDrawing(
-          changed,
-          'point',
-          'view-0',
-          [{ x: 12, y: 8 }],
-          'student',
-        ),
+        answerGeometryDocument: completeLineProjections(changed),
       },
       false,
       q.questionId,

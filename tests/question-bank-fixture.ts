@@ -1,5 +1,5 @@
-import { QuestionInput } from '@tuheng/contracts';
-import { createDocument, addDrawing } from '@tuheng/geometry-core';
+import { QuestionInput, type GeometryDocument } from '@tuheng/contracts';
+import { createDocument, addDrawing, projectPoint, pointReferences } from '@tuheng/geometry-core';
 import { requestFixture } from './fixtures';
 
 export const choice = {
@@ -63,20 +63,52 @@ export function drawingPair(independent = false) {
     ],
     'teacher',
   );
-  const answerGeometryDocument = addDrawing(
-    independent ? createDocument('ISOMETRIC') : geometryDocument,
-    'segment',
-    'view-0',
-    [
-      { x: 4, y: 3 },
-      { x: 7, y: 9 },
-    ],
-    'student',
-  );
+  const answerGeometryDocument = independent
+    ? addDrawing(
+        createDocument('ISOMETRIC'),
+        'circle',
+        'view-0',
+        [
+          { x: 4, y: 3 },
+          { x: 7, y: 9 },
+        ],
+        'student',
+      )
+    : completeLineProjections(geometryDocument);
   return {
     geometryDocument,
     answerGeometryDocument,
     continueOnProblem: !independent,
     studentEditorType: independent ? ('ISOMETRIC' as const) : null,
   };
+}
+
+/** Supply the other projections of each given line or isolated point in the teaching fixture. */
+export function completeLineProjections(stem: GeometryDocument) {
+  let doc = stem;
+  const points = stem.entities.filter((e) => e.kind === 'point');
+  const ends = new Set(stem.entities.flatMap(pointReferences));
+  for (const e of stem.entities) {
+    const source =
+      e.kind === 'segment'
+        ? [e.startPoint, e.endPoint].map((id) => points.find((p) => p.id === id)!)
+        : e.kind === 'point' && !ends.has(e.id)
+          ? [e]
+          : [];
+    if (!source.length) continue;
+    const view = stem.views.find((v) => v.id === e.viewId)!;
+    const xyz = source.map(({ position }, i) => {
+      const p = { x: 35 + i * 8, y: 35 + i * 8, z: 35 + i * 8 };
+      p[view.mapping[0]] = position.x * view.signs[0];
+      p[view.mapping[1]] = position.y * view.signs[1];
+      return p;
+    });
+    for (const target of stem.views.filter((v) => v.id !== view.id)) {
+      const coords = xyz.map((p) => projectPoint(stem, p, target.id));
+      const line =
+        coords.length === 2 && (coords[0].x !== coords[1].x || coords[0].y !== coords[1].y);
+      doc = addDrawing(doc, line ? 'segment' : 'point', target.id, coords, 'student');
+    }
+  }
+  return doc;
 }

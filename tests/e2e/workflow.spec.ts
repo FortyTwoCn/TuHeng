@@ -1,3 +1,4 @@
+import { finishLineReference } from './answer-sheet';
 import { prepareLogin, verifyIdentity } from './identity-login';
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
@@ -47,6 +48,7 @@ test('A/B/D: teacher publishes, student uploads, teacher reviews, student views 
   await teacher.getByRole('button', { name: /② 参考答案图形/ }).click();
   await draw(teacher, '虚线', 110, 90);
 
+  await finishLineReference(teacher);
   await teacher.getByRole('button', { name: /下一步：预览/ }).click();
   await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
   await expect(teacher).toHaveURL('/teacher/questions');

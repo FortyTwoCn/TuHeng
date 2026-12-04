@@ -7,10 +7,12 @@ import {
   editorRegistry,
   exportGeometryNarrative,
   formatGeometryError,
+  localToSheet,
   serializeGeometryDocument,
 } from '@tuheng/geometry-core';
 import { useEditorFiles } from './files/EditorFiles';
 import { EditorWorkspaceBody } from './workspace/EditorWorkspaceBody';
+import { AnswerAuditStatus } from './modules/audit/AnswerAuditStatus';
 import { useWorkspaceFeatures } from './modules/useWorkspaceFeatures';
 import {
   useWorkspaceLayout,
@@ -33,6 +35,7 @@ export interface GeometryEditorHandle {
   redo: () => void;
   fitToContent: () => void;
   focusCanvas: () => void;
+  showAudit: (checkId?: string) => void;
 }
 
 export interface GeometryEditorProps {
@@ -42,11 +45,13 @@ export interface GeometryEditorProps {
   editorType?: EditorType;
   value?: unknown;
   defaultValue?: unknown;
-  onChange?: (doc: GeometryDocument) => void;
+  onChange?: (doc: GeometryDocument) => void | false;
   role?: 'teacher' | 'student';
   questionAuthoring?: boolean;
   readOnly?: boolean;
   problemDocument?: GeometryDocument;
+  independentAnswer?: boolean;
+  showAnswerAudit?: boolean;
   highlightedEntityIds?: string[];
   correctionEntityIds?: string[];
   onExport?: (text: string, kind: DrawingTextKind) => void;
@@ -83,6 +88,8 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
       questionAuthoring = false,
       readOnly = false,
       problemDocument,
+      independentAnswer,
+      showAnswerAudit = false,
       highlightedEntityIds = [],
       correctionEntityIds,
       onExport,
@@ -117,6 +124,7 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
       readOnly,
       locked,
       problemDocument,
+      independentAnswer,
     });
     const {
       drawing,
@@ -139,16 +147,6 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
     const { expanded, tool } = session;
     const chrome = useEditorChrome(doc, initialLineRole);
     const { root, settings, appearance, fit, toggle } = chrome;
-    useImperativeHandle(ref, () => ({
-      getDocument: () => doc,
-      exportJSON: () => serializeGeometryDocument(doc),
-      exportNarrative: () => exportGeometryNarrative(doc),
-      undo,
-      redo,
-      fitToContent: fit,
-      focusCanvas: chrome.focusCanvas,
-    }));
-
     const features = useWorkspaceFeatures({
       doc,
       drawingRevision: revision,
@@ -162,8 +160,39 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
       resetCommand,
       referenceDocument,
       referenceTitle,
+      showAnswerAudit,
     });
     const { animation, audit, solid, reference } = features;
+    function showAudit(checkId?: string) {
+      layout.openAudit(true);
+      if (!checkId) return;
+      audit.select(checkId);
+      const check = audit.report?.checks.find((item) => item.id === checkId);
+      if (!check?.entityIds.length && !check?.markers.length) return;
+      layout.setPane('sheet');
+      if (!check.markers.length) return fit();
+      const points = check.markers.map((m) => localToSheet(doc, m.viewId, m.position));
+      const xs = points.map((p) => p.x),
+        ys = points.map((p) => p.y);
+      const x = Math.min(...xs) - 10,
+        y = Math.min(...ys) - 10;
+      chrome.requestFit({
+        x,
+        y,
+        width: Math.max(...xs) - x + 10,
+        height: Math.max(...ys) - y + 10,
+      });
+    }
+    useImperativeHandle(ref, () => ({
+      getDocument: () => doc,
+      exportJSON: () => serializeGeometryDocument(doc),
+      exportNarrative: () => exportGeometryNarrative(doc),
+      undo,
+      redo,
+      fitToContent: fit,
+      focusCanvas: chrome.focusCanvas,
+      showAudit,
+    }));
     const commands = useEditorCommands({
       doc,
       fingerprint,
@@ -299,74 +328,84 @@ const GeometryEditorContent = forwardRef<GeometryEditorHandle, GeometryEditorPro
       copySelection,
     };
     return (
-      <div
-        ref={root}
-        data-workspace-ready={chrome.ready}
-        inert={!chrome.ready}
-        className={`geometry-editor ${standalone ? 'geo-standalone' : ''} ${expanded ? 'geo-expanded' : ''} ${settings.inputLayout === 'touch' || (settings.inputLayout === 'auto' && chrome.touch) ? 'geo-touch' : ''}`}
-        data-workspace-mode={layout.mode}
-        data-input-layout={settings.inputLayout}
-        data-theme={settings.theme}
-        onPointerUp={(event) => {
-          // 混合输入先完成画布手势，再更新工具栏尺寸。
-          if (event.target instanceof Element && event.target.closest('.geo-view > svg'))
-            chrome.setTouch(event.pointerType === 'touch' || event.pointerType === 'pen');
-        }}
-        tabIndex={0}
-        aria-label={`${editorRegistry[doc.editorType].name}编辑器`}
-        onKeyDown={workspaceShortcuts({
-          playback: layout.playback,
-          animation: animation.playback,
-          exitTeaching: () => changeMode('drafting'),
-          session,
-          dispatch,
-          commands,
-          selected,
-          select,
-          undo,
-          redo,
-          toggle,
-          focusCanvas: chrome.focusCanvas,
-        })}
-      >
-        <EditorHeader
-          model={model}
-          chrome={chrome}
-          commands={commands}
-          role={role}
-          lineRoles={lineRoles}
-          readOnly={readOnly}
-          locked={locked}
-          layout={layout}
-          changeMode={changeMode}
-          standalone={standalone}
-          documentName={documentName}
-          onEditorTypeChange={onEditorTypeChange}
-          fileActions={{ ...files.actions, ...animation.files }}
-        />
-        {files.controls}
-        {animation.fileControls}
-        <EditorWorkspaceBody
-          viewport={view}
-          commands={commands}
-          layout={layout}
-          features={features}
-          theme={settings.theme}
-          readOnly={readOnly}
-          loadReference={() => files.actions.loadReference?.()}
-          copyReference={copyReference}
-        />
-        <EditorFooter
-          model={model}
-          chrome={chrome}
-          commands={commands}
-          role={role}
-          readOnly={readOnly}
-          locked={locked}
-          problemDocument={problemDocument}
-          importJson={files.actions.importJson}
-        />
-      </div>
+      <>
+        {showAnswerAudit && audit.report && (
+          <AnswerAuditStatus
+            report={audit.report}
+            pending={solid.pending && !features.separateSolid}
+            error={features.separateSolid ? undefined : solid.error}
+            locate={showAudit}
+          />
+        )}
+        <div
+          ref={root}
+          data-workspace-ready={chrome.ready}
+          inert={!chrome.ready}
+          className={`geometry-editor ${standalone ? 'geo-standalone' : ''} ${expanded ? 'geo-expanded' : ''} ${settings.inputLayout === 'touch' || (settings.inputLayout === 'auto' && chrome.touch) ? 'geo-touch' : ''}`}
+          data-workspace-mode={layout.mode}
+          data-input-layout={settings.inputLayout}
+          data-theme={settings.theme}
+          onPointerUp={(event) => {
+            // 混合输入先完成画布手势，再更新工具栏尺寸。
+            if (event.target instanceof Element && event.target.closest('.geo-view > svg'))
+              chrome.setTouch(event.pointerType === 'touch' || event.pointerType === 'pen');
+          }}
+          tabIndex={0}
+          aria-label={`${editorRegistry[doc.editorType].name}编辑器`}
+          onKeyDown={workspaceShortcuts({
+            playback: layout.playback,
+            animation: animation.playback,
+            exitTeaching: () => changeMode('drafting'),
+            session,
+            dispatch,
+            commands,
+            selected,
+            select,
+            undo,
+            redo,
+            toggle,
+            focusCanvas: chrome.focusCanvas,
+          })}
+        >
+          <EditorHeader
+            model={model}
+            chrome={chrome}
+            commands={commands}
+            role={role}
+            lineRoles={lineRoles}
+            readOnly={readOnly}
+            locked={locked}
+            layout={layout}
+            changeMode={changeMode}
+            standalone={standalone}
+            documentName={documentName}
+            onEditorTypeChange={onEditorTypeChange}
+            fileActions={{ ...files.actions, ...animation.files }}
+          />
+          {files.controls}
+          {animation.fileControls}
+          <EditorWorkspaceBody
+            viewport={view}
+            commands={commands}
+            layout={layout}
+            features={features}
+            theme={settings.theme}
+            readOnly={readOnly}
+            loadReference={() => files.actions.loadReference?.()}
+            copyReference={copyReference}
+          />
+          <EditorFooter
+            model={model}
+            chrome={chrome}
+            commands={commands}
+            role={role}
+            readOnly={readOnly}
+            locked={locked}
+            problemDocument={problemDocument}
+            importJson={files.actions.importJson}
+          />
+        </div>
+      </>
     );
   },
 );

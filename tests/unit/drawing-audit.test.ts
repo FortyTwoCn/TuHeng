@@ -106,7 +106,7 @@ describe('工程图格式审核', () => {
         expect.objectContaining({ category: 'OVERLAP', severity: 'ERROR' }),
         expect.objectContaining({
           category: 'LINE_STYLE',
-          severity: 'WARN',
+          severity: 'ERROR',
           entityIds: ['hidden-1'],
         }),
         expect.objectContaining({

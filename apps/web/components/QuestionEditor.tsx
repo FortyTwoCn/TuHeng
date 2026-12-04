@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { type QuestionInput } from '@tuheng/contracts';
 import { useConfirmation } from '@tuheng/ui';
 import { Camera, PenLine } from 'lucide-react';
-import { action } from './Actions';
+import { action, ActionError } from './Actions';
 import { useLeaveGuard } from './useLeaveGuard';
 import { ManualQuestionFields } from './question-bank/ManualQuestionFields';
 import { PhotoQuestionImport } from './question-bank/PhotoQuestionImport';
@@ -224,7 +224,9 @@ export function QuestionEditor({
         router.refresh();
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ActionError && e.code === 'ANSWER_GEOMETRY_AUDIT_FAILED')
+        locate({ field: 'drawing-answer', message: e.message });
+      else setError((e as Error).message);
       setSaving(false);
       submitting.current = false;
     }
@@ -241,7 +243,7 @@ export function QuestionEditor({
               onClick={() => {
                 const stored = session.recovery!;
                 session.clear();
-                setDraft(stored.draft);
+                setDraft(initialDraft('', stored.draft));
                 setFiles(stored.files);
                 setSvgOnly(stored.svgOnly);
                 setSuggestions(stored.suggestions);
@@ -294,6 +296,7 @@ export function QuestionEditor({
           busy={busy || saving}
           setBusy={setBusy}
           onManual={() => show('manual')}
+          onRepair={(issue) => locate(issue, true)}
           onPhoto={() => show('photo')}
           onReview={(v) => review(v, true)}
           onSuggestions={setSuggestions}

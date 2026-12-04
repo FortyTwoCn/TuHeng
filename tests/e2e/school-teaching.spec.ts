@@ -1,3 +1,4 @@
+import { finishLineReference } from './answer-sheet';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -132,6 +133,7 @@ test('school catalog, teacher class deep link, school question versions and revi
     await schoolPage.getByRole('button', { name: /② 参考答案图形/ }).click();
     await draw(schoolPage, '虚线', 108, 92);
 
+    await finishLineReference(schoolPage);
     await schoolPage.getByRole('button', { name: /下一步：预览/ }).click();
     await schoolPage.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
     await expect(schoolPage).toHaveURL('/school/questions');

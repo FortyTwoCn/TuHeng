@@ -1,3 +1,4 @@
+import { finishLineReference } from './answer-sheet';
 import { prepareLogin } from './identity-login';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -314,6 +315,7 @@ test('teacher geometry question is versioned and student submits a pure vector s
   await expect(teacher).toHaveURL('/teacher/questions/new');
   await teacher.getByRole('button', { name: /② 参考答案图形/ }).click();
   await draw(teacher, '实线', 110, 90);
+  await finishLineReference(teacher);
   await teacher.getByRole('button', { name: /下一步：预览/ }).click();
   await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
   await expect(teacher).toHaveURL('/teacher/questions');

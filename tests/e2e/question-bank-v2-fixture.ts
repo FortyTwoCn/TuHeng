@@ -4,7 +4,7 @@ import { type Browser, type Page, expect } from '@playwright/test';
 import { AIModelConfig, AIProviderConfig, questionAITask } from '@tuheng/contracts';
 import { deriveDefaultConstructionAnimation } from '@tuheng/geometry-core';
 import { prisma } from '@tuheng/database';
-import { boxDrawing } from '../drawing-projection-fixtures';
+import { boxDrawing, unjoinedBox } from '../drawing-projection-fixtures';
 import { choice, drawingPair } from '../question-bank-fixture';
 import { prepareLogin, verifyIdentity } from './identity-login';
 
@@ -88,6 +88,7 @@ export function mockQuestionModels() {
     state = {
       drawing: false,
       failSvg: false,
+      invalidDrawing: null as 'open-contour' | 'broken-reference' | null,
       missing: null as 'choice' | 'fill' | 'drawing' | null,
       chapter: '视图与投影',
     };
@@ -136,7 +137,14 @@ export function mockQuestionModels() {
     } else if (model === actualModel('question.extract_geometry'))
       result = {
         geometryDocument: drawingPair().geometryDocument,
-        answerGeometryDocument: state.missing === 'drawing' ? null : boxDrawing(),
+        answerGeometryDocument:
+          state.missing === 'drawing'
+            ? null
+            : state.invalidDrawing === 'broken-reference'
+              ? { entities: [{ kind: 'segment', startPoint: 'missing', endPoint: 'absent' }] }
+              : state.invalidDrawing === 'open-contour'
+                ? unjoinedBox().doc
+                : boxDrawing(),
       };
     else if (model === actualModel('question.animation'))
       result = {

@@ -4,9 +4,10 @@ import {
   QuestionDraftInput,
   type QuestionVisibility,
 } from '@tuheng/contracts';
+import { auditDrawing, formatGeometryError } from '@tuheng/geometry-core';
 import { editableQuestion, questionBankScope, visibleQuestion } from './question-access';
 import type { Actor, DataPort } from './entities';
-import { ensure, requireRole, audit } from './policy';
+import { DomainError, ensure, requireRole, audit } from './policy';
 import { bindUploadedAssets, questionScope } from './resource-context';
 import { scopedKnowledge } from './question-taxonomy';
 
@@ -25,13 +26,28 @@ export async function createQuestion(
     : draft
       ? PendingQuestionInput
       : BankQuestionInput;
-  const { visibility, ...data } = contract.parse(input);
+  if (!privateSelf) requireRole(a, 'TEACHER', 'SCHOOL_ADMIN', 'ADMIN');
+  const parsed = contract.safeParse(input);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.filter((i) => i.path[0] === 'answerGeometryDocument');
+    if (
+      !privateSelf &&
+      !draft &&
+      issues.length &&
+      input &&
+      typeof input === 'object' &&
+      'confirmed' in input &&
+      input.confirmed === true
+    )
+      throw answerAuditFailure(issues.map((issue) => formatGeometryError({ issues: [issue] })));
+    throw parsed.error;
+  }
+  const { visibility, ...data } = parsed.data;
   if (!privateSelf && data.questionFormat === 'DRAWING' && data.answerGeometryDocument)
     data.reference.content =
       data.explanation?.summary.trim() ||
       data.reference.content.trim() ||
       '以标准编辑器参考答案图形为准';
-  if (!privateSelf) requireRole(a, 'TEACHER', 'SCHOOL_ADMIN', 'ADMIN');
   if (privateSelf || draft) {
     ensure(privateSelf || visibility !== 'PUBLIC', 'DRAFT_SCOPE_UNAVAILABLE');
     data.confirmed = false;
@@ -44,6 +60,18 @@ export async function createQuestion(
   );
   return db.transaction(async (tx) => {
     const scope = await questionScope(tx, a, { questionId, schoolId, selfTest: privateSelf });
+    if (
+      !privateSelf &&
+      data.confirmed &&
+      data.questionFormat === 'DRAWING' &&
+      data.answerGeometryDocument
+    ) {
+      const report = auditDrawing(data.answerGeometryDocument, { requireAnswer: true });
+      if (!report.ok)
+        throw answerAuditFailure(
+          report.checks.filter((c) => c.severity === 'ERROR').map((c) => c.title + '：' + c.detail),
+        );
+    }
     const priorVisibility = scope.existing?.visibility;
     const nextVisibility = privateSelf
       ? 'PRIVATE'
@@ -154,6 +182,14 @@ export async function createQuestion(
     });
     return { ...version, visibility: nextVisibility };
   });
+}
+function answerAuditFailure(details: string[]) {
+  return new DomainError(
+    'ANSWER_GEOMETRY_AUDIT_FAILED',
+    422,
+    '参考答案格式审查未通过。' + details.join('；'),
+    details,
+  );
 }
 export async function disableQuestion(
   db: DataPort,

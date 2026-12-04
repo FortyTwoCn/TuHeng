@@ -1,6 +1,7 @@
 import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { addDrawing, createDocument } from '@tuheng/geometry-core';
+import { addDrawing } from '@tuheng/geometry-core';
+import { drawingPair } from '../question-bank-fixture';
 import { prisma, database } from '@tuheng/database';
 import { loadIdentity } from '../../packages/infrastructure/src/identity-auth';
 import { reauthenticate } from '../../packages/infrastructure/src/identity-security';
@@ -254,11 +255,11 @@ describe.sequential('scoped teaching organization and historical assignments', (
   });
   it('preserves snapshot recipients and co-teachers across removal, handover and ancestor archive; legacy grants stay live', async () => {
     const f = requestFixture();
-    const stem = createDocument('VHW_PROJECTION');
+    const pair = drawingPair();
+    const stem = pair.geometryDocument;
     const v = await createQuestion(database, t, {
       title: '制图题',
-      geometryDocument: stem,
-      answerGeometryDocument: addDrawing(stem, 'point', 'view-0', [{ x: 2, y: 3 }], 'student'),
+      ...pair,
       content: f.question.content,
       type: f.question.type,
       chapter: '第一章',

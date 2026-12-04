@@ -19,6 +19,10 @@ export class DocumentHistory {
   get canRedo() {
     return this.future.length > 0;
   }
+  destination(direction: 'undo' | 'redo', count: number) {
+    const stack = direction === 'undo' ? this.past : this.future;
+    return stack[Math.max(0, stack.length - count)]?.document;
+  }
   constructor(
     public current: GeometryDocument,
     private limit = 100,

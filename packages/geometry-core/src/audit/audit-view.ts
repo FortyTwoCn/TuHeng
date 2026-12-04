@@ -3,7 +3,7 @@ import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
 import {
   CONTOUR_SEGMENT_LIMIT,
   contourLineRole,
-  containsContourPoint,
+  hiddenContourOverlaps,
   extractDrawingContours,
   isContourEntity,
   type ContourPath,
@@ -66,7 +66,6 @@ export function inspectView(
     viewId: view.id,
     position: direction ? fromProjectionPlane(view, direction, p) : p,
   });
-  const invalidPatterns: string[] = [];
   let sampleCount = 0;
   const entities = doc.entities.filter((e) => e.viewId === view.id && isContourEntity(e));
   const ink = entities.filter((e) => ['VISIBLE', 'HIDDEN'].includes(contourLineRole(e)));
@@ -78,12 +77,6 @@ export function inspectView(
   for (const sampled of paths) {
     const { entity, points } = sampled;
     const semanticRole = contourLineRole(entity);
-    const pattern = entity.appearance?.pattern;
-    if (
-      (entity.lineStyle.endsWith('_HIDDEN') && pattern && pattern !== 'DASHED') ||
-      (entity.lineStyle.endsWith('_VISIBLE') && pattern === 'DASHED')
-    )
-      invalidPatterns.push(entity.id);
     sampleCount += points.length;
     if (sampleCount > CONTOUR_SEGMENT_LIMIT * 2) throw Error('图元采样点过多，已达到审核计算上限');
     const path = {
@@ -115,10 +108,19 @@ export function inspectView(
       entityIds,
       markers,
     });
+  const invalidPatterns = entities
+    .filter((entity) => {
+      const pattern = entity.appearance?.pattern;
+      return (
+        (entity.lineStyle.endsWith('_HIDDEN') && pattern && pattern !== 'DASHED') ||
+        (entity.lineStyle.endsWith('_VISIBLE') && pattern === 'DASHED')
+      );
+    })
+    .map((entity) => entity.id);
   check(
     'line-style',
     'LINE_STYLE',
-    invalidPatterns.length ? 'WARN' : 'PASS',
+    invalidPatterns.length ? 'ERROR' : 'PASS',
     '线型规范',
     invalidPatterns.length
       ? '可见轮廓应使用实线，不可见轮廓应使用虚线。请核对高亮对象的线型。'
@@ -126,22 +128,39 @@ export function inspectView(
     invalidPatterns,
   );
   result.bounds = boundsOf(result.boundary);
+  const degenerate = paths.filter(
+    ({ points }) =>
+      points.length < 2 || points.every((p) => p.x === points[0].x && p.y === points[0].y),
+  );
+  if (degenerate.length)
+    check(
+      'degenerate',
+      'CONTOUR',
+      'ERROR',
+      '退化图元',
+      '图元没有有效长度，请移动端点或移除重合节点。',
+      degenerate.map(({ entity }) => entity.id),
+    );
+  for (const [i, problem] of hiddenContourOverlaps(result.boundary, result.hidden).entries())
+    check(
+      `hidden-overlap-${i}`,
+      'OVERLAP',
+      'ERROR',
+      '重叠图元',
+      problem.detail,
+      problem.entityIds,
+      problem.points.map(marker),
+    );
   if (!result.bounds) return result;
   const { contours, problems } = extractDrawingContours(result.boundary, tolerance);
   result.contours = contours;
   result.hasOpenEnds = problems.some(({ openEnds }) => openEnds);
-  const isInternalEnd = (problem: (typeof problems)[number]) =>
-    !!direction &&
-    problem.openEnds === true &&
-    problem.points.every((p) =>
-      contours.some(({ edges, hole }) => !hole && containsContourPoint(edges, p)),
-    );
   for (const [index, problem] of problems.entries()) {
     const overlap = problem.detail.includes('重叠');
     check(
       `topology-${index}`,
       overlap ? 'OVERLAP' : 'CONTOUR',
-      isInternalEnd(problem) ? 'WARN' : 'ERROR',
+      'ERROR',
       overlap ? '重叠图元' : '轮廓拓扑',
       problem.detail,
       problem.entityIds,
@@ -151,11 +170,13 @@ export function inspectView(
   check(
     'closed',
     'CONTOUR',
-    !contours.length || problems.some((problem) => !isInternalEnd(problem)) ? 'ERROR' : 'PASS',
+    !contours.length || result.hasOpenEnds ? 'ERROR' : 'PASS',
     '闭合轮廓',
-    contours.length
-      ? `识别 ${contours.filter((contour) => !contour.hole).length} 个外环、${contours.filter((contour) => contour.hole).length} 个内环。端点合并阈值 ${tolerance} mm。`
-      : '找不到可用的闭合区域，请检查边界和端点。',
+    result.hasOpenEnds && contours.length
+      ? '已识别部分闭环，其余边界仍有悬空端点。'
+      : contours.length
+        ? `识别 ${contours.filter((contour) => !contour.hole).length} 个外环、${contours.filter((contour) => contour.hole).length} 个内环。端点合并阈值 ${tolerance} mm。`
+        : '找不到可用的闭合区域，请检查边界和端点。',
     result.boundary.map(({ entity }) => entity.id),
   );
   const { min, max } = result.bounds;

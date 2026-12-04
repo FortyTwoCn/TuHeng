@@ -14,6 +14,8 @@ import {
 import {
   createDocument,
   deriveDefaultConstructionAnimation,
+  formatGeometryError,
+  initialAnswerDocument,
   retainConstructionAnimationReferences,
 } from '@tuheng/geometry-core';
 
@@ -92,33 +94,47 @@ function buildDrawing(
 }
 export function normalizePhotoGeometry(raw: unknown, cmd: Reconstruction) {
   const response = z
-    .strictObject({ geometryDocument: row, answerGeometryDocument: row.nullish() })
+    .strictObject({ geometryDocument: row, answerGeometryDocument: z.unknown().nullish() })
     .parse(raw);
   const geometryDocument = buildDrawing(response.geometryDocument, cmd.editorType);
   if (geometryDocument.editorType !== cmd.editorType) throw new Error('EDITOR_MISMATCH');
-  const editor = cmd.continueOnProblem ? cmd.editorType : cmd.studentEditorType!;
-  const base = cmd.continueOnProblem ? geometryDocument : createDocument(editor);
-  const answerGeometryDocument = response.answerGeometryDocument
-    ? buildDrawing(response.answerGeometryDocument, editor, base)
-    : null;
-  if (!answerGeometryDocument?.entities.some(isSubmissionGeometry)) {
-    DrawingFields.superRefine(validateDrawingFields).parse({ geometryDocument });
-    if (answerGeometryDocument) {
-      if (cmd.continueOnProblem) assertUnchangedProblem(geometryDocument, answerGeometryDocument);
-      else if (
-        answerGeometryDocument.editorType !== editor ||
-        answerGeometryDocument.entities.length
-      )
-        throw Error('INVALID_REFERENCE_LAYERS');
-    }
-    return { geometryDocument, answerGeometryDocument: null };
-  }
-  return DrawingFields.superRefine(validateDrawingFields).parse({
+  const drawingFields = DrawingFields.superRefine(validateDrawingFields);
+  const partial = drawingFields.parse({
     geometryDocument,
-    answerGeometryDocument,
+    answerGeometryDocument: null,
     continueOnProblem: cmd.continueOnProblem,
     studentEditorType: cmd.studentEditorType ?? null,
   });
+  const warnings: string[] = [];
+  if (response.answerGeometryDocument == null) return { ...partial, warnings };
+  const base = initialAnswerDocument(
+    geometryDocument,
+    cmd.continueOnProblem,
+    cmd.studentEditorType,
+  )!;
+  try {
+    const answerGeometryDocument = buildDrawing(
+      response.answerGeometryDocument,
+      base.editorType,
+      base,
+    );
+    if (!answerGeometryDocument.entities.some(isSubmissionGeometry)) {
+      if (cmd.continueOnProblem) assertUnchangedProblem(geometryDocument, answerGeometryDocument);
+      else if (
+        answerGeometryDocument.editorType !== base.editorType ||
+        answerGeometryDocument.entities.length
+      )
+        throw Error('独立作图必须使用选定的编辑器和作答图层。');
+      return { ...partial, warnings };
+    }
+    return { ...drawingFields.parse({ ...partial, answerGeometryDocument }), warnings };
+  } catch (error) {
+    warnings.push(
+      '题目图形已保留。重建的参考答案无法载入：' +
+        formatGeometryError(error, '请核对图层、视图和图元引用。'),
+    );
+    return { ...partial, warnings };
+  }
 }
 
 export function normalizeAnimatedExplanation(raw: unknown, doc: GeometryDocument) {

@@ -103,7 +103,10 @@ export function validateDrawingFields(d: z.infer<typeof DrawingFields>, ctx: z.R
       path: ['geometryDocument'],
       message: '题干实体必须位于 PROBLEM 图层',
     });
-  if (!d.continueOnProblem && (!d.studentEditorType || answer?.editorType !== d.studentEditorType))
+  if (
+    !d.continueOnProblem &&
+    (!d.studentEditorType || (answer && answer.editorType !== d.studentEditorType))
+  )
     ctx.addIssue({
       code: 'custom',
       path: ['studentEditorType'],

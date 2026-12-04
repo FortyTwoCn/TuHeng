@@ -1,10 +1,10 @@
 /* 组合体重建共用审核轮廓。只在证据约束成立时返回场景，并保留各面的投影来源。 */
-import type { GeometryDocument, Vec2 } from '@tuheng/contracts';
+import { GeometryDocument, type Vec2 } from '@tuheng/contracts';
 import { drawingAuditReport, type DrawingAuditReport } from '../audit/audit-report';
 import { inspectDrawing } from '../audit/drawing-audit';
 import { projectionPlaneAxes, type ProjectionDirection } from '../projection-coordinates';
 import { type AuditedDrawingView } from '../audit/audit-view';
-import { formatGeometryError } from '../document/json-issues';
+import { formatGeometryError, formatJsonIssue } from '../document/json-issues';
 import { normalizeSolidViews } from './solid-alignment';
 import { cellBoundaryPanels } from './solid-cell-boundary';
 import { partitionSolid } from './solid-cell-partition';
@@ -62,8 +62,11 @@ export type ReconstructedDrawing3D = ReconstructedSolid3D | ReconstructedSpatial
 export type DrawingReconstructionResult =
   { ok: true; scene: ReconstructedDrawing3D; audit: DrawingAuditReport } | ReconstructionFailure;
 
-export function reconstructDrawing3D(doc: GeometryDocument): DrawingReconstructionResult {
-  const { report: audit, views, spatial } = inspectDrawing(doc);
+export function reconstructDrawing3D(
+  doc: GeometryDocument,
+  options?: { requireAnswer?: boolean },
+): DrawingReconstructionResult {
+  const { report: audit, views, spatial } = inspectDrawing(doc, options);
   if (!audit.canReconstruct3D) {
     const blockers = audit.checks.filter(({ severity }) => severity === 'ERROR');
     return {
@@ -249,8 +252,31 @@ function reconstructOrthographic(
   };
 }
 
-export function auditDrawing(doc: GeometryDocument): DrawingAuditReport {
-  return reconstructDrawing3D(doc).audit;
+export function auditDrawing(
+  doc: GeometryDocument,
+  options?: { requireAnswer?: boolean },
+): DrawingAuditReport {
+  const parsed = GeometryDocument.safeParse(doc);
+  if (!parsed.success) {
+    const checks = parsed.error.issues.map((issue, i) => {
+      const entity =
+        issue.path[0] === 'entities' && typeof issue.path[1] === 'number'
+          ? doc.entities?.[issue.path[1]]
+          : undefined;
+      return {
+        id: 'document-' + i,
+        category: 'CONTOUR' as const,
+        severity: 'ERROR' as const,
+        title: '图纸结构',
+        detail: formatJsonIssue(issue),
+        markers: [],
+        entityIds: entity?.id ? [entity.id] : [],
+        viewIds: entity?.viewId ? [entity.viewId] : [],
+      };
+    });
+    return drawingAuditReport(doc.settings?.tolerance ?? 0.05, checks, false, undefined);
+  }
+  return reconstructDrawing3D(parsed.data, options).audit;
 }
 
 /** Compatibility entry point for callers that only accept a solid mesh. */

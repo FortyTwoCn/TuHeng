@@ -20,6 +20,14 @@ const messages: Record<string, string> = {
   SCORE_OUT_OF_RANGE: '分数超出范围',
   SELFTEST_QUOTA: '今日自测调用已达到限额',
 };
+export class ActionError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 export async function action(name: string, data: unknown, realm?: AuthRealm) {
   const r = await fetch(`/api/actions/${name}`, {
     method: 'POST',
@@ -27,7 +35,11 @@ export async function action(name: string, data: unknown, realm?: AuthRealm) {
     body: JSON.stringify(data),
   });
   const p = await r.json();
-  if (!r.ok) throw new Error(messages[p.error] ?? p.details?.join('；') ?? p.error ?? '操作失败');
+  if (!r.ok)
+    throw new ActionError(
+      p.error,
+      messages[p.error] ?? p.details?.join('；') ?? p.message ?? p.error ?? '操作失败',
+    );
   return p.data;
 }
 export function ActionButton({

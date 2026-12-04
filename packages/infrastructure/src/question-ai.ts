@@ -176,9 +176,12 @@ export async function runQuestionAI(actor: Actor, input: unknown) {
           };
           break;
         }
-        case 'photo-geometry':
-          data = normalizePhotoGeometry(raw, cmd);
+        case 'photo-geometry': {
+          const normalized = normalizePhotoGeometry(raw, cmd);
+          warnings.push(...normalized.warnings);
+          data = normalized;
           break;
+        }
         case 'explain':
           data = { explanation: ObjectiveExplanation.parse(raw) };
           break;

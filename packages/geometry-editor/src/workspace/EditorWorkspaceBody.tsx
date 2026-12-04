@@ -78,8 +78,8 @@ export function EditorWorkspaceBody({
             audit.report && (
               <DrawingAuditModule
                 report={audit.report}
-                pending={solid.pending}
-                error={solid.error}
+                pending={!features.separateSolid && solid.pending}
+                error={features.separateSolid ? undefined : solid.error}
                 retry={solid.retry}
                 selected={audit.selected}
                 select={(id) => {

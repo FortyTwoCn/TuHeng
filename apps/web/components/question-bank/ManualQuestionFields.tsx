@@ -207,6 +207,7 @@ export function ManualQuestionFields({
               tab={tab}
               setTab={setTab}
               legacy={legacy}
+              issue={issue}
             />,
           )}
           {legacy && !selftest && (d.reference.content || files.reference.length > 0) && (

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   AssetUploadTarget,
-  BankQuestionInput,
   ObjectiveAnswer,
   GeometryDocument,
   AudienceSelection,
@@ -46,10 +45,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       case 'question': {
         const p = z
           .object({
-            question: z.union([
-              z.object({ draft: z.literal(true) }).passthrough(),
-              BankQuestionInput,
-            ]),
+            question: z.unknown(),
             questionId: id.optional(),
             schoolId: id.nullish(),
             sourceVersionId: id.optional(),

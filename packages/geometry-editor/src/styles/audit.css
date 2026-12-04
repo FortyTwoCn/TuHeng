@@ -50,3 +50,23 @@
 .geo-audit-markers text {
   fill: var(--cad-relation);
 }
+.geo-answer-audit {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border, #cbd5df);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+}
+.geo-answer-audit-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.geo-answer-audit-heading > button {
+  margin-inline-start: auto;
+}
+.geo-answer-audit ul {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}

@@ -1,8 +1,15 @@
-import { useState } from 'react';
-import { GeometryEditor } from '@tuheng/geometry-editor';
+import { useEffect, useRef, useState } from 'react';
+import { GeometryEditor, type GeometryEditorHandle } from '@tuheng/geometry-editor';
 import { useConfirmation } from '@tuheng/ui';
-import { createDocument, editorRegistry, combineAnswer } from '@tuheng/geometry-core';
-import { type EditorType, type GeometryDocument, isSubmissionGeometry } from '@tuheng/contracts';
+import { createDocument, editorRegistry, synchronizeAnswerDocument } from '@tuheng/geometry-core';
+import {
+  type EditorType,
+  type GeometryDocument,
+  isSubmissionGeometry,
+  lineStyleRole,
+} from '@tuheng/contracts';
+import { AnswerDrawingEditor, useAnswerDocument } from '../AnswerDrawingEditor';
+import type { QuestionIssue } from './prepare-question';
 import type { Draft, Update } from './model';
 
 export function DrawingQuestionFields({
@@ -12,6 +19,7 @@ export function DrawingQuestionFields({
   tab,
   setTab,
   legacy = false,
+  issue,
 }: {
   draft: Draft;
   update: Update;
@@ -19,11 +27,17 @@ export function DrawingQuestionFields({
   tab: 'problem' | 'answer';
   setTab: (tab: 'problem' | 'answer') => void;
   legacy?: boolean;
+  issue?: QuestionIssue;
 }) {
   const confirm = useConfirmation();
   const [error, setError] = useState('');
   const stem = d.geometryDocument,
     answer = d.answerGeometryDocument;
+  const editorRef = useRef<GeometryEditorHandle>(null);
+  const sheet = useAnswerDocument(stem, d.continueOnProblem, d.studentEditorType, answer);
+  useEffect(() => {
+    if (tab === 'answer' && issue?.auditCheckId) editorRef.current?.showAudit(issue.auditCheckId);
+  }, [tab, issue]);
   const counts = {
     problem: stem?.entities.length ?? 0,
     answer: answer?.entities.filter(isSubmissionGeometry).length ?? 0,
@@ -44,36 +58,26 @@ export function DrawingQuestionFields({
     if (changesStem) setTab('problem');
   }
   function changeStem(next: GeometryDocument) {
+    if (next.entities.some((e) => lineStyleRole(e.lineStyle) !== 'PROBLEM')) {
+      setError('请载入仅含题目图层的题干图纸。');
+      return false;
+    }
     if (!answer || !stem || !d.continueOnProblem) {
       update({ geometryDocument: next });
+      setError('');
       return;
     }
-    // 保留答案图独有的图元、约束和学生辅助视图；失效引用交由几何契约校验。
-    const extra = <T extends { id: string }>(original: T[], all: T[]) =>
-      all.filter((x) => !original.some((o) => o.id === x.id));
     try {
-      const merged = combineAnswer(next, {
-        ...next,
-        entities: [...next.entities, ...extra(stem.entities, answer.entities)],
-        constraints: [...next.constraints, ...extra(stem.constraints, answer.constraints)],
-        views: [...next.views, ...extra(stem.views, answer.views)],
-        projectionGroups: [
-          ...next.projectionGroups,
-          ...extra(stem.projectionGroups, answer.projectionGroups),
-        ],
-        auxiliarySystems: [
-          ...next.auxiliarySystems,
-          ...extra(stem.auxiliarySystems, answer.auxiliarySystems),
-        ],
-        referenceRelations: [
-          ...(next.referenceRelations ?? []),
-          ...extra(stem.referenceRelations ?? [], answer.referenceRelations ?? []),
-        ],
-      });
+      const merged = synchronizeAnswerDocument(stem, next, answer);
       update({ geometryDocument: next, answerGeometryDocument: merged });
       setError('');
     } catch {
-      setError('此次修改影响标准答案的几何引用，请先在标准答案图中移除关联图元。');
+      setError(
+        next.editorType !== stem.editorType
+          ? '已有参考答案。请通过题目图形编辑器选项切换类型。'
+          : '此次修改影响标准答案的几何引用，请先在标准答案图中移除关联图元。',
+      );
+      return false;
     }
   }
   return (
@@ -159,11 +163,13 @@ export function DrawingQuestionFields({
           documentName="题干图纸"
         />
       )}
-      {stem && tab === 'answer' && !selftest && (
-        <AnswerEditor
+      {sheet && stem && tab === 'answer' && !selftest && (
+        <AnswerDrawingEditor
+          editorRef={editorRef}
           stem={stem}
-          answer={answer}
-          independent={d.continueOnProblem ? null : d.studentEditorType}
+          value={sheet}
+          continueOnProblem={d.continueOnProblem}
+          referenceAnswer
           onChange={(doc) => update({ answerGeometryDocument: doc })}
         />
       )}
@@ -173,31 +179,5 @@ export function DrawingQuestionFields({
         </p>
       )}
     </section>
-  );
-}
-function AnswerEditor({
-  stem,
-  answer,
-  independent,
-  onChange,
-}: {
-  stem: GeometryDocument;
-  answer?: GeometryDocument | null;
-  independent?: EditorType | null;
-  onChange: (doc: GeometryDocument) => void;
-}) {
-  return (
-    <GeometryEditor
-      key={independent ?? stem.editorType}
-      role="student"
-      editorType={independent ?? stem.editorType}
-      value={answer ?? (independent ? undefined : stem)}
-      problemDocument={independent ? undefined : stem}
-      referenceDocument={stem}
-      referenceInitiallyOpen={!!independent}
-      referenceTitle="题目参考图纸"
-      documentName="标准答案图纸"
-      onChange={onChange}
-    />
   );
 }

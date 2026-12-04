@@ -159,7 +159,7 @@ export function spatialAlignmentChecks(spatial: SpatialProjectionAnalysis): Draw
     id: 'spatial-points',
     category: 'VIEWS',
     title: '空间投影点',
-    severity: !spatial.points.length ? 'ERROR' : spatial.unmatched.length ? 'WARN' : 'PASS',
+    severity: !spatial.points.length || spatial.unmatched.length ? 'ERROR' : 'PASS',
     detail: !spatial.points.length
       ? '缺少可配对的 V/H 投影点。'
       : `已配对 ${spatial.points.length} 个空间点。${spatial.unmatched.length ? `${spatial.unmatched.length} 个投影点需要补齐同名点或投影对应。` : ''}`,

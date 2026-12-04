@@ -1,4 +1,5 @@
-import { PendingQuestionInput, QuestionDraftInput, isSubmissionGeometry } from '@tuheng/contracts';
+import { PendingQuestionInput, QuestionDraftInput } from '@tuheng/contracts';
+import { auditDrawing, initialAnswerDocument } from '@tuheng/geometry-core';
 import type { Attachments, Draft } from './model';
 
 export type QuestionField =
@@ -12,7 +13,7 @@ export type QuestionField =
   | 'figure'
   | 'explanation'
   | 'reference';
-export type QuestionIssue = { field: QuestionField; message: string };
+export type QuestionIssue = { field: QuestionField; message: string; auditCheckId?: string };
 export type PreparedQuestion = { ok: true; data: Draft } | { ok: false; issue: QuestionIssue };
 const fields: Record<string, QuestionField> = {
   title: 'title',
@@ -32,8 +33,21 @@ export function answerIssue(d: Draft, requireCad = true): QuestionIssue | undefi
   if (d.questionFormat === 'DRAWING') {
     if (requireCad && !d.geometryDocument)
       return { field: 'drawing-problem', message: '请用标准编辑器建立题目图形。' };
-    if (requireCad && !d.answerGeometryDocument?.entities.some(isSubmissionGeometry))
-      return { field: 'drawing-answer', message: '请在② 参考答案图形中绘制或导入标准答案。' };
+    if (requireCad && d.geometryDocument) {
+      const doc =
+        d.answerGeometryDocument ??
+        initialAnswerDocument(d.geometryDocument, d.continueOnProblem, d.studentEditorType)!;
+      const audit = auditDrawing(doc, { requireAnswer: true });
+      if (!audit.ok) {
+        const failures = audit.checks.filter((c) => c.severity === 'ERROR');
+        return {
+          field: 'drawing-answer',
+          auditCheckId: failures[0].id,
+          message:
+            '参考答案格式审查未通过。' + failures.map((c) => c.title + '：' + c.detail).join('；'),
+        };
+      }
+    }
     return;
   }
   const p = d.objectivePayload;

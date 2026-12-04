@@ -143,4 +143,24 @@ describe('题库编辑版本与正式版本', () => {
       expect(result).toMatchObject({ geometryDocument, answerGeometryDocument: null });
     }
   });
+  it('保留重建成功的题干，给引用无效的答案留下可人工续编的空纸', () => {
+    const { geometryDocument } = drawingPair();
+    const malformed = {
+      entities: [{ kind: 'segment', startPoint: 'missing', endPoint: 'absent' }],
+    };
+    const command = {
+      action: 'photo-geometry',
+      questionAssetId: 'image',
+      editorType: 'THREE_VIEW',
+      continueOnProblem: true,
+    } as const;
+    expect(
+      normalizePhotoGeometry({ geometryDocument, answerGeometryDocument: malformed }, command),
+    ).toMatchObject({
+      geometryDocument,
+      answerGeometryDocument: null,
+      warnings: [expect.stringContaining('参考答案无法载入')],
+    });
+    expect(() => normalizePhotoGeometry({ geometryDocument: malformed }, command)).toThrow();
+  });
 });

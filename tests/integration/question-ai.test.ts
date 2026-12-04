@@ -59,13 +59,6 @@ const responses: Record<string, unknown> = {
     keyPoints: null,
     commonMistakes: ['观察方向颠倒'],
   },
-  'question.extract_geometry': {
-    geometryDocument: { entities: [line] },
-    answerGeometryDocument: {
-      layers: [{ role: 'ANSWER' }],
-      entities: [{ ...line, id: 'solution' }],
-    },
-  },
   'question.animation': {
     summary: '按投影对应关系补线',
     steps: ['定位', '作线'],
@@ -271,6 +264,40 @@ describe.sequential('题库 AI 网关和五个独立绑定', () => {
       .object({ title: z.string(), content: z.string(), editorType: z.literal('THREE_VIEW') })
       .parse(analyzed);
     for (const independent of [false, true]) {
+      responses['question.extract_geometry'] = {
+        geometryDocument: { entities: [line] },
+        answerGeometryDocument: {
+          layers: [{ role: 'ANSWER' }],
+          entities: independent
+            ? [
+                {
+                  ...line,
+                  id: 'solution',
+                  points: [...line.points, { x: 8, y: 0 }, line.points[0]],
+                },
+              ]
+            : [
+                {
+                  ...line,
+                  id: 'solution',
+                  viewId: 'view-1',
+                  points: [
+                    { x: 0, y: -2 },
+                    { x: 5, y: -9 },
+                  ],
+                },
+                {
+                  ...line,
+                  id: 'side',
+                  viewId: 'view-2',
+                  points: [
+                    { x: 2, y: 0 },
+                    { x: 9, y: 8 },
+                  ],
+                },
+              ],
+        },
+      };
       const modes = {
         continueOnProblem: !independent,
         studentEditorType: independent ? ('ISOMETRIC' as const) : null,
@@ -288,7 +315,7 @@ describe.sequential('题库 AI 网关和五个独立绑定', () => {
           'answerGeometryDocument' in geometry && geometry.answerGeometryDocument,
       });
       expect(pair.geometryDocument.entities[0].id).toBeTruthy();
-      expect(pair.answerGeometryDocument.entities.length).toBe(independent ? 1 : 2);
+      expect(pair.answerGeometryDocument.entities.length).toBe(independent ? 1 : 3);
       const exp = await runQuestionAI(teacher, {
         action: 'animation',
         title: classify.title,

@@ -14,6 +14,7 @@ export type DrawingAuditCheck = {
   markers: DrawingAuditMarker[];
 };
 export type DrawingAuditReport = {
+  ok: boolean;
   status: 'PASS' | 'WARN' | 'FAIL';
   canReconstruct3D: boolean;
   reconstructionKind?: 'SOLID' | 'DESCRIPTIVE_GEOMETRY';
@@ -31,6 +32,7 @@ export function drawingAuditReport(
   const errors = checks.filter(({ severity }) => severity === 'ERROR').length;
   const warnings = checks.filter(({ severity }) => severity === 'WARN').length;
   return {
+    ok: errors === 0,
     status: errors ? 'FAIL' : warnings ? 'WARN' : 'PASS',
     canReconstruct3D: eligible && !errors,
     reconstructionKind,

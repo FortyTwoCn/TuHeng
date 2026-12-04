@@ -43,6 +43,7 @@ export function PhotoQuestionImport({
   busy,
   setBusy,
   onManual,
+  onRepair,
   onPhoto,
   modelStatus,
   onReview,
@@ -61,6 +62,7 @@ export function PhotoQuestionImport({
   busy: boolean;
   setBusy: (v: boolean) => void;
   onManual: () => void;
+  onRepair: (issue: QuestionIssue) => void;
   onPhoto: () => void;
   modelStatus: ReactNode;
   onReview: (v: Draft) => QuestionIssue | undefined;
@@ -142,6 +144,15 @@ export function PhotoQuestionImport({
           };
           update(d);
           done(result);
+          const issue = answerIssue(d);
+          if (issue) {
+            const message = [issue.message, ...result.warnings].join(' ');
+            mark(2, { state: '跳过', note: '修正格式后可生成讲解。' });
+            mark(3, { state: '待人工补全', note: message });
+            setNext(4);
+            onRepair({ ...issue, message });
+            return;
+          }
         } else if (a.hasIllustration) {
           begin('image-to-svg');
           const result = await questionAI({

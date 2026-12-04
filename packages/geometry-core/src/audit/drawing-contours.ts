@@ -19,8 +19,10 @@ export type ContourProblem = {
 };
 
 export function isContourEntity(entity: GeometryEntity) {
-  return entity.lineStyle !== 'AI_CORRECTION' &&
-    ['segment', 'circle', 'arc', 'ellipse', 'curve', 'polyline'].includes(entity.kind);
+  return (
+    entity.lineStyle !== 'AI_CORRECTION' &&
+    ['segment', 'circle', 'arc', 'ellipse', 'curve', 'polyline'].includes(entity.kind)
+  );
 }
 
 export function contourLineRole(entity: GeometryEntity) {
@@ -256,6 +258,14 @@ export function subdividePlanarEdges(edges: readonly ContourEdge[]) {
       .filter(({ pinched }) => !pinched)
       .sort((a, b) => a.area - b.area),
   };
+}
+
+export function hiddenContourOverlaps(boundary: ContourPath[], hidden: ContourPath[]) {
+  if (!hidden.length) return [];
+  const hiddenIds = new Set(hidden.map(({ entity }) => entity.id));
+  return splitAtIntersections(prepareSegments(pathEdges([...boundary, ...hidden]))).filter(
+    (p) => p.detail.includes('重叠') && p.entityIds.some((id) => hiddenIds.has(id)),
+  );
 }
 
 export function extractDrawingContours(paths: readonly ContourPath[], tolerance: number) {

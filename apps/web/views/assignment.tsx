@@ -131,9 +131,8 @@ export async function AssignmentDetails({
                 requiresCadAnswer={item.requiresCadAnswer}
                 problemGeometry={item.question.geometryDocument}
                 draftGeometry={own?.draftGeometry}
-                independentEditor={
-                  item.question.continueOnProblem ? null : item.question.studentEditorType
-                }
+                continueOnProblem={item.question.continueOnProblem}
+                studentEditorType={item.question.studentEditorType}
                 assignmentTask={{
                   number: index + 1,
                   count: items.length,
@@ -201,9 +200,8 @@ export async function AssignmentDetails({
                       requiresCadAnswer={item.requiresCadAnswer}
                       problemGeometry={item.question.geometryDocument}
                       draftGeometry={own?.draftGeometry}
-                      independentEditor={
-                        item.question.continueOnProblem ? null : item.question.studentEditorType
-                      }
+                      continueOnProblem={item.question.continueOnProblem}
+                      studentEditorType={item.question.studentEditorType}
                     />
                   ) : (
                     <div className="alert">当前不开放新提交。已有作答和成绩可以继续查看。</div>

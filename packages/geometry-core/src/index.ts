@@ -1,6 +1,7 @@
 export * from './projections';
 export * from './math';
 export * from './document/document';
+export * from './document/answer-document';
 export * from './document/document-editing';
 export * from './document/document-copy';
 export { DocumentHistory } from './document/document-history';
@@ -32,7 +33,10 @@ export {
 export * from './reconstruction/solid-reconstruction';
 export * from './projection-frames';
 export type { SolidSurface } from './reconstruction/solid-surfaces';
-export { surfacesAtEntityPoint, type SurfaceLinkedSpan } from './reconstruction/surface-linked-spans';
+export {
+  surfacesAtEntityPoint,
+  type SurfaceLinkedSpan,
+} from './reconstruction/surface-linked-spans';
 export type { AuxiliaryPlane } from './reconstruction/auxiliary-planes';
 export type { ReconstructedSpatial3D } from './reconstruction/spatial-reconstruction';
 export * from './analysis';

@@ -7,11 +7,10 @@ import { useRouter } from 'next/navigation';
 import { Uploader, type UploadedAsset } from './Uploader';
 import { action } from './Actions';
 import type { GeometryDocument } from '@tuheng/contracts';
-import { createDocument } from '@tuheng/geometry-core';
 import type { EditorType, ObjectiveAnswer } from '@tuheng/contracts';
 import { ObjectiveAnswerFields } from './question-bank/ObjectiveAnswerFields';
 import type { StudentObjective } from './question-bank/model';
-import { GeometryEditor } from '@tuheng/geometry-editor';
+import { AnswerDrawingEditor, useAnswerDocument } from './AnswerDrawingEditor';
 export function SubmissionEditor({
   itemId,
   selfTestItemId,
@@ -19,7 +18,8 @@ export function SubmissionEditor({
   initial = [],
   problemGeometry,
   draftGeometry,
-  independentEditor,
+  continueOnProblem = true,
+  studentEditorType,
   requiresCadAnswer = false,
   objective,
   draftObjective,
@@ -32,7 +32,8 @@ export function SubmissionEditor({
   initial?: UploadedAsset[];
   problemGeometry?: GeometryDocument | null;
   draftGeometry?: GeometryDocument | null;
-  independentEditor?: EditorType | null;
+  continueOnProblem?: boolean;
+  studentEditorType?: EditorType | null;
   requiresCadAnswer?: boolean;
   objective?: StudentObjective;
   draftObjective?: ObjectiveAnswer | null;
@@ -67,10 +68,12 @@ export function SubmissionEditor({
     setDraftState('edited');
     setMessage('');
   }
-  const [geometry, setGeometry] = useState<GeometryDocument | undefined>(
-    () =>
-      draftGeometry ??
-      (independentEditor ? createDocument(independentEditor) : (problemGeometry ?? undefined)),
+  const [drawing, setGeometry] = useState(draftGeometry);
+  const geometry = useAnswerDocument(
+    problemGeometry,
+    continueOnProblem,
+    studentEditorType,
+    drawing,
   );
   const [answer, setAnswer] = useState<ObjectiveAnswer>(
     () => draftObjective ?? (objective && 'options' in objective ? [] : {}),
@@ -172,23 +175,19 @@ export function SubmissionEditor({
   );
   return (
     <div
-      data-independent={!!independentEditor}
+      data-independent={!continueOnProblem}
       className={assignmentTask ? 'submission-editor cad-assignment' : 'submission-editor'}
     >
       {geometry && (
         <div className="cad-answer-sheet">
-          <GeometryEditor
+          <AnswerDrawingEditor
             value={geometry}
-            problemDocument={independentEditor ? undefined : (problemGeometry ?? undefined)}
-            referenceInitiallyOpen={!!independentEditor}
-            referenceDocument={problemGeometry}
-            referenceTitle="题目参考图纸"
+            continueOnProblem={continueOnProblem}
+            stem={problemGeometry}
             onChange={(next) => {
               edited();
               setGeometry(next);
             }}
-            role="student"
-            documentName="作答图纸"
           />
         </div>
       )}

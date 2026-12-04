@@ -27,7 +27,11 @@ export async function limitedBody(request: Request, max: number) {
 export function errorResponse(e: unknown) {
   if (e instanceof DomainError)
     return Response.json(
-      { error: e.code, ...(e.message !== e.code ? { message: e.message } : {}) },
+      {
+        error: e.code,
+        ...(e.message !== e.code ? { message: e.message } : {}),
+        ...(e.details && { details: e.details }),
+      },
       { status: e.status },
     );
   if (e instanceof SyntaxError)

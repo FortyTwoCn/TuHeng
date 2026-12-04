@@ -21,6 +21,7 @@ export function useWorkspaceFeatures({
   resetCommand,
   referenceDocument,
   referenceTitle,
+  showAnswerAudit,
 }: {
   doc: GeometryDocument;
   drawingRevision: object;
@@ -34,6 +35,7 @@ export function useWorkspaceFeatures({
   resetCommand: () => void;
   referenceDocument?: GeometryDocument | null;
   referenceTitle?: string;
+  showAnswerAudit: boolean;
 }) {
   const revision = useMemo(
     () => JSON.stringify({ ...doc, constructionAnimation: undefined }),
@@ -53,10 +55,12 @@ export function useWorkspaceFeatures({
       layout.showNarrationPane();
     },
   });
-  const auditNeeded = layout.showAudit || (layout.showSolid && !solidPreviewDocument);
+  const auditNeeded =
+    showAnswerAudit || layout.showAudit || (layout.showSolid && !solidPreviewDocument);
   const preliminary = useMemo(
-    () => (auditNeeded ? inspectDrawing(doc).report : undefined),
-    [doc, auditNeeded],
+    () =>
+      auditNeeded ? inspectDrawing(doc, { requireAnswer: showAnswerAudit }).report : undefined,
+    [doc, auditNeeded, showAnswerAudit],
   );
   const solidDoc = solidPreviewDocument ?? doc;
   const solidRevision = useMemo(

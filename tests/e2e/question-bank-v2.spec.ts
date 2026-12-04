@@ -3,6 +3,7 @@ import { prisma } from '@tuheng/database';
 import { nextLoginId } from '../../packages/infrastructure/src/organization-provisioning';
 import { questionFields, choice } from '../question-bank-fixture';
 import { draw } from './editor-controls';
+import { loadSheet, readSheet } from './answer-sheet';
 import { readFile } from 'node:fs/promises';
 import { createDocument } from '@tuheng/geometry-core';
 import { boxDrawing, outline } from '../drawing-projection-fixtures';
@@ -546,6 +547,68 @@ test('拍照分步核对、单步重跑、创建推荐分类和模糊答案补�
     );
   } finally {
     Object.assign(models.state, { missing: null, drawing: false, chapter: '视图与投影' });
+  }
+});
+
+test('拍照重建的断口转入参考答案页定位，暂存续编后修正并正式入库', async ({ page }) => {
+  await login(page, 'teacher');
+  Object.assign(models.state, { drawing: true, invalidDrawing: 'open-contour', missing: null });
+  try {
+    await page.goto('/teacher/questions/new');
+    await button(page, '拍照 AI 录入').click();
+    await page.getByLabel('题目图片（必填）', { exact: true }).setInputFiles(sample);
+    const start = models.calls.length;
+    await button(page, '开始 AI 智能解析生成').click();
+    const audit = page.getByRole('region', { name: '参考答案格式审查' });
+    await expect(audit).toContainText('悬空端点');
+    await expect(page.getByRole('button', { name: /② 参考答案图形/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('[data-audit-markers]')).toBeVisible();
+    expect(models.calls.slice(start)).not.toContain(actualModel('question.animation'));
+    const title = '拍照断口续编 ' + Date.now();
+    await page.getByLabel('题目名称').fill(title);
+    const extracted = await readSheet(page);
+    await audit.scrollIntoViewIfNeeded();
+    await shot(page, 'm23-photo-repair');
+    await button(page, '暂存为待确认草稿').click();
+    await page
+      .locator('.qb-list-row')
+      .filter({ hasText: title })
+      .getByRole('link', { name: '继续编辑确认' })
+      .click();
+    await page.getByRole('button', { name: /② 参考答案图形/ }).click();
+    expect(await readSheet(page)).toEqual(extracted);
+    await expect(audit).toContainText('悬空端点');
+    await loadSheet(page, boxDrawing());
+    await expect(audit.getByRole('status')).toHaveText('通过');
+    await next(page);
+    await confirmQuestion(page);
+  } finally {
+    Object.assign(models.state, { drawing: false, invalidDrawing: null });
+  }
+});
+
+test('拍照答案引用损坏时保留有效题图，定位到可直接落笔的独立作答图纸', async ({ page }) => {
+  await login(page, 'teacher');
+  Object.assign(models.state, { drawing: true, invalidDrawing: 'broken-reference' });
+  try {
+    await page.goto('/teacher/questions/new');
+    await button(page, '拍照 AI 录入').click();
+    await page.getByLabel('题目图片（必填）', { exact: true }).setInputFiles(sample);
+    await button(page, '开始 AI 智能解析生成').click();
+    await expect(page.locator('#qb-drawing-answer.qb-invalid')).toContainText('参考答案无法载入');
+    await expect(page.getByRole('region', { name: '参考答案格式审查' })).toContainText(
+      '缺少作答图元',
+    );
+    const reference = page.getByRole('complementary', { name: '参考图纸预览' });
+    await expect(
+      reference.locator('[data-style="PROBLEM_VISIBLE"][data-kind="segment"]'),
+    ).toHaveCount(1);
+    expect((await readSheet(page)).entities).toEqual([]);
+  } finally {
+    Object.assign(models.state, { drawing: false, invalidDrawing: null });
   }
 });
 

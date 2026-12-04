@@ -17,11 +17,7 @@ import {
   type SpatialPoint,
 } from './spatial-wire';
 import { matchProjectionNodes, spatialSegments } from './spatial-matching';
-export {
-  type SpatialPoint,
-  type ProjectionSource,
-  type SpatialProjection,
-} from './spatial-wire';
+export { type SpatialPoint, type ProjectionSource, type SpatialProjection } from './spatial-wire';
 
 type Issue = {
   axis?: 'x' | 'y' | 'z';
@@ -271,7 +267,7 @@ export function analyzeSpatialProjections(
     (points.length !== 3 || unmatched.length || issues.length || segments.length !== 3)
   )
     return;
-  if (!explicit && !issues.length) {
+  if (!issues.length) {
     const missing = wires.filter((e) => !covered.has(e));
     if (missing.length) {
       const ends = new Set(missing.flatMap((e) => e.ends));

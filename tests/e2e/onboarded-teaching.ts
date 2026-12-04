@@ -1,3 +1,4 @@
+import { finishLineReference } from './answer-sheet';
 import { expect, type Page } from '@playwright/test';
 import { prisma } from '@tuheng/database';
 import { GeometryDocument } from '@tuheng/contracts';
@@ -17,6 +18,7 @@ export async function verifyOnboardedTeaching(teacher: Page, student: Page, stud
   await expect(teacher.locator('[data-kind=segment][data-style=PROBLEM_VISIBLE]')).toHaveCount(1);
   await teacher.getByRole('button', { name: /② 参考答案图形/ }).click();
   await draw(teacher, '实线', 110, 90);
+  await finishLineReference(teacher);
   await teacher.getByRole('button', { name: /下一步：预览/ }).click();
   await teacher.getByRole('button', { name: '确认无误，正式提交至题库' }).click();
   await expect(teacher).toHaveURL('/teacher/questions');

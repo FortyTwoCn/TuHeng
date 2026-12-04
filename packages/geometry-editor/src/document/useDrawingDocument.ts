@@ -1,13 +1,19 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { GeometryDocument, type EditorType } from '@tuheng/contracts';
-import { combineAnswer, createDocument, DocumentHistory, drawingLayer } from '@tuheng/geometry-core';
+import { GeometryDocument, isSubmissionGeometry, type EditorType } from '@tuheng/contracts';
+import {
+  combineAnswer,
+  createDocument,
+  DocumentHistory,
+  drawingLayer,
+} from '@tuheng/geometry-core';
 
 type DocumentOptions = {
   editorType: EditorType;
   value?: unknown;
   defaultValue?: unknown;
-  onChange?: (doc: GeometryDocument) => void;
+  onChange?: (doc: GeometryDocument) => void | false;
   problemDocument?: GeometryDocument;
+  independentAnswer?: boolean;
   role: 'teacher' | 'student';
   readOnly: boolean;
 };
@@ -22,6 +28,7 @@ export function useDrawingDocument({
   defaultValue,
   onChange,
   problemDocument,
+  independentAnswer,
   role,
   readOnly,
 }: DocumentOptions) {
@@ -63,13 +70,18 @@ export function useDrawingDocument({
     const { canUndo, canRedo, operations } = manager;
     setHistory({ canUndo, canRedo, operations });
     setInternal(next);
-    onChange?.(next);
     return next;
   }
 
   function validate(next: GeometryDocument) {
     const valid = GeometryDocument.parse(next);
     if (role !== 'student') return valid;
+    if (independentAnswer) {
+      if (valid.editorType !== editorType) throw Error('请载入与学生独立编辑器类型相同的图纸。');
+      if (!valid.entities.every(isSubmissionGeometry))
+        throw Error('独立作图仅允许 ANSWER 图层的作答图元。');
+      return valid;
+    }
 
     // 教学宿主传入冻结题干。独立图纸也允许已有题干，需保护原对象及其关系。
     const stemLayer = drawingLayer(doc, 'PROBLEM').id;
@@ -98,6 +110,7 @@ export function useDrawingDocument({
   function commit(next: GeometryDocument, label?: string) {
     if (readOnly || next === doc) return;
     const valid = validate(next);
+    if (onChange?.(valid) === false) return;
     const manager = getHistory();
     manager.current = doc;
     return publish(manager.commit(valid, label), manager);
@@ -106,13 +119,16 @@ export function useDrawingDocument({
   // 恢复原笔迹或取消吸附属于当前操作，因此替换历史顶项。
   function replace(next: GeometryDocument) {
     if (readOnly) return;
+    const valid = validate(next);
+    if (onChange?.(valid) === false) return;
     const manager = getHistory();
-    return publish(manager.replaceCurrent(validate(next)), manager);
+    return publish(manager.replaceCurrent(valid), manager);
   }
 
   function load(next: GeometryDocument) {
     if (readOnly) return;
     const valid = validate(next);
+    if (onChange?.(valid) === false) return;
     const manager = new DocumentHistory(valid);
     historyRef.current = { manager, scope };
     return publish(valid, manager);
@@ -121,7 +137,8 @@ export function useDrawingDocument({
   function stepHistory(direction: 'undo' | 'redo', count: number) {
     if (readOnly) return;
     const manager = getHistory();
-    if (!(direction === 'undo' ? manager.canUndo : manager.canRedo)) return;
+    const next = manager.destination(direction, count);
+    if (!next || onChange?.(next) === false) return;
     for (let step = 0; step < count; step++) manager[direction]();
     return publish(manager.current, manager);
   }

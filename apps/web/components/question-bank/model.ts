@@ -1,5 +1,6 @@
 import {
   createId,
+  isSubmissionGeometry,
   type ChoicePayload,
   type FillBlankPayload,
   type QuestionInput,
@@ -110,9 +111,23 @@ export function formatFields(format: QuestionFormat): Partial<Draft> {
   };
 }
 export function initialDraft(chapter: string, initial?: QuestionInput, selftest = false): Draft {
-  if (initial)
+  if (initial) {
+    const editorType = initial.continueOnProblem
+      ? initial.geometryDocument?.editorType
+      : (initial.studentEditorType ?? 'ISOMETRIC');
+    const answer = initial.answerGeometryDocument;
     return {
       ...initial,
+      answerGeometryDocument:
+        answer &&
+        answer.editorType === editorType &&
+        answer.entities.some(isSubmissionGeometry) &&
+        (initial.continueOnProblem || answer.entities.every(isSubmissionGeometry))
+          ? answer
+          : null,
+      studentEditorType: initial.continueOnProblem
+        ? null
+        : (initial.studentEditorType ?? 'ISOMETRIC'),
       objectivePayload:
         initial.questionFormat !== 'DRAWING' && !initial.objectivePayload
           ? formatFields(initial.questionFormat).objectivePayload
@@ -124,6 +139,7 @@ export function initialDraft(chapter: string, initial?: QuestionInput, selftest 
       reference: { ...initial.reference },
       rubric: { ...initial.rubric },
     };
+  }
   return {
     questionFormat: 'DRAWING',
     visibility: 'PRIVATE',

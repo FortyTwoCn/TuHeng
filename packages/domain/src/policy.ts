@@ -4,6 +4,7 @@ export class DomainError extends Error {
     public code: string,
     public status = 400,
     message = code,
+    public details?: string[],
   ) {
     super(message);
   }
